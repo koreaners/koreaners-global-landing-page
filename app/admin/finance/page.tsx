@@ -958,7 +958,7 @@ function Ahead({ people, gen, today }: { people: NonNullable<FunnelTrend['people
   const all = (people?.rows ?? []).filter((r) => r.ahead && r.load && (r.load.deals || r.ahead.soon)).sort((a, b) => b.load!.heads + b.ahead!.soon_heads - a.load!.heads - a.ahead!.soon_heads)
   if (!cap || !at?.length || !all.length) return null
   const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
-  // 칸: 지난 주 기록(people.hist, 마지막은 이번 실행이라 뺌) + 지금(load.heads + ahead.soon_heads) + ahead_at 주마다. 히트맵(색, 필요 인원)은 클라이언트 컴포넌트
+  // 칸: 지난 주 기록(people.hist, 마지막은 이번 실행이라 뺌) + 지금(load.heads + ahead.soon_heads) + ahead_at 주마다. 히트맵(색, 끌기)은 클라이언트 컴포넌트
   const past = (people?.hist ?? []).slice(0, -1)
   // 부담을 한 번만 반올림하고 여유 = 상한 − 그 값(261129: 게이지 숫자와 .5에서 1명 어긋나던 것)
   const free = (x: number) => cap - Math.round(x)
