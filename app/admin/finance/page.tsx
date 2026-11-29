@@ -5,6 +5,7 @@ import { refreshFinance } from './actions'
 import { RefreshButton } from './refresh-button'
 import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
+import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
@@ -918,7 +919,13 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     return id ? <a href={notion(id)} target="_blank" rel="noopener noreferrer" className={LINK}>{x.name}</a> : x.name
   }
   const tag = (t: string) => <span key={t} className="ml-1 text-[11px] text-neutral-500">{t}</span>
-  const row = (r: (typeof all)[number]): HeatRow => {
+  // 펼침 안건 표(261129): 「확인」 칸 꼬리표. 손볼 일은 노랑(funnel-trend Ops 색), 참고는 회색(page.tsx 「시트」 표시와 같은 칩)
+  const chip = (t: string, warn: boolean) => <span key={t} className={`whitespace-nowrap rounded px-1 text-[10px] ${warn ? 'bg-amber-950/30 text-amber-300' : 'bg-neutral-800 text-neutral-400'}`}>{t}</span>
+  const ymd = (d: string) => (d ? d.slice(2).replace(/-/g, '.') : '-')
+  const checkTip = '정리 필요: 종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중 안건입니다. 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다.\n'
+    + '시작일 없음: 시작일이 없는 곧 시작 안건입니다. 모든 칸에 들어갑니다.\n'
+    + `기간 꼬리표: 「60일 기준」은 계약 종료일이 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 센 안건입니다. 「추정」은 운영보드 종료일과 계약 종료일이 둘 다 없어 시작일 + ${est}일로 추정한 안건입니다.`
+  const row =(r: (typeof all)[number]): HeatRow => {
     const l = r.load!
     const a = r.ahead
     // 한 번만 반올림(261129): 「지금」 여유 = 상한 − 이 값, 색과 %도 이 값으로
@@ -956,32 +963,59 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     // 같은 안건: 둘 다 page_id 가 있으면 page_id(유니크코드 빈 안건도 잡힘), 아니면 유니크코드(옛 파일). 빈 키끼리는 맞추지 않음
     const same = (x: { code: string; page_id?: string }, y: { code: string; page_id?: string }) => (x.page_id && y.page_id ? x.page_id === y.page_id : !!x.code && x.code === y.code)
     // capped: brain 이 안건 줄에도 내려 주면(종료일을 시작일 + 60일로 자름) 「60일 기준」, 없으면 정리 필요 목록 것만
-    const deals: (LoadDeal & { capped?: boolean })[] | null = Array.isArray(l.deal_list) && l.deal_list.length ? [...l.deal_list].sort((x, y) => (y.heads || 1) * y.share - (x.heads || 1) * x.share) : null
+    const deals = Array.isArray(l.deal_list) && l.deal_list.length ? [...l.deal_list].sort((x, y) => (y.heads || 1) * y.share - (x.heads || 1) * x.share) : null
+    // 칸은 글자 폭만(Table 의 w-full 이면 펼친 폭 전체로 벌어짐), 숫자 칸만 오른쪽 정렬. 몫(공동 담당 1/n)은 크리에이터 칸에 「미상」처럼 작게
     const body = (
       <div className="space-y-2">
         <p className="text-xs text-neutral-400">{parts.length ? `${parts.join(', ')}. ${deal_n}` : deal_n}</p>
         {deals && (
-          <Table head={['안건', '상태', '크리에이터', '기간', '몫']} left={2}>
-            {deals.map((x, i) => {
-              const st = a?.stale_list.find((y) => same(x, y))
-              const nod = !!a?.nodate_list?.some((y) => same(x, y))
-              return (
-                <tr key={i}>
-                  <td className={tdl}>{x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={LINK}>{x.name}</a> : x.name}</td>
-                  <td className={tdl}>{x.status}</td>
-                  <td className={td}>{x.heads || 1}명{(x.unknown || !x.heads) && tag('미상')}</td>
-                  <td className={td}>
-                    {x.start || x.end ? `${x.start || '?'} ~ ${x.end || '?'}` : '없음'}
-                    {x.est && tag(estTag)}
-                    {st && tag('정리 필요')}
-                    {nod && tag('시작일 없음')}
-                    {(x.capped || st?.capped) && tag('60일 기준')}
-                  </td>
-                  <td className={td}>{x.share !== 1 ? `1/${Math.round(1 / x.share)}` : ''}</td>
+          <AutoSort>
+            <table className="text-[13px] 2xl:text-sm">
+              <thead className="text-[12px] text-neutral-500">
+                <tr>
+                  {['유니크코드', '상태', '크리에이터', '기간', '확인'].map((h, i) => (
+                    <th key={h} className={`whitespace-nowrap px-1.5 py-1.5 font-medium 2xl:px-2 ${i === 2 ? 'text-right' : 'text-left'}`}>
+                      <span className="inline-flex items-center gap-1"><SortHead i={i}>{h}</SortHead>{i === 4 && (
+                        // 말풍선 방향: 아래쪽 절반 줄의 펼침은 위로(ahead-heatmap 이 tip-up 을 붙임). 보이지 않는 말풍선도 표 상자 스크롤 범위를 늘려서
+                        <>
+                          <span className="contents in-[.tip-up]:hidden"><Info text={checkTip} align="right" /></span>
+                          <span className="hidden in-[.tip-up]:contents"><Info text={checkTip} align="right" up /></span>
+                        </>
+                      )}</span>
+                    </th>
+                  ))}
                 </tr>
-              )
-            })}
-          </Table>
+              </thead>
+              <tbody className="divide-y divide-neutral-800 text-neutral-200">
+                <SortBody>
+                  {deals.map((x, i) => {
+                    const st = a?.stale_list.find((y) => same(x, y))
+                    const nod = !!a?.nodate_list?.some((y) => same(x, y))
+                    const label = x.code || x.name
+                    return (
+                      <tr key={i}>
+                        <td className={tdl} title={x.name}>
+                          {x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={LINK}>{label}</a> : label}
+                          {!x.code && <> {chip('코드 없음', true)}</>}
+                        </td>
+                        <td className={`${tdl} whitespace-nowrap`}>{x.status}</td>
+                        <td className={td} data-sort={x.heads || 1}>{x.heads || 1}명{(x.unknown || !x.heads) && tag('미상')}{x.share !== 1 && tag(`1/${Math.round(1 / x.share)}`)}</td>
+                        <td className={`${tdl} whitespace-nowrap tabular-nums`}>{x.start || x.end ? `${ymd(x.start)} ~ ${ymd(x.end)}` : '-'}</td>
+                        <td className={tdl}>
+                          <span className="flex flex-wrap gap-1">
+                            {st && chip('정리 필요', true)}
+                            {nod && chip('시작일 없음', true)}
+                            {(x.capped || st?.capped) && chip('60일 기준', false)}
+                            {x.est && chip('추정', false)}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </SortBody>
+              </tbody>
+            </table>
+          </AutoSort>
         )}
       </div>
     )
