@@ -97,7 +97,7 @@ export type PersonDeal = { code: string; corp: string; share: number; supply: nu
 export type PersonRep = { code: string; corp: string; share: number; amt: number }
 export type PersonItem = { code: string; name: string; share?: number; month?: string; kind?: string }
 // heads 는 센 크리에이터 수(인원 미상이면 1, unknown true). stale_list.heads(미상 0)와 다름. 날짜는 ISO, 없으면 ""
-export type LoadDeal = { code: string; name: string; page_id: string; status: string; soon: boolean; heads: number; unknown: boolean; share: number; start: string; end: string; est: boolean }
+export type LoadDeal = { code: string; name: string; page_id: string; status: string; soon: boolean; heads: number; unknown: boolean; share: number; start: string; end: string; est: boolean; capped?: boolean }
 export type People = {
   months: string[]
   rows: {

@@ -17,13 +17,15 @@ type Tips = { owner: string; busy: string; now: string; move: string; week: stri
 // 칸 색은 게이지와 같은 함수(colors.ts loadTone). 여유 f = 상한 − 반올림한 부담이라 부담 = cap − f
 const TONE = { red: 'bg-red-500/45 text-red-50', yellow: 'bg-amber-400/35 text-amber-50', green: 'bg-emerald-500/15 text-neutral-100' }
 const tone = (f: number, cap: number) => TONE[loadTone(cap - f, cap)]
+// 펼친 줄 배경: neutral-800 절반을 neutral-900 위에 섞은 불투명 색(고정 칸 아래로 끌린 칸이 비치지 않게). 밝은 테마도 같은 변수라 따라감
+const TINT = 'bg-[color-mix(in_oklab,var(--color-neutral-800)_50%,var(--color-neutral-900))]'
 
 export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tips, fixes }: { cap: number; cols: string[]; ds: string[]; past?: number; late: number; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[]; tips: Tips; fixes: Fix[] }) {
   const [dragging, setDragging] = useState(false)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const [byFree, setByFree] = useState(false)
-  const [bw, setBw] = useState(0) // 스크롤 상자 보이는 폭: 펼친 영역을 이 폭에 고정(가로로 끌어도 보이게)
   const [wide, setWide] = useState(false) // 표가 상자보다 넓을 때만 「오늘로」(다 들어가면 끌어도 안 넘어감)
+  const [lead, setLead] = useState(0) // 지난 주 칸 폭 합(지금 칸 위치 − 고정 열 폭)
   const box = useRef<HTMLDivElement>(null)
   const edge = useRef<HTMLTableCellElement>(null) // 고정 칸 중 마지막(오른쪽 끝)
   const now = useRef<HTMLTableCellElement>(null)
@@ -31,14 +33,18 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const moved = useRef(false) // 끌기 뒤 따라오는 click 으로 줄이 펼쳐지지 않게
   // 「지금」 열을 고정 칸 바로 오른쪽에(지난 주는 왼쪽으로 숨김). 목표 = 지금 칸 위치 − 고정 열 폭.
   // 고정 칸은 sticky라 offsetLeft가 스크롤 양과 페이지 위치에 따라 바뀌므로 쓰지 않고, 화면상 오른쪽 끝 − 상자 왼쪽 끝으로 폭을 잼(스크롤과 무관)
+  const gap = () => (box.current && edge.current && now.current ? now.current.offsetLeft - (edge.current.getBoundingClientRect().right - box.current.getBoundingClientRect().left) : 0)
   const toNow = () => {
-    if (box.current && edge.current && now.current) box.current.scrollLeft = now.current.offsetLeft - (edge.current.getBoundingClientRect().right - box.current.getBoundingClientRect().left)
+    if (box.current) box.current.scrollLeft = gap()
   }
-  useEffect(toNow, [past])
+  // 표 최소 폭 = 상자 보이는 폭 + 지난 주 칸 폭(261129): 지난 주가 없을 때 배치에 지난 주 칸만 왼쪽에 붙어, 「지금」 뒤가 상자보다 좁아도 「오늘로」가 지금 칸을 고정 열에 붙임.
+  // 지난 주 칸은 w-9 고정이라 남는 폭이 그 칸으로 가지 않아 lead 가 한 번에 정해짐
+  useEffect(() => setLead(past ? Math.ceil(gap()) : 0), [past])
+  useEffect(toNow, [past, lead])
   useEffect(() => {
     const b = box.current
     if (!b) return
-    const ro = new ResizeObserver(() => { setBw(b.clientWidth); setWide(b.scrollWidth > b.clientWidth) })
+    const ro = new ResizeObserver(() => setWide(b.scrollWidth > b.clientWidth))
     ro.observe(b)
     if (b.firstElementChild) ro.observe(b.firstElementChild) // 표 폭이 바뀌어도(글꼴 로드 등) 다시 판단
     return () => ro.disconnect()
@@ -72,22 +78,28 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const cell = (i: number) => `px-0.5 py-0.5 ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-50' : i >= late ? 'opacity-40' : ''}`
   // 월 눈금: 그 달 첫 칸(지금 칸 포함, 칸 날짜 기준)에 「N월」, 해가 바뀌면 「27년 1월」
   const months = ds.map((d, i) => (i && d.slice(0, 7) === ds[i - 1].slice(0, 7) ? '' : `${(i ? yy(i) !== yy(i - 1) : yy(i) !== yy(past)) ? `${yy(i)}년 ` : ''}${Number(d.slice(5, 7))}월`))
+  // 펼침 안 ⓘ 말풍선 방향: 표 줄(합계, 묶음 머리 줄 '' 포함) 아래쪽 절반은 위로(tip-up), 위쪽은 아래로. 말풍선이 표 상자 위아래로 넘쳐 세로 스크롤이 생기지 않게
+  // ponytail: 줄 순서로만 정함. 줄이 아주 적으면(대략 12줄 미만) 어느 쪽도 다 안 들어갈 수 있음, 그때는 펼칠 때 상자 안 위치를 재서 정함
+  const flat = [...order(ops).map((r) => r.name), '', ...(tb.length ? ['', ...order(tb).map((r) => r.name)] : []), ...(rest.length ? ['', ...order(rest).map((r) => r.name)] : [])]
   // 한 줄: 담당(펼침 화살표) | 지금 부담 | 지난 주, 지금, 주별 여유 칸 | 손볼 것 꼬리표. 누르면(Enter, Space는 이름 버튼) 아래에 구성과 안건
   const line = (muted: boolean) => (r: HeatRow) => {
     const can = r.body != null // 옛 파일(안건 목록 없음)은 펼침 없음: 커서, 화살표, 버튼(포커스) 모두 뺌
     const on = can && open.has(r.name)
+    // 펼침은 고정 칸(이름, 지금 부담)만: 주별 칸, 손볼 것 칸은 끌기, 선택 자리라 눌러도 안 펼침(261129). 펼친 줄과 펼침 영역은 같은 배경
+    const hit = can ? { onClick: (e: React.MouseEvent) => { if (!(e.detail && moved.current)) toggle(r.name) } } : {}
+    const bg = `${on ? TINT : 'bg-neutral-900'} ${can ? 'cursor-pointer' : ''}`
     return (
       <Fragment key={r.name}>
-        <tr className={`${can ? 'cursor-pointer' : ''} ${muted ? 'opacity-80' : ''}`} onClick={can ? (e) => { if (!(e.detail && moved.current)) toggle(r.name) } : undefined}>
-          <td className={`${fix[0]} bg-neutral-900 py-1 pr-3 text-neutral-200`}>
+        <tr className={`${on ? TINT : ''} ${muted ? 'opacity-80' : ''}`}>
+          <td className={`${fix[0]} ${bg} py-1 pr-3 text-neutral-200`} {...hit}>
             {can ? (
               <button type="button" aria-expanded={on} className="flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500">
                 <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
-                <span className="truncate">{r.name}</span>
+                <span className="truncate" title={r.name}>{r.name}</span>
               </button>
-            ) : <span className="flex min-w-0 items-center gap-1"><span aria-hidden className="size-3 shrink-0" /><span className="truncate">{r.name}</span></span>}
+            ) : <span className="flex min-w-0 items-center gap-1"><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span></span>}
           </td>
-          <td className={`${fix[1]} bg-neutral-900 py-1 pl-3 pr-3`}><span className="flex items-center gap-2">{r.bar}</span></td>
+          <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className="flex items-center gap-2">{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
             <td key={i} className={cell(i)}>
               {x == null ? <span className="block py-1 text-center text-xs text-neutral-600">·</span> : (
@@ -99,9 +111,13 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
           <td className="py-1 pl-2">{r.tags.map((t) => <span key={t} className="ml-1 whitespace-nowrap text-[11px] text-neutral-500">{t}</span>)}</td>
         </tr>
         {on && (
-          <tr>
+          <tr className={TINT}>
             <td colSpan={span} className="pb-3 pt-1">
-              <div className="sticky left-0 whitespace-normal pl-4" style={{ width: bw || undefined }}>{r.body}</div>
+              {/* 상자 보이는 폭(100cqw, 상자가 @container)에 고정, 왼쪽 선 + 이름 글자 시작 자리(화살표 12px + 간격 4px)부터 */}
+              {/* z-[15]: 안건 표 ⓘ 말풍선이 아래 줄 고정 칸(z-10)에 가리지 않게, 머리글 말풍선(z-20)보다는 아래 */}
+              <div className={`sticky left-0 z-[15] w-[100cqw] whitespace-normal pl-1.5 pr-3 ${flat.indexOf(r.name) >= flat.length / 2 ? 'tip-up' : ''}`}>
+                <div className="border-l-2 border-neutral-600 pl-2">{r.body}</div>
+              </div>
             </td>
           </tr>
         )}
@@ -150,7 +166,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
       {/* 끌기는 마우스 왼쪽 버튼만, 글자 선택은 실제로 끄는 동안에만 막음(평소엔 이름, 숫자 복사 가능). 가로 스크롤바 위에서 누르면 끌기 안 함(스크롤바 끌기와 겹침 방지).
           tabIndex: 사파리도 표를 눌러 고른 뒤 좌우 화살표로 넘김 */}
       <div ref={box} tabIndex={0} aria-label="운영 리소스 표, 좌우 화살표로 넘김"
-        className={`cursor-grab overflow-x-auto rounded outline-none focus-visible:ring-1 focus-visible:ring-neutral-500 active:cursor-grabbing ${dragging ? 'select-none' : ''}`}
+        className={`@container cursor-grab overflow-x-auto rounded outline-none focus-visible:ring-1 focus-visible:ring-neutral-500 active:cursor-grabbing ${dragging ? 'select-none' : ''}`}
         onPointerDown={(e) => {
           const b = box.current
           if (e.pointerType === 'mouse' && e.button === 0 && b && e.clientY < b.getBoundingClientRect().top + b.clientTop + b.clientHeight) { drag.current = { x: e.clientX, l: b.scrollLeft }; moved.current = false }
@@ -165,7 +181,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
         onKeyDown={(e) => {
           if (box.current && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); box.current.scrollLeft += e.key === 'ArrowLeft' ? -48 : 48 }
         }}>
-        <table className="w-full text-sm">
+        <table className="w-full text-sm" style={past ? { minWidth: `calc(100cqw + ${lead}px)` } : undefined}>
           <thead>
             <tr className="whitespace-nowrap text-[11px] text-neutral-500">
               {/* z-20: 말풍선이 아래 고정 칸(z-10)에 가리지 않게 */}
@@ -191,7 +207,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
                 const tip = i === past ? tips.now : i === late ? tips.late : null
                 return (
                   <th key={i} ref={i === past ? now : undefined}
-                    className={`min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
+                    className={`${i < past ? 'w-9' : ''} min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
                     {/* 60일 구간 칸은 오른쪽 끝 근처라 말풍선을 왼쪽으로 펼침(오른쪽으로 펼치면 보이지 않는 말풍선이 표보다 넓어져 가로 넘침) */}
                     {tip ? <span className="inline-flex items-center gap-0.5">{c}<Info text={tip} align={i > past + 1 ? 'right' : 'left'} /></span> : c}
                   </th>
