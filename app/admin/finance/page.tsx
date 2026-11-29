@@ -964,18 +964,19 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     const same = (x: { code: string; page_id?: string }, y: { code: string; page_id?: string }) => (x.page_id && y.page_id ? x.page_id === y.page_id : !!x.code && x.code === y.code)
     // capped: brain 이 안건 줄에도 내려 주면(종료일을 시작일 + 60일로 자름) 「60일 기준」, 없으면 정리 필요 목록 것만
     const deals = Array.isArray(l.deal_list) && l.deal_list.length ? [...l.deal_list].sort((x, y) => (y.heads || 1) * y.share - (x.heads || 1) * x.share) : null
-    // 칸은 글자 폭만(Table 의 w-full 이면 펼친 폭 전체로 벌어짐), 숫자 칸만 오른쪽 정렬. 몫(공동 담당 1/n)은 크리에이터 칸에 「미상」처럼 작게
+    // 표는 펼침 폭 전체(w-full, 줄 선도 끝까지), 칸은 한 줄. 좁으면 유니크코드만 말줄임(grid minmax(0, max-content) 칸이라 최소 폭 0)
+    // 크리에이터는 머리글 하나 아래 두 칸: 인원(오른쪽 정렬, 가장 긴 인원 폭, 「명」 끝이 줄마다 같음) | 꼬리표(미상, 몫 1/n, 왼쪽 정렬). 정렬 번호는 td 순서라 기간, 확인은 +1
     const body = (
       <div className="space-y-2">
         <p className="text-xs text-neutral-400">{parts.length ? `${parts.join(', ')}. ${deal_n}` : deal_n}</p>
         {deals && (
           <AutoSort>
-            <table className="text-[13px] 2xl:text-sm">
+            <table className="w-full text-[13px] 2xl:text-sm">
               <thead className="text-[12px] text-neutral-500">
                 <tr>
                   {['유니크코드', '상태', '크리에이터', '기간', '확인'].map((h, i) => (
-                    <th key={h} className={`whitespace-nowrap px-1.5 py-1.5 font-medium 2xl:px-2 ${i === 2 ? 'text-right' : 'text-left'}`}>
-                      <span className="inline-flex items-center gap-1"><SortHead i={i}>{h}</SortHead>{i === 4 && (
+                    <th key={h} colSpan={i === 2 ? 2 : undefined} className="whitespace-nowrap px-1.5 py-1.5 text-left font-medium 2xl:px-2">
+                      <span className="inline-flex items-center gap-1"><SortHead i={i > 2 ? i + 1 : i}>{h}</SortHead>{i === 4 && (
                         // 말풍선 방향: 아래쪽 절반 줄의 펼침은 위로(ahead-heatmap 이 tip-up 을 붙임). 보이지 않는 말풍선도 표 상자 스크롤 범위를 늘려서
                         <>
                           <span className="contents in-[.tip-up]:hidden"><Info text={checkTip} align="right" /></span>
@@ -995,14 +996,20 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
                     return (
                       <tr key={i}>
                         <td className={tdl} title={x.name}>
-                          {x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={LINK}>{label}</a> : label}
-                          {!x.code && <> {chip('코드 없음', true)}</>}
+                          <span className="flex items-center gap-1 whitespace-nowrap">
+                            <span className="grid grid-cols-[minmax(0,max-content)]">
+                              {/* 말줄임은 링크 자신에(감싼 span 에 걸면 키보드 포커스 테두리가 잘림) */}
+                              {x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={`truncate ${LINK}`}>{label}</a> : <span className="truncate">{label}</span>}
+                            </span>
+                            {!x.code && chip('코드 없음', true)}
+                          </span>
                         </td>
                         <td className={`${tdl} whitespace-nowrap`}>{x.status}</td>
-                        <td className={td} data-sort={x.heads || 1}>{x.heads || 1}명{(x.unknown || !x.heads) && tag('미상')}{x.share !== 1 && tag(`1/${Math.round(1 / x.share)}`)}</td>
+                        <td className="w-px whitespace-nowrap py-2 pl-1.5 text-right tabular-nums 2xl:pl-2" data-sort={x.heads || 1}>{x.heads || 1}명</td>
+                        <td className="whitespace-nowrap py-2 pr-1.5 2xl:pr-2">{(x.unknown || !x.heads) && tag('미상')}{x.share !== 1 && tag(`1/${Math.round(1 / x.share)}`)}</td>
                         <td className={`${tdl} whitespace-nowrap tabular-nums`}>{x.start || x.end ? `${ymd(x.start)} ~ ${ymd(x.end)}` : '-'}</td>
                         <td className={tdl}>
-                          <span className="flex flex-wrap gap-1">
+                          <span className="flex gap-1">
                             {st && chip('정리 필요', true)}
                             {nod && chip('시작일 없음', true)}
                             {(x.capped || st?.capped) && chip('60일 기준', false)}
