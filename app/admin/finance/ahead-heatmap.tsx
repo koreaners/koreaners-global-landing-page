@@ -115,7 +115,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
             <td colSpan={span} className="pb-3 pt-1">
               {/* 상자 보이는 폭(100cqw, 상자가 @container)에 고정, 왼쪽 선 + 이름 글자 시작 자리(화살표 12px + 간격 4px)부터 */}
               {/* z-[15]: 안건 표 ⓘ 말풍선이 아래 줄 고정 칸(z-10)에 가리지 않게, 머리글 말풍선(z-20)보다는 아래. 마우스, 포커스가 있는 펼침은 16(다른 펼침 위로) */}
-              <div className={`sticky left-0 z-[15] w-[100cqw] hover:z-[16] focus-within:z-[16] whitespace-normal pl-1.5 pr-3 ${flat.indexOf(r.name) >= flat.length / 2 ? 'tip-up' : ''}`}>
+              <div data-panel className={`sticky left-0 z-[15] w-[100cqw] cursor-auto hover:z-[16] focus-within:z-[16] whitespace-normal pl-1.5 pr-3 ${flat.indexOf(r.name) >= flat.length / 2 ? 'tip-up' : ''}`}>
                 <div className="border-l-2 border-neutral-600 pl-2">{r.body}</div>
               </div>
             </td>
@@ -164,12 +164,12 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
         )}
       </div>
       {/* 끌기는 마우스 왼쪽 버튼만, 글자 선택은 실제로 끄는 동안에만 막음(평소엔 이름, 숫자 복사 가능). 가로 스크롤바 위에서 누르면 끌기 안 함(스크롤바 끌기와 겹침 방지).
-          tabIndex: 사파리도 표를 눌러 고른 뒤 좌우 화살표로 넘김 */}
+          tabIndex: 사파리도 표를 눌러 고른 뒤 좌우 화살표로 넘김. 펼침 영역(data-panel)은 제자리에 고정이라 거기서 누르면 끌기 대신 글자 선택 */}
       <div ref={box} tabIndex={0} aria-label="운영 리소스 표, 좌우 화살표로 넘김"
         className={`@container cursor-grab overflow-x-auto rounded outline-none focus-visible:ring-1 focus-visible:ring-neutral-500 active:cursor-grabbing ${dragging ? 'select-none' : ''}`}
         onPointerDown={(e) => {
           const b = box.current
-          if (e.pointerType === 'mouse' && e.button === 0 && b && e.clientY < b.getBoundingClientRect().top + b.clientTop + b.clientHeight) { drag.current = { x: e.clientX, l: b.scrollLeft }; moved.current = false }
+          if (e.pointerType === 'mouse' && e.button === 0 && b && !(e.target as Element).closest('[data-panel]') && e.clientY < b.getBoundingClientRect().top + b.clientTop + b.clientHeight) { drag.current = { x: e.clientX, l: b.scrollLeft }; moved.current = false }
         }}
         onPointerMove={(e) => {
           if (!drag.current || !box.current) return
@@ -184,9 +184,9 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
         <table className="w-full text-sm" style={past ? { minWidth: `calc(100cqw + ${lead}px)` } : undefined}>
           <thead>
             <tr className="whitespace-nowrap text-[11px] text-neutral-500">
-              {/* z-20: 말풍선이 아래 고정 칸(z-10)에 가리지 않게 */}
+              {/* z-30: 말풍선이 아래 고정 칸(z-10)과 둘째 머리글 줄 고정 칸(z-20)에 가리지 않게 */}
               {/* 주별 칸 ⓘ는 월 눈금 줄, 지금 부담 칸 오른쪽 끝(「지금」 ⓘ와 다른 줄이라 붙어 보이지 않게) */}
-              {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-20')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} /></span>}</th>)}
+              {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-30')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} /></span>}</th>)}
               {months.map((m, i) => <th key={i} className="text-left font-normal">{m}</th>)}
               <th />
             </tr>
@@ -208,8 +208,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
                 return (
                   <th key={i} ref={i === past ? now : undefined}
                     className={`${i < past ? 'w-9' : ''} min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
-                    {/* 60일 구간 칸은 오른쪽 끝 근처라 말풍선을 왼쪽으로 펼침(오른쪽으로 펼치면 보이지 않는 말풍선이 표보다 넓어져 가로 넘침) */}
-                    {tip ? <span className="inline-flex items-center gap-0.5">{c}<Info text={tip} align={i > past + 1 ? 'right' : 'left'} /></span> : c}
+                    {/* 지금 칸, 60일 구간 칸 모두 말풍선을 왼쪽으로 펼침(오른쪽으로 펼치면 좁은 화면에서 상자 밖으로 잘리고, 보이지 않는 말풍선이 표보다 넓어져 가로 넘침) */}
+                    {tip ? <span className="inline-flex items-center gap-0.5">{c}<Info text={tip} align="right" /></span> : c}
                   </th>
                 )
               })}
