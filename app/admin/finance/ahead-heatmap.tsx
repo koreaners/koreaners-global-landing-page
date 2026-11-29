@@ -12,7 +12,7 @@ import { Info } from './ui'
 export type HeatRow = { name: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
-type Tips = { busy: string; free: string; now: string; late: string; fix: string }
+type Tips = { busy: string; now: string; late: string; fix: string }
 
 // 칸 색은 게이지와 같은 함수(colors.ts loadTone). 여유 f = 상한 − 반올림한 부담이라 부담 = cap − f
 const TONE = { red: 'bg-red-500/45 text-red-50', yellow: 'bg-amber-400/35 text-amber-50', green: 'bg-emerald-500/15 text-neutral-100' }
@@ -178,10 +178,10 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
                 </span>
               </th>
               {cols.map((c, i) => {
-                const tip = i === past ? tips.now : i === late ? tips.late : i === past + 1 ? tips.free : null
+                const tip = i === past ? tips.now : i === late ? tips.late : null
                 return (
                   <th key={i} ref={i === past ? now : undefined}
-                    className={`min-w-10 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
+                    className={`min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
                     {/* 60일 구간 칸은 오른쪽 끝 근처라 말풍선을 왼쪽으로 펼침(오른쪽으로 펼치면 보이지 않는 말풍선이 표보다 넓어져 가로 넘침) */}
                     {tip ? <span className="inline-flex items-center gap-0.5">{c}<Info text={tip} align={i > past + 1 ? 'right' : 'left'} /></span> : c}
                   </th>

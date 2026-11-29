@@ -49,12 +49,12 @@ export function Notes({ items, className = 'text-neutral-500' }: { items: React.
   return <ul className={`list-disc space-y-0.5 pl-4 text-xs marker:text-neutral-600 ${className}`}>{items.filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ul>
 }
 
-/** 설명 툴팁: 원 안 i 아이콘에 마우스를 올리거나(키보드, 모바일은 눌러서 포커스) 설명을 띄움. align은 말풍선이 붙는 쪽(오른쪽 정렬 칸은 right) */
-export function Info({ text, align = 'left', up }: { text: string; align?: 'left' | 'right'; up?: boolean }) {
+/** 설명 툴팁: 원 안 i 아이콘에 마우스를 올리거나(키보드, 모바일은 눌러서 포커스) 설명을 띄움. align은 말풍선이 붙는 쪽(오른쪽 정렬 칸은 right). wide는 항목이 많은 설명(말풍선이 화면 높이를 넘지 않게 폭을 넓힘) */
+export function Info({ text, align = 'left', up, wide }: { text: string; align?: 'left' | 'right'; up?: boolean; wide?: boolean }) {
   return (
     <span tabIndex={0} aria-label={text} className="group relative inline-flex shrink-0 cursor-help align-middle text-neutral-500 outline-none hover:text-neutral-200 focus:text-neutral-200">
       <InfoIcon className="h-3.5 w-3.5" aria-hidden />
-      <span aria-hidden className={`pointer-events-none invisible absolute z-30 w-80 max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : 'left-0'}`}>
+      <span aria-hidden className={`pointer-events-none invisible absolute z-30 ${wide ? 'w-[36rem]' : 'w-80'} max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : 'left-0'}`}>
         <TipBody text={text} />
       </span>
     </span>
