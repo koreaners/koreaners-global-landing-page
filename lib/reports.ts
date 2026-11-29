@@ -112,8 +112,11 @@ export type People = {
     load?: { heads: number; deals: number; unknown: number; deal_list?: LoadDeal[] }
     // 리소스 예측(261127 이후): ahead_at 날짜마다 아직 진행 중일 크리에이터 수(at, 종료일 지남과 미상 포함), 추정 종료로 풀린 몫(est_freed),
     // 종료일 지남이나 미상이라 모든 칸을 차지하는 몫(stale)과 그 안건, 곧 시작(진행 전, 섭외 중) 건수(soon), 인원(soon_heads, 미상 1명), 그중 인원 미상 건수(soon_unknown, 261128 이후)
-    ahead?: { at: number[]; est_freed: number[]; stale: number; soon: number; soon_heads: number; soon_unknown?: number; stale_list: { code: string; name: string; share: number; heads: number; end: string; est: boolean }[] }
+    // brain 묶음 2(261129 이후): soon_nodate(시작일 없는 곧 시작 인원)와 그 안건 nodate_list, stale_list.capped(종료일을 시작일 + 60일로 자름)
+    ahead?: { at: number[]; est_freed: number[]; stale: number; soon: number; soon_heads: number; soon_unknown?: number; soon_nodate?: number; stale_list: { code: string; name: string; share: number; heads: number; end: string; est: boolean; capped?: boolean }[]; nodate_list?: { code: string; name: string; share: number; heads: number }[] }
   }[]
+  // brain 묶음 2(261129 이후): 지난 7일 종료일이 지나 시스템 판정으로 정산 단계로 넘어간 안건. heads 는 원값(미상 0)
+  left?: { code: string; name: string; owners: string[]; heads: number; end: string }[]
   check?: Record<string, Record<string, [number, number]>> // 달마다 [사람 합, 지도 값], 주간 잡 점검용
   load_cap?: number // 한 명이 동시에 맡는 크리에이터 수 상한(곧 시작 ~ 업로드 완료)
   ahead_at?: string[] // 예측 칸 날짜(기준일 뒤 매주, 261127 이전 파일은 2, 4, 8, 12주)
