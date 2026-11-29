@@ -925,6 +925,11 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
   const checkTip = '정리 필요: 종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중 안건입니다. 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다.\n'
     + '시작일 없음: 시작일이 없는 곧 시작 안건입니다. 모든 칸에 들어갑니다.\n'
     + `기간 꼬리표: 「60일 기준」은 계약 종료일이 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 센 안건입니다. 「추정」은 운영보드 종료일과 계약 종료일이 둘 다 없어 시작일 + ${est}일로 추정한 안건입니다.`
+  // 인원 출처(brain deal_list.src: 계약, 확보, 지급, 모르면 ""). 키가 하나라도 있는 파일에서만 크리에이터 ⓘ와 「계약 인원 필요」 크리에이터 칸(옛 파일은 지금 화면 그대로)
+  const srcOn = (people?.rows ?? []).some((r) => (r.load?.deal_list ?? []).some((x) => 'src' in x))
+  const srcTip = '인원은 계약 인원, 확보 인원, 지급 받는 사람 수 중 큰 값입니다.\n'
+    + '지급 기준: 계약 인원이 비어 지급 행 수로 센 안건입니다. 대행사 묶음 지급은 1명으로 잡히니 운영보드 「계약 인원」을 채워 주세요.\n'
+    + '미상: 셋 다 없어 1명으로 셈.'
   const row =(r: (typeof all)[number]): HeatRow => {
     const l = r.load!
     const a = r.ahead
@@ -975,7 +980,13 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
                 <tr>
                   {['유니크코드', '상태', '크리에이터', '기간', '확인'].map((h, i) => (
                     <th key={h} className={`whitespace-nowrap px-1.5 py-1.5 font-medium 2xl:px-2 ${i === 2 ? 'text-right' : 'text-left'}`}>
-                      <span className="inline-flex items-center gap-1"><SortHead i={i}>{h}</SortHead>{i === 4 && (
+                      <span className="inline-flex items-center gap-1"><SortHead i={i}>{h}</SortHead>{i === 2 && srcOn && (
+                        // 가운데 정렬: 900px에서 안건 표가 좁으면 오른쪽 정렬 말풍선이 펼침 왼쪽 밖으로, 넓으면 왼쪽 정렬이 오른쪽 밖으로 나감
+                        <>
+                          <span className="contents in-[.tip-up]:hidden"><Info text={srcTip} align="center" /></span>
+                          <span className="hidden in-[.tip-up]:contents"><Info text={srcTip} align="center" up /></span>
+                        </>
+                      )}{i === 4 && (
                         // 말풍선 방향: 아래쪽 절반 줄의 펼침은 위로(ahead-heatmap 이 tip-up 을 붙임). 보이지 않는 말풍선도 표 상자 스크롤 범위를 늘려서
                         <>
                           <span className="contents in-[.tip-up]:hidden"><Info text={checkTip} align="right" /></span>
@@ -999,7 +1010,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
                           {!x.code && <> {chip('코드 없음', true)}</>}
                         </td>
                         <td className={`${tdl} whitespace-nowrap`}>{x.status}</td>
-                        <td className={td} data-sort={x.heads || 1}>{x.heads || 1}명{(x.unknown || !x.heads) && tag('미상')}{x.share !== 1 && tag(`1/${Math.round(1 / x.share)}`)}</td>
+                        <td className={td} data-sort={x.heads || 1}>{x.heads || 1}명{x.unknown || !x.heads ? tag('미상') : x.src === '지급' ? <> {chip('지급 기준', true)}</> : x.src === '확보' && <> {chip('확보', false)}</>}{x.share !== 1 && tag(`1/${Math.round(1 / x.share)}`)}</td>
                         <td className={`${tdl} whitespace-nowrap tabular-nums`}>{x.start || x.end ? `${ymd(x.start)} ~ ${ymd(x.end)}` : '-'}</td>
                         <td className={tdl}>
                           <span className="flex flex-wrap gap-1">
@@ -1036,13 +1047,13 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
   const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지')).map(row)
   const etc = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지'))
   const rest = [...etc.filter((r) => !solo(r)), ...etc.filter(solo)].map(row)
-  // 손볼 것: 정리 필요, 시작일 필요(나 1, brain 묶음 2 전 파일엔 없음), 빠진 안건(나 6), 계약 인원 미상(deal_list 의 unknown, 유니크코드로 한 줄. 코드가 없으면 page_id, 안건명)
+  // 손볼 것: 정리 필요, 시작일 필요(나 1, brain 묶음 2 전 파일엔 없음), 빠진 안건(나 6), 계약 인원 필요(deal_list 의 unknown 과 src 「지급」, 유니크코드로 한 줄. 코드가 없으면 page_id, 안건명)
   const stale = all.flatMap((r) => (r.ahead?.stale_list ?? []).map((x) => ({ ...x, who: r.name })))
   const nodate = all.flatMap((r) => (r.ahead?.nodate_list ?? []).map((x) => ({ ...x, who: r.name })))
   const unknown = new Map<string, LoadDeal & { who: string[] }>()
   for (const r of all) {
     for (const x of r.load?.deal_list ?? []) {
-      if (!x.unknown) continue
+      if (!x.unknown && x.src !== '지급') continue
       const k = x.code || x.page_id || x.name
       const u = unknown.get(k)
       if (!u) unknown.set(k, { ...x, who: [r.name] })
@@ -1056,7 +1067,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     { id: 'fix-stale', label: `정리 필요 ${stale.length}줄`, n: stale.length },
     { id: 'fix-nodate', label: `시작일 필요 ${nodate.length}줄`, n: nodate.length },
     { id: 'fix-left', label: `자동으로 빠진 안건 ${left.length}건`, n: left.length },
-    { id: 'fix-unknown', label: `계약 인원 미상 ${unk.length}건`, n: unk.length },
+    { id: 'fix-unknown', label: `계약 인원 필요 ${unk.length}건`, n: unk.length },
   ].filter((x) => x.n > 0)
   return (
     <>
@@ -1136,14 +1147,15 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
           )}
           {unk.length > 0 && (
             <details id="fix-unknown" className="text-sm">
-              <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">계약 인원 미상 안건 {unk.length}건 보기(인원을 몰라 1명으로 셈, 운영보드 「계약 인원」을 채우면 실제 인원으로)</summary>
-              <Table head={['담당', '안건', '상태', '기간']} left={3}>
+              <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">계약 인원 필요 안건 {unk.length}건 보기(계약 인원이 비어 1명 또는 지급 행 수로 셈, 운영보드 「계약 인원」을 채우면 실제 인원으로)</summary>
+              <Table head={['담당', '안건', '상태', '기간', ...(srcOn ? ['크리에이터'] : [])]} left={3}>
                 {unk.map((x, i) => (
                   <tr key={i}>
                     <td className={tdl}>{x.who.join(', ')}</td>
                     <td className={tdl}>{deal(x)}</td>
                     <td className={tdl}>{x.status}</td>
                     <td className={td}>{x.start || x.end ? <>{`${x.start || '?'} ~ ${x.end || '?'}`}{x.est && tag(estTag)}</> : '없음'}</td>
+                    {srcOn && <td className={td}>{x.unknown ? '미상(1명으로 셈)' : `지급 기준 ${x.heads}명`}</td>}
                   </tr>
                 ))}
               </Table>

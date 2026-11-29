@@ -96,8 +96,8 @@ export type FunnelTrend = {
 export type PersonDeal = { code: string; corp: string; share: number; supply: number; contrib: number; rep: boolean; twikr: boolean }
 export type PersonRep = { code: string; corp: string; share: number; amt: number }
 export type PersonItem = { code: string; name: string; share?: number; month?: string; kind?: string }
-// heads 는 센 크리에이터 수(인원 미상이면 1, unknown true). stale_list.heads(미상 0)와 다름. 날짜는 ISO, 없으면 ""
-export type LoadDeal = { code: string; name: string; page_id: string; status: string; soon: boolean; heads: number; unknown: boolean; share: number; start: string; end: string; est: boolean; capped?: boolean }
+// heads 는 센 크리에이터 수(인원 미상이면 1, unknown true). stale_list.heads(미상 0)와 다름. 날짜는 ISO, 없으면 "". src 는 인원 출처 「계약」, 「확보」, 「지급」, 모르면 ""(brain 261129 이후, 전 파일엔 없음)
+export type LoadDeal = { code: string; name: string; page_id: string; status: string; soon: boolean; heads: number; unknown: boolean; share: number; start: string; end: string; est: boolean; capped?: boolean; src?: string }
 export type People = {
   months: string[]
   rows: {
