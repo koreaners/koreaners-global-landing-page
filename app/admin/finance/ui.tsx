@@ -196,7 +196,7 @@ export function Tile({ label, value, full, delta, note, side, hint, tipAlign = '
   )
 }
 
-export function Panel({ id, title, sub, action, children }: { id?: string; title: string; sub: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Panel({ id, title, sub, action, children }: { id?: string; title: React.ReactNode; sub: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     // 패널 안 표는 반경 4px(261116 감사: 같은 반경 12px 테두리가 겹쳐 이중 상자로 보임)
     <section id={id} className="space-y-4 rounded-xl border border-neutral-800 bg-neutral-900 p-5 [&_.tbl]:rounded-[4px]">
