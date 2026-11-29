@@ -96,6 +96,8 @@ export type FunnelTrend = {
 export type PersonDeal = { code: string; corp: string; share: number; supply: number; contrib: number; rep: boolean; twikr: boolean }
 export type PersonRep = { code: string; corp: string; share: number; amt: number }
 export type PersonItem = { code: string; name: string; share?: number; month?: string; kind?: string }
+// heads 는 센 크리에이터 수(인원 미상이면 1, unknown true). stale_list.heads(미상 0)와 다름. 날짜는 ISO, 없으면 ""
+export type LoadDeal = { code: string; name: string; page_id: string; status: string; soon: boolean; heads: number; unknown: boolean; share: number; start: string; end: string; est: boolean }
 export type People = {
   months: string[]
   rows: {
@@ -106,7 +108,8 @@ export type People = {
     proc: { exc: PersonItem[]; late_creator: PersonItem[]; blocked: PersonItem[]; margin?: PersonItem[] } // margin: 구간별 최소 마진 미달(입금 달), 261127 전 파일엔 없음
     open: { backlog: PersonItem[]; open: PersonItem[] }
     // 리소스 게이지: 지금 진행 중 안건의 크리에이터 수 합(heads, 인원 미상 안건은 1명으로 셈), 안건 수(deals), 그중 인원 미상(unknown). 모두 정담당 n분의 1
-    load?: { heads: number; deals: number; unknown: number }
+    // deal_list: 게이지 행 펼침용 진행 중 + 곧 시작 안건(brain 추가 전 파일엔 없음). 합: Σ heads×share = heads + ahead.soon_heads, Σ share = deals + ahead.soon
+    load?: { heads: number; deals: number; unknown: number; deal_list?: LoadDeal[] }
     // 리소스 예측(261127 이후): ahead_at 날짜마다 아직 진행 중일 크리에이터 수(at, 종료일 지남과 미상 포함), 추정 종료로 풀린 몫(est_freed),
     // 종료일 지남이나 미상이라 모든 칸을 차지하는 몫(stale)과 그 안건, 곧 시작(진행 전, 섭외 중) 건수(soon), 인원(soon_heads, 미상 1명), 그중 인원 미상 건수(soon_unknown, 261128 이후)
     ahead?: { at: number[]; est_freed: number[]; stale: number; soon: number; soon_heads: number; soon_unknown?: number; stale_list: { code: string; name: string; share: number; heads: number; end: string; est: boolean }[] }

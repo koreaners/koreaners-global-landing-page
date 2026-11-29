@@ -5,6 +5,7 @@ import { refreshFinance } from './actions'
 import { RefreshButton } from './refresh-button'
 import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
+import { ExpandRow } from './expand-row'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
@@ -900,9 +901,8 @@ function Load({ people, gen }: { people: NonNullable<FunnelTrend['people']> | nu
     const p = (100 * b) / cap
     // 미배정, 인계 미지정은 사람이 아니라 상한 대비 막대가 뜻이 없어 인원만
     const solo = r.name === '미배정' || r.name === '인계 미지정'
-    return (
-      <li key={r.name} className={`${grid} py-1 text-sm`}>
-        <span className="truncate text-neutral-200">{r.name}</span>
+    const cells = (
+      <>
         <span className={`${num} font-medium text-neutral-100`}>{b}명</span>
         {solo ? <span /> : (
           <span className="relative h-2 rounded-full bg-neutral-800">
@@ -913,6 +913,31 @@ function Load({ people, gen }: { people: NonNullable<FunnelTrend['people']> | nu
         <span className={`${num} text-neutral-400`}>{solo ? '' : `${Math.round(p)}%`}</span>
         <span className={`${num} hidden sm:block ${r.ahead?.soon ? 'text-neutral-400' : 'text-neutral-600'}`}>{r.ahead?.soon ? `${Math.round(r.ahead.soon_heads)}명` : '-'}</span>
         <span className={`${num} hidden text-neutral-400 sm:block`}>{cnt(l.deals + (r.ahead?.soon ?? 0))}건{unk ? ` (미상 ${cnt(unk)}건)` : ''}</span>
+      </>
+    )
+    // 행 펼침(261129): brain load.deal_list(진행 중 + 곧 시작 안건)가 있을 때만. 없으면(옛 파일) 지금 그대로. 미상은 heads 0 파일도 견디게 1명으로
+    const deals = Array.isArray(l.deal_list) && l.deal_list.length ? [...l.deal_list].sort((x, y) => (y.heads || 1) * y.share - (x.heads || 1) * x.share) : null
+    if (!deals) return <li key={r.name} className={`${grid} py-1 text-sm`}><span className="truncate text-neutral-200">{r.name}</span>{cells}</li>
+    return (
+      <li key={r.name} className="text-sm">
+        <ExpandRow head={(
+          <div className={`${grid} py-1`}>
+            <span className="flex min-w-0 items-center gap-1 text-neutral-200"><ChevronRight aria-hidden className="size-3 shrink-0 text-neutral-500 transition-transform group-aria-expanded:rotate-90" /><span className="truncate">{r.name}</span></span>
+            {cells}
+          </div>
+        )}>
+          <Table head={['안건', '상태', '크리에이터', '기간', '몫']} left={2}>
+            {deals.map((x, i) => (
+              <tr key={i}>
+                <td className={tdl}>{x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={LINK}>{x.name}</a> : x.name}</td>
+                <td className={tdl}>{x.status}</td>
+                <td className={td}>{x.heads || 1}명{(x.unknown || !x.heads) && <span className="ml-1 text-[11px] text-neutral-500">미상</span>}</td>
+                <td className={td}>{x.start || x.end ? `${x.start || '?'} ~ ${x.end || '?'}${x.est ? ` (시작일 + ${people?.ahead_est_days ?? 30}일 추정)` : ''}` : '없음'}</td>
+                <td className={td}>{x.share !== 1 ? `1/${Math.round(1 / x.share)}` : ''}</td>
+              </tr>
+            ))}
+          </Table>
+        </ExpandRow>
       </li>
     )
   }
