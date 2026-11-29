@@ -999,8 +999,10 @@ function Ahead({ people, gen, today }: { people: NonNullable<FunnelTrend['people
   }
   // 칸 날짜(연도 포함): 지금 칸은 계산한 날(KST), 옛 파일이라 generated_at 이 없으면 기준일
   const nowDay = gen && !Number.isNaN(Date.parse(gen)) ? stamp(gen).slice(0, 10) : (today ?? at[0])
-  // 운영 기간은 시작일 + 60일까지만 셈(brain OPS_MAX_DAYS). 기준일 + 60일 뒤 칸은 아직 잡힌 안건이 없는 구간
-  const lim = today ? new Date(Date.parse(today) + 60 * 86_400_000).toISOString().slice(0, 10) : null
+  // 운영 기간은 시작일 + 60일까지만 셈(brain OPS_MAX_DAYS). 기준일 + 60일 뒤 칸은 아직 잡힌 안건이 없는 구간.
+  // 기준일 = 리소스 칸 기준일(ahead_at[0] − 7일, brain AHEAD 첫 칸 7일). brain 묶음 2부터 실행일이라 리포트 기준일(today)과 다름, 옛 파일은 둘이 같음
+  const t0 = Date.parse(at[0])
+  const lim = Number.isNaN(t0) ? null : new Date(t0 + 53 * 86_400_000).toISOString().slice(0, 10)
   const late = past.length + 1 + (lim ? at.filter((d) => d <= lim).length : at.length)
   const est = people?.ahead_est_days ?? 30
   const ops = all.filter((r) => r.roles.includes('운영')).map(row)
