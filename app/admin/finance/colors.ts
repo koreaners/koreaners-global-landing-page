@@ -14,3 +14,6 @@ export const COLOR = {
   guess: 'var(--admin-guess)', // 정산일을 몰라 임의로 넣은 날(계약 비고 「정산일 임의」)
   unsigned: 'var(--admin-unsigned)', // 봇 광고주 계약 서명 전(코드 없음)
 } as const
+
+// 리소스 부담 색(261129): 게이지와 예측 표(주별 칸 포함)가 같이 씀. 반올림한 크리에이터 수(여유 = 상한 − 이 값)가 상한의 80% 이상 노랑, 100% 이상 빨강
+export const loadTone = (shown: number, cap: number) => (shown >= cap ? 'red' : shown >= cap * 0.8 ? 'yellow' : 'green')
