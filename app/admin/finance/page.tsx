@@ -877,9 +877,10 @@ function Load({ people }: { people: NonNullable<FunnelTrend['people']> | null })
   const busy = (r: NonNullable<typeof people>['rows'][number]) => (r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0)
   const all = (people?.rows ?? []).filter((r) => (r.load?.deals ?? 0) + (r.ahead?.soon ?? 0) > 0).sort((a, b) => busy(b) - busy(a))
   if (!cap || !all.length) return null
-  // 운영팀(구성원 DB 기능 「운영」)을 위에, 운영팀 밖 담당과 미배정, 인계 미지정은 아래 묶음으로
+  // 운영팀(구성원 DB 기능 「운영」)을 위에, 트립브릿지 라인(기능 「트립브릿지」, 인혁 261129)을 가운데, 그 밖 담당과 미배정, 인계 미지정은 아래 묶음으로
   const ops = all.filter((r) => r.roles.includes('운영'))
-  const rest = all.filter((r) => !r.roles.includes('운영'))
+  const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지'))
+  const rest = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지'))
   // 한 격자: 이름 | 크리에이터 | 막대(남는 폭 전부, 80% 눈금) | % | 곧 시작 | 안건(미상). 좁은 화면은 뒤 두 칸 숨김
   const grid = 'grid grid-cols-[6rem_3rem_minmax(4rem,1fr)_2.5rem] items-center gap-x-3 sm:grid-cols-[8rem_4rem_minmax(8rem,1fr)_4rem_4rem_8rem] sm:gap-x-5'
   const num = 'text-right tabular-nums'
@@ -915,9 +916,15 @@ function Load({ people }: { people: NonNullable<FunnelTrend['people']> | null })
           <span className={`${num} hidden sm:block`}>안건(인원 미상)</span>
         </div>
         <ul className="pt-1">{ops.map(line)}</ul>
+        {tb.length > 0 && (
+          <>
+            <p className="mt-2 border-t border-neutral-800 pt-2 text-xs text-neutral-500">트립브릿지 라인</p>
+            <ul className="pt-1">{tb.map(line)}</ul>
+          </>
+        )}
         {rest.length > 0 && (
           <>
-            <p className="mt-2 border-t border-neutral-800 pt-2 text-xs text-neutral-500">운영팀 밖 담당, 미배정, 인계 미지정</p>
+            <p className="mt-2 border-t border-neutral-800 pt-2 text-xs text-neutral-500">그 밖 담당, 미배정, 인계 미지정</p>
             <ul className="pt-1 opacity-80">{rest.map(line)}</ul>
           </>
         )}
@@ -952,11 +959,12 @@ function Ahead({ people }: { people: NonNullable<FunnelTrend['people']> | null }
   }
   const ops = all.filter((r) => r.roles.includes('운영')).map(row)
   // 미배정, 인계 미지정은 사람이 아니라 여유(상한 − 인원)가 뜻이 없어 표에서 뺌. 정리 필요 목록에는 남김
-  const rest = all.filter((r) => !r.roles.includes('운영') && r.name !== '미배정' && r.name !== '인계 미지정').map(row)
+  const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지')).map(row)
+  const rest = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지') && r.name !== '미배정' && r.name !== '인계 미지정').map(row)
   const stale = all.flatMap((r) => r.ahead!.stale_list.map((x) => ({ ...x, who: r.name })))
   return (
     <Panel title="리소스 예측" sub={`안건 시작일과 필요 인원을 넣으면 그날 새로 받을 수 있는 크리에이터 수(${cap}명 − 그날에도 업로드 전일 크리에이터)가 많은 순. 수주할 때 담당 고르기용`}>
-      <AheadHeatmap cap={cap} cols={['지금', ...at.map(md)]} dates={at} ops={ops} rest={rest} />
+      <AheadHeatmap cap={cap} cols={['지금', ...at.map(md)]} dates={at} ops={ops} tb={tb} rest={rest} />
       {stale.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">정리 필요 안건 {stale.length}줄 보기(종료일이 지났거나 없는데 운영보드 상태가 진행 중)</summary>

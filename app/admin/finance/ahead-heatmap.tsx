@@ -9,7 +9,7 @@ export type HeatRow = { name: string; free: number[]; est: number[]; stale: stri
 const tone = (f: number, cap: number) => (f <= 0 ? 'bg-red-500/45 text-red-50' : f < cap * 0.2 ? 'bg-amber-400/35 text-amber-50' : 'bg-emerald-500/15 text-neutral-100')
 const ink = (f: number, cap: number) => (f <= 0 ? 'text-red-400' : f < cap * 0.2 ? 'text-amber-300' : 'text-neutral-100')
 
-export function AheadHeatmap({ cap, cols, dates, ops, rest }: { cap: number; cols: string[]; dates: string[]; ops: HeatRow[]; rest: HeatRow[] }) {
+export function AheadHeatmap({ cap, cols, dates, ops, tb, rest }: { cap: number; cols: string[]; dates: string[]; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[] }) {
   const [start, setStart] = useState('')
   const [need, setNeed] = useState('')
   const [split, setSplit] = useState('')
@@ -47,7 +47,7 @@ export function AheadHeatmap({ cap, cols, dates, ops, rest }: { cap: number; col
       </tr>
     )
   }
-  const okCount = n > 0 ? [...ops, ...rest].filter((r) => r.free[at] >= n).length : 0
+  const okCount = n > 0 ? [...ops, ...tb, ...rest].filter((r) => r.free[at] >= n).length : 0
   // 운영팀 합계: 주마다 여유 합(0 미만은 0, 남의 여유를 깎지 않게)
   const sums = cols.map((_, i) => ops.reduce((s, r) => s + Math.max(0, r.free[i]), 0))
   const total = sums[at]
@@ -106,7 +106,9 @@ export function AheadHeatmap({ cap, cols, dates, ops, rest }: { cap: number; col
           <tbody>
             {rank(ops).map(line(false))}
             {sumRow}
-            {rest.length > 0 && sub('운영팀 밖 담당')}
+            {tb.length > 0 && sub('트립브릿지 라인')}
+            {rank(tb).map(line(false))}
+            {rest.length > 0 && sub('그 밖 담당')}
             {rank(rest).map(line(true))}
           </tbody>
         </table>
