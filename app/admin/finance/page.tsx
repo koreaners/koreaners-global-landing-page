@@ -893,6 +893,8 @@ function Load({ people, gen }: { people: NonNullable<FunnelTrend['people']> | nu
   if (!cap || !all.length) return null
   // 토막 막대(나 1)는 brain 이 soon_nodate 를 내려 줄 때만. 옛 파일은 지금처럼 한 색 막대
   const segOn = all.some((r) => typeof r.ahead?.soon_nodate === 'number')
+  // 펼침 행이 하나라도 있으면 화살표 없는 행에도 같은 폭 빈 자리(이름 시작 x를 맞춤). 옛 파일은 지금 그대로
+  const expOn = all.some((r) => Array.isArray(r.load?.deal_list) && r.load!.deal_list.length > 0)
   // 지난 7일 자동으로 정산 단계로 넘어간 안건(나 6), 종료일 순
   const left = Array.isArray(people?.left) ? [...people!.left].sort((x, y) => x.end.localeCompare(y.end)) : []
   // 운영팀(구성원 DB 기능 「운영」)을 위에, 트립브릿지 라인(기능 「트립브릿지」, 인혁 261129)을 가운데, 그 밖 담당과 미배정, 인계 미지정은 아래 묶음으로
@@ -933,7 +935,7 @@ function Load({ people, gen }: { people: NonNullable<FunnelTrend['people']> | nu
     )
     // 행 펼침(261129): brain load.deal_list(진행 중 + 곧 시작 안건)가 있을 때만. 없으면(옛 파일) 지금 그대로. 미상은 heads 0 파일도 견디게 1명으로
     const deals = Array.isArray(l.deal_list) && l.deal_list.length ? [...l.deal_list].sort((x, y) => (y.heads || 1) * y.share - (x.heads || 1) * x.share) : null
-    if (!deals) return <li key={r.name} className={`${grid} py-1 text-sm`}><span className="truncate text-neutral-200">{r.name}</span>{cells}</li>
+    if (!deals) return <li key={r.name} className={`${grid} py-1 text-sm`}>{expOn ? <span className="flex min-w-0 items-center gap-1 text-neutral-200"><span aria-hidden className="size-3 shrink-0" /><span className="truncate">{r.name}</span></span> : <span className="truncate text-neutral-200">{r.name}</span>}{cells}</li>
     return (
       <li key={r.name} className="text-sm">
         <ExpandRow head={(
@@ -948,7 +950,7 @@ function Load({ people, gen }: { people: NonNullable<FunnelTrend['people']> | nu
                 <td className={tdl}>{x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={LINK}>{x.name}</a> : x.name}</td>
                 <td className={tdl}>{x.status}</td>
                 <td className={td}>{x.heads || 1}명{(x.unknown || !x.heads) && <span className="ml-1 text-[11px] text-neutral-500">미상</span>}</td>
-                <td className={td}>{x.start || x.end ? `${x.start || '?'} ~ ${x.end || '?'}${x.est ? ` (시작일 + ${people?.ahead_est_days ?? 30}일 추정)` : ''}` : '없음'}</td>
+                <td className={td}>{x.start || x.end ? <>{`${x.start || '?'} ~ ${x.end || '?'}`}{x.est ? <span className="ml-1 text-[11px] text-neutral-500">{`(시작일 + ${people?.ahead_est_days ?? 30}일 추정)`}</span> : null}</> : '없음'}</td>
                 <td className={td}>{x.share !== 1 ? `1/${Math.round(1 / x.share)}` : ''}</td>
               </tr>
             ))}
@@ -965,6 +967,13 @@ function Load({ people, gen }: { people: NonNullable<FunnelTrend['people']> | nu
         <AsOf t={gen} />
       </span>
     )} sub={`곧 시작부터 업로드 완료 전까지 맡은 크리에이터 수, ${cap}명 대비. 세로선은 80%`}>
+      {segOn && (
+        <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
+          {['운영 중', '곧 시작', '날짜 없음, 정리 필요'].map((t, k) => (
+            <span key={t} className="inline-flex items-center gap-1"><i aria-hidden className={`h-2 w-4 rounded-full bg-neutral-400 ${k === 1 ? 'opacity-50' : ''}`} style={k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : undefined} />{t}</span>
+          ))}
+        </p>
+      )}
       <div>
         <div className={`${grid} whitespace-nowrap border-b border-neutral-800 pb-1.5 text-xs text-neutral-500`}>
           <span>담당</span>
@@ -1043,6 +1052,8 @@ function Ahead({ people, gen, today }: { people: NonNullable<FunnelTrend['people
   const stale = all.flatMap((r) => r.ahead!.stale_list.map((x) => ({ ...x, who: r.name })))
   // 시작일 필요(나 1): 시작일 없는 곧 시작 안건, brain 묶음 2 전 파일엔 없음
   const nodate = all.flatMap((r) => (r.ahead!.nodate_list ?? []).map((x) => ({ ...x, who: r.name })))
+  // 두 접힘 표가 같이 보일 때 담당, 안건 열 폭을 같게(세로 정렬). 시작일 필요가 없으면(옛 파일) 정리 필요 표는 지금 그대로
+  const COLS = ['8rem', '26rem']
   return (
     <Panel title={(
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1062,12 +1073,12 @@ function Ahead({ people, gen, today }: { people: NonNullable<FunnelTrend['people
       {stale.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">정리 필요 안건 {stale.length}줄 보기(종료일이 지났거나 없는데 운영보드 상태가 진행 중)</summary>
-          <Table head={['담당', '안건', '종료일', '크리에이터']} left={3}>
+          <Table head={['담당', '안건', '종료일', '크리에이터']} left={3} cols={nodate.length ? [...COLS, 'auto', 'auto'] : undefined}>
             {stale.map((x, i) => (
               <tr key={i}>
                 <td className={tdl}>{x.who}</td>
                 <td className={tdl}>{x.name}{x.share !== 1 ? ` (${cnt(x.share)})` : ''}</td>
-                <td className={tdl}>{x.end ? `${x.end}${x.est ? ' (시작일 + ' + (people?.ahead_est_days ?? 30) + '일 추정)' : ''}` : '없음'}{x.capped && <span className="ml-1 text-[11px] text-neutral-500">60일 기준</span>}</td>
+                <td className={tdl}>{x.end ? <>{x.end}{x.est ? <span className="ml-1 text-[11px] text-neutral-500">{`(시작일 + ${people?.ahead_est_days ?? 30}일 추정)`}</span> : null}</> : '없음'}{x.capped && <span className="ml-1 text-[11px] text-neutral-500">60일 기준</span>}</td>
                 <td className={td}>{x.heads ? `${x.heads}명` : '미상(1명으로 셈)'}</td>
               </tr>
             ))}
@@ -1077,7 +1088,7 @@ function Ahead({ people, gen, today }: { people: NonNullable<FunnelTrend['people
       {nodate.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">시작일 필요 안건 {nodate.length}줄 보기(운영보드 상태가 섭외 중, 진행 전인데 시작일이 없음)</summary>
-          <Table head={['담당', '안건', '크리에이터']} left={2}>
+          <Table head={['담당', '안건', '크리에이터']} left={2} cols={[...COLS, 'auto']}>
             {nodate.map((x, i) => (
               <tr key={i}>
                 <td className={tdl}>{x.who}</td>
