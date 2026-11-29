@@ -2,44 +2,65 @@
 // 리소스 예측(인혁 261127): 시작일과 필요 인원을 넣으면 받을 수 있는 사람 순위, 주별 칸은 접어서.
 // 칸 값은 상한 − 그 주에도 진행 중일 크리에이터 수. 새 안건은 칸에 안 들어가 여유는 시간이 갈수록 늘기만 하므로
 // 기간 중 최저 여유는 늘 시작일 값(종료일 입력 불필요). 시작일이 칸 사이면 앞 칸(보수적)
-import { useState } from 'react'
+// 지난 주 칸(인혁 261129): 주간 잡이 쌓은 기록이 「지금」 왼쪽에 붙고, 처음엔 「지금」이 왼쪽 끝에 오게 스크롤. 마우스로 끌어 좌우로 넘김
+import { useEffect, useRef, useState } from 'react'
 
-export type HeatRow = { name: string; free: number[]; est: number[]; stale: string; soon: string }
+export type HeatRow = { name: string; free: (number | null)[]; est: number[]; stale: string; soon: string }
 
 const tone = (f: number, cap: number) => (f <= 0 ? 'bg-red-500/45 text-red-50' : f < cap * 0.2 ? 'bg-amber-400/35 text-amber-50' : 'bg-emerald-500/15 text-neutral-100')
 const ink = (f: number, cap: number) => (f <= 0 ? 'text-red-400' : f < cap * 0.2 ? 'text-amber-300' : 'text-neutral-100')
 
-export function AheadHeatmap({ cap, cols, dates, ops, tb, rest }: { cap: number; cols: string[]; dates: string[]; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[] }) {
+export function AheadHeatmap({ cap, cols, past = 0, dates, ops, tb, rest }: { cap: number; cols: string[]; past?: number; dates: string[]; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[] }) {
   const [start, setStart] = useState('')
   const [need, setNeed] = useState('')
   const [split, setSplit] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  const edge = useRef<HTMLTableCellElement>(null) // 고정 칸 중 마지막(오른쪽 끝)
+  const now = useRef<HTMLTableCellElement>(null)
+  const drag = useRef<{ x: number; l: number } | null>(null)
+  // 「지금」 열을 고정 칸 바로 오른쪽에(지난 주는 왼쪽으로 숨김)
+  const toNow = () => {
+    if (box.current && edge.current && now.current) box.current.scrollLeft = now.current.offsetLeft - edge.current.offsetLeft - edge.current.offsetWidth
+  }
+  useEffect(toNow, [past])
   // 여러 명이 나눠 맡으면 1인당 필요 인원(주간 잡도 정담당 n분의 1로 셈)
   const k = Math.max(1, Math.floor(Number(split)) || 1)
   const n = Number(need) > 0 ? Math.ceil(Number(need) / k) : 0
-  // cols[0] = 지금, cols[i] = dates[i-1]. 시작일 이전(또는 같은) 마지막 칸
-  const at = start ? dates.filter((d) => d <= start).length : 0
-  const first = (r: HeatRow) => (n > 0 ? r.free.findIndex((f, i) => i >= at && f >= n) : -1)
-  const rank = (rs: HeatRow[]) => [...rs].sort((a, b) => b.free[at] - a.free[at])
+  // cols[0..past-1] = 지난 주, cols[past] = 지금, cols[past+i] = dates[i-1]. 시작일 이전(또는 같은) 마지막 칸
+  const at = past + (start ? dates.filter((d) => d <= start).length : 0)
+  const fr = (r: HeatRow, i: number) => r.free[i] ?? 0
+  const first = (r: HeatRow) => (n > 0 ? r.free.findIndex((f, i) => i >= at && (f ?? 0) >= n) : -1)
+  const rank = (rs: HeatRow[]) => [...rs].sort((a, b) => fr(b, at) - fr(a, at))
   const td = 'py-1 pl-3 text-right tabular-nums'
+  // 고정 칸: 담당 w-28, 여유 w-16, 받을 수 있는 날 w-28
+  const fix = ['sticky left-0 z-10 w-28 min-w-28 max-w-28', 'sticky left-28 z-10 w-16 min-w-16', 'sticky left-44 z-10 w-28 min-w-28']
+  const nfix = n > 0 ? 3 : 2
   const head = ['담당', `${cols[at]} 여유`, ...(n > 0 ? [`${n}명 받을 수 있는 날`] : [])]
   const span = head.length + cols.length + 2
   const sub = (t: string) => (
     <tr><td colSpan={span} className="border-t border-neutral-800 pt-2 text-xs text-neutral-500">{t}</td></tr>
   )
+  const cell = (i: number) => `px-0.5 py-0.5 ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i < past ? 'opacity-50' : start && i < at ? 'opacity-40' : ''}`
+  // 월 눈금: 그 달 첫 칸에만 「N월」(지금 칸은 비움)
+  const mon = (i: number) => (i === past ? '' : cols[i].split('/')[0])
+  const prev = (i: number) => (i - 1 === past ? i - 2 : i - 1) // 지금 칸을 건너뛴 앞 칸
+  const months = cols.map((_, i) => (mon(i) && (prev(i) < 0 || mon(prev(i)) !== mon(i)) ? `${mon(i)}월` : ''))
   // 한 표: 순위 줄 + 주별 칸(시작 주 열 강조, 그 앞 주는 흐리게)
   const line = (muted: boolean) => (r: HeatRow) => {
-    const f = r.free[at]
+    const f = fr(r, at)
     const ok = n > 0 && f >= n
-    const k = first(r)
+    const j = first(r)
     return (
       <tr key={r.name} className={n > 0 && !ok ? 'opacity-40' : muted ? 'opacity-80' : ''}>
-        <td className="sticky left-0 z-10 max-w-32 truncate bg-neutral-900 py-1 pr-3 text-neutral-200">{ok ? '✓ ' : ''}{r.name}</td>
-        <td className={`${td} font-medium ${ink(f, cap)}`}>{f}명</td>
-        {n > 0 && <td className={`${td} whitespace-nowrap text-neutral-300`}>{ok ? '바로' : k > 0 ? `${cols[k]}부터` : '12주 안엔 없음'}</td>}
+        <td className={`${fix[0]} truncate bg-neutral-900 py-1 pr-3 text-neutral-200`}>{ok ? '✓ ' : ''}{r.name}</td>
+        <td className={`${fix[1]} bg-neutral-900 ${td} font-medium ${ink(f, cap)}`}>{f}명</td>
+        {n > 0 && <td className={`${fix[2]} bg-neutral-900 ${td} whitespace-nowrap text-neutral-300`}>{ok ? '바로' : j > 0 ? `${cols[j]}부터` : `${cols.length - 1 - past}주 안엔 없음`}</td>}
         {r.free.map((x, i) => (
-          <td key={i} className={`px-0.5 py-0.5 ${start && i < at ? 'opacity-40' : ''}`}>
-            <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}명 포함` : undefined}
-              className={`block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${start && i === at ? 'ring-1 ring-neutral-200' : ''} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
+          <td key={i} className={cell(i)}>
+            {x == null ? <span className="block py-1 text-center text-xs text-neutral-600">·</span> : (
+              <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}명 포함` : undefined}
+                className={`block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${start && i === at ? 'ring-1 ring-neutral-200' : ''} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
+            )}
           </td>
         ))}
         <td className={`${td} ${r.stale === '-' ? 'text-neutral-600' : 'text-neutral-300'}`}>{r.stale}</td>
@@ -47,17 +68,17 @@ export function AheadHeatmap({ cap, cols, dates, ops, tb, rest }: { cap: number;
       </tr>
     )
   }
-  const okCount = n > 0 ? [...ops, ...tb, ...rest].filter((r) => r.free[at] >= n).length : 0
+  const okCount = n > 0 ? [...ops, ...tb, ...rest].filter((r) => fr(r, at) >= n).length : 0
   // 운영팀 합계: 주마다 여유 합(0 미만은 0, 남의 여유를 깎지 않게)
-  const sums = cols.map((_, i) => ops.reduce((s, r) => s + Math.max(0, r.free[i]), 0))
+  const sums = cols.map((_, i) => ops.reduce((s, r) => s + Math.max(0, fr(r, i)), 0))
   const total = sums[at]
   const sumRow = (
     <tr className="border-t border-neutral-800 font-medium">
-      <td className="sticky left-0 z-10 bg-neutral-900 py-1 pr-3 text-neutral-300">운영팀 합계</td>
-      <td className={`${td} text-neutral-100`}>{total}명</td>
-      {n > 0 && <td />}
+      <td className={`${fix[0]} bg-neutral-900 py-1 pr-3 text-neutral-300`}>운영팀 합계</td>
+      <td className={`${fix[1]} bg-neutral-900 ${td} text-neutral-100`}>{total}명</td>
+      {n > 0 && <td className={`${fix[2]} bg-neutral-900`} />}
       {sums.map((x, i) => (
-        <td key={i} className={`px-0.5 py-0.5 ${start && i < at ? 'opacity-40' : ''}`}>
+        <td key={i} className={cell(i)}>
           <span className={`block rounded py-1 text-center text-xs tabular-nums text-neutral-100 ${start && i === at ? 'ring-1 ring-neutral-200' : ''}`}>{x}</span>
         </td>
       ))}
@@ -92,13 +113,29 @@ export function AheadHeatmap({ cap, cols, dates, ops, tb, rest }: { cap: number;
         {(start || need || split) && (
           <button type="button" onClick={() => { setStart(''); setNeed(''); setSplit('') }} className="text-xs text-neutral-400 underline hover:text-neutral-200">지우기</button>
         )}
+        <button type="button" onClick={toNow} className="ml-auto text-xs text-neutral-400 underline hover:text-neutral-200">
+          {past > 0 ? `오늘로 (왼쪽으로 끌면 지난 ${past}주)` : '오늘로'}
+        </button>
       </div>
-      <div className="overflow-x-auto">
+      <div ref={box} className="cursor-grab select-none overflow-x-auto active:cursor-grabbing"
+        onPointerDown={(e) => { if (e.pointerType === 'mouse' && box.current) drag.current = { x: e.clientX, l: box.current.scrollLeft } }}
+        onPointerMove={(e) => { if (drag.current && box.current) box.current.scrollLeft = drag.current.l - (e.clientX - drag.current.x) }}
+        onPointerUp={() => { drag.current = null }} onPointerLeave={() => { drag.current = null }}>
         <table className="text-sm">
           <thead>
+            <tr className="whitespace-nowrap text-[11px] text-neutral-500">
+              {head.map((h, i) => <th key={h} className={`${fix[i]} bg-neutral-900`} />)}
+              {months.map((m, i) => <th key={i} className="text-left font-normal">{m}</th>)}
+              <th colSpan={2} />
+            </tr>
             <tr className="whitespace-nowrap text-xs text-neutral-500">
-              {head.map((h, i) => <th key={h} className={`pb-1.5 font-normal ${i ? 'pl-3 text-right' : 'sticky left-0 z-10 bg-neutral-900 pr-3 text-left'}`}>{h}</th>)}
-              {cols.map((c, i) => <th key={c} className={`w-12 min-w-12 pb-1.5 text-center font-normal ${start && i === at ? 'text-neutral-100' : ''}`}>{c}</th>)}
+              {head.map((h, i) => (
+                <th key={h} ref={i === nfix - 1 ? edge : undefined} className={`${fix[i]} bg-neutral-900 pb-1.5 font-normal ${i ? 'pl-3 text-right' : 'pr-3 text-left'}`}>{h}</th>
+              ))}
+              {cols.map((c, i) => (
+                <th key={i} ref={i === past ? now : undefined}
+                  className={`w-12 min-w-12 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${start && i === at ? 'text-neutral-100' : ''} ${i < past ? 'opacity-60' : ''}`}>{c}</th>
+              ))}
               <th className="pb-1.5 pl-3 text-right font-normal">정리 필요</th>
               <th className="pb-1.5 pl-3 text-right font-normal">곧 시작</th>
             </tr>

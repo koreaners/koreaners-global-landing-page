@@ -946,13 +946,14 @@ function Ahead({ people }: { people: NonNullable<FunnelTrend['people']> | null }
   const all = (people?.rows ?? []).filter((r) => r.ahead && r.load && (r.load.deals || r.ahead.soon)).sort((a, b) => b.load!.heads + b.ahead!.soon_heads - a.load!.heads - a.ahead!.soon_heads)
   if (!cap || !at?.length || !all.length) return null
   const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
-  // 칸: 지금(load.heads + ahead.soon_heads) + ahead_at 주마다. 히트맵(색, 필요 인원)은 클라이언트 컴포넌트
+  // 칸: 지난 주 기록(people.hist, 마지막은 이번 실행이라 뺌) + 지금(load.heads + ahead.soon_heads) + ahead_at 주마다. 히트맵(색, 필요 인원)은 클라이언트 컴포넌트
+  const past = (people?.hist ?? []).slice(0, -1)
   const row = (r: (typeof all)[number]): HeatRow => {
     const a = r.ahead!
     return {
       name: r.name,
-      free: [r.load!.heads + a.soon_heads, ...a.at].map((x) => Math.round(cap - x)),
-      est: [0, ...a.est_freed],
+      free: [...past.map((h) => (h.v[r.name] == null ? null : Math.round(cap - h.v[r.name]))), ...[r.load!.heads + a.soon_heads, ...a.at].map((x) => Math.round(cap - x))],
+      est: [...past.map(() => 0), 0, ...a.est_freed],
       stale: a.stale ? `${Math.round(a.stale)}명, ${cnt(a.stale_list.reduce((s, x) => s + x.share, 0))}건` : '-',
       soon: a.soon ? `${cnt(a.soon)}건, ${Math.round(a.soon_heads)}명` : '-',
     }
@@ -964,7 +965,7 @@ function Ahead({ people }: { people: NonNullable<FunnelTrend['people']> | null }
   const stale = all.flatMap((r) => r.ahead!.stale_list.map((x) => ({ ...x, who: r.name })))
   return (
     <Panel title="리소스 예측" sub={`안건 시작일과 필요 인원을 넣으면 그날 새로 받을 수 있는 크리에이터 수(${cap}명 − 그날에도 업로드 전일 크리에이터)가 많은 순. 수주할 때 담당 고르기용`}>
-      <AheadHeatmap cap={cap} cols={['지금', ...at.map(md)]} dates={at} ops={ops} tb={tb} rest={rest} />
+      <AheadHeatmap cap={cap} cols={[...past.map((h) => md(h.d)), '지금', ...at.map(md)]} past={past.length} dates={at} ops={ops} tb={tb} rest={rest} />
       {stale.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">정리 필요 안건 {stale.length}줄 보기(종료일이 지났거나 없는데 운영보드 상태가 진행 중)</summary>
@@ -984,6 +985,7 @@ function Ahead({ people }: { people: NonNullable<FunnelTrend['people']> | null }
         '여유는 상한에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 뺀 값입니다. 공동 담당은 n분의 1, 인원 미상 안건은 1명으로 셉니다. 시작일을 넣으면 그 주 열 기준으로 줄을 세우고, 시작일이 주 사이면 앞 주 값을 씁니다. 여러 명이 나눠 맡으면 「명이서」에 담당 수를 넣으면 1인당 필요 인원(올림)으로 판정합니다. 0명 이하는 빨강, 상한의 20% 미만은 노랑입니다.',
         `안건 기간은 시작일부터 종료일(계약, 없으면 운영보드)까지이되 시작일 + 60일을 넘지 않습니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서입니다. 종료일이 없으면 시작일 + ${people?.ahead_est_days ?? 30}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
         '종료일이 지났거나 시작일도 없는 진행 중 안건은 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다(「정리 필요」). 곧 시작 안건은 「지금」 칸에는 모두 넣고, 주별 칸에는 시작일부터 넣습니다. 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.',
+        '「지금」 왼쪽 흐린 칸은 지난 주 기록입니다. 매주 주간 잡이 그때의 「지금」 값을 남깁니다(2026-11-29부터 쌓음). 표를 마우스로 끌거나 가로로 스크롤하면 넘어가고, 「오늘로」를 누르면 돌아옵니다. 그 주에 맡은 안건이 없던 사람은 「·」입니다.',
       ]} />
     </Panel>
   )
