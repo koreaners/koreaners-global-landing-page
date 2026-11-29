@@ -115,4 +115,5 @@ export type People = {
   load_cap?: number // 한 명이 동시에 맡는 크리에이터 수 상한(곧 시작 ~ 업로드 완료)
   ahead_at?: string[] // 예측 칸 날짜(기준일 뒤 매주, 261127 이전 파일은 2, 4, 8, 12주)
   ahead_est_days?: number // 종료일 없는 안건 추정 기간(시작일 + N일)
+  hist?: { d: string; v: Record<string, number> }[] // 주마다 담당자별 「지금」 값(진행 중 + 곧 시작 크리에이터 수, 261129부터 쌓음). 마지막은 이 파일을 만든 실행
 }
