@@ -1053,7 +1053,7 @@ function Ahead({ people, gen, today }: { people: NonNullable<FunnelTrend['people
   // 시작일 필요(나 1): 시작일 없는 곧 시작 안건, brain 묶음 2 전 파일엔 없음
   const nodate = all.flatMap((r) => (r.ahead!.nodate_list ?? []).map((x) => ({ ...x, who: r.name })))
   // 두 접힘 표가 같이 보일 때 담당, 안건 열 폭을 같게(세로 정렬). 시작일 필요가 없으면(옛 파일) 정리 필요 표는 지금 그대로
-  const COLS = ['8rem', '26rem']
+  const COLS = ['8rem', '22rem']
   return (
     <Panel title={(
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
