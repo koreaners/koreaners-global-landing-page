@@ -952,16 +952,19 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       : [['운영 중', l.heads]]
     const parts = comp.map(([t, v]) => [t, Math.round(Math.max(0, v))] as const).filter(([, v]) => v).map(([t, v]) => `${t} ${v}명`)
     const deal_n = `안건 ${cnt(l.deals + (a?.soon ?? 0))}건${unk ? `(인원 미상 ${cnt(unk)}건)` : ''}`
-    // 안건 표: brain load.deal_list(진행 중 + 곧 시작 안건)가 있을 때만. 미상은 heads 0 파일도 견디게 1명으로. 꼬리표는 같은 유니크코드가 그 사람 정리 필요, 시작일 필요 목록에 있으면
-    const deals = Array.isArray(l.deal_list) && l.deal_list.length ? [...l.deal_list].sort((x, y) => (y.heads || 1) * y.share - (x.heads || 1) * x.share) : null
+    // 안건 표: brain load.deal_list(진행 중 + 곧 시작 안건)가 있을 때만. 미상은 heads 0 파일도 견디게 1명으로. 꼬리표는 같은 안건이 그 사람 정리 필요, 시작일 필요 목록에 있으면
+    // 같은 안건: 둘 다 page_id 가 있으면 page_id(유니크코드 빈 안건도 잡힘), 아니면 유니크코드(옛 파일). 빈 키끼리는 맞추지 않음
+    const same = (x: { code: string; page_id?: string }, y: { code: string; page_id?: string }) => (x.page_id && y.page_id ? x.page_id === y.page_id : !!x.code && x.code === y.code)
+    // capped: brain 이 안건 줄에도 내려 주면(종료일을 시작일 + 60일로 자름) 「60일 기준」, 없으면 정리 필요 목록 것만
+    const deals: (LoadDeal & { capped?: boolean })[] | null = Array.isArray(l.deal_list) && l.deal_list.length ? [...l.deal_list].sort((x, y) => (y.heads || 1) * y.share - (x.heads || 1) * x.share) : null
     const body = (
       <div className="space-y-2">
         <p className="text-xs text-neutral-400">{parts.length ? `${parts.join(', ')}. ${deal_n}` : deal_n}</p>
         {deals && (
           <Table head={['안건', '상태', '크리에이터', '기간', '몫']} left={2}>
             {deals.map((x, i) => {
-              const st = x.code ? a?.stale_list.find((y) => y.code === x.code) : undefined
-              const nod = !!x.code && !!a?.nodate_list?.some((y) => y.code === x.code)
+              const st = a?.stale_list.find((y) => same(x, y))
+              const nod = !!a?.nodate_list?.some((y) => same(x, y))
               return (
                 <tr key={i}>
                   <td className={tdl}>{x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={LINK}>{x.name}</a> : x.name}</td>
@@ -972,7 +975,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
                     {x.est && tag(estTag)}
                     {st && tag('정리 필요')}
                     {nod && tag('시작일 없음')}
-                    {st?.capped && tag('60일 기준')}
+                    {(x.capped || st?.capped) && tag('60일 기준')}
                   </td>
                   <td className={td}>{x.share !== 1 ? `1/${Math.round(1 / x.share)}` : ''}</td>
                 </tr>
@@ -990,7 +993,8 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       bar,
       // 손볼 것 열 꼬리표: 보이는 값이 0이면 생략(공동 담당 1/3 몫이 「0명」으로 보이던 것)
       tags: [Math.round(a?.stale ?? 0) ? `정리 ${Math.round(a!.stale)}명` : '', Math.round(nd) ? `날짜 없음 ${Math.round(nd)}명` : '', unk ? `미상 ${cnt(unk)}건` : ''].filter(Boolean),
-      body,
+      // deal_list 가 없는 옛 파일은 펼칠 안건이 없어 줄을 눌리지 않게(null). 빈 배열(0건 운영 인원)은 펼침 그대로
+      body: Array.isArray(l.deal_list) ? body : null,
     }
   }
   // 운영팀(구성원 DB 기능 「운영」)을 위에, 트립브릿지 라인(기능 「트립브릿지」, 인혁 261129)을 가운데, 그 밖 담당과 미배정, 인계 미지정은 아래 묶음으로
@@ -1028,7 +1032,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
           <Info text={`비율: 크리에이터 수 ÷ ${cap}명입니다. 80% 이상이면 노랑, 100% 이상이면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 부담이 큰 순입니다. 「지금 부담」 머리글 버튼을 누르면 지금 여유가 큰 순(같으면 지금 부담이 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
           <AsOf t={gen} />
         </span>
-      )} sub={`담당자마다 지금 맡은 크리에이터 수(${cap}명 대비)와 주별로 새로 받을 수 있는 수. 줄을 누르면 맡은 안건이 보입니다`}>
+      )} sub={`담당자마다 지금 맡은 크리에이터 수(${cap}명 대비)와 주별로 새로 받을 수 있는 수${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
         {segOn && (
           <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
             {['운영 중', '곧 시작', '날짜 없음, 정리 필요'].map((t, k) => (
@@ -1041,7 +1045,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
           tips={{
             // 머리글별 ⓘ(인혁 261129: 제목 ⓘ 하나에 몰면 너무 길어 나눔). 문장은 예전 두 패널 ⓘ에서 옮기고 겹치는 문장만 뺌
             busy: '지금 부담: 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수 중 큰 값이고, 셋 다 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.'
-              + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}세로선은 80%입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
+              + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다.' : ''}세로선은 80%입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
             owner: '안건: 운영보드 상태 「섭외 중」, 「진행 전」(곧 시작)과 「진행 중」입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 송금일, 입금일을 기다리는 일이 대부분이라 세지 않습니다.\n담당: 운영보드 「정:」에 적힌 사람이고 여러 명이면 n분의 1, 비어 있으면 미배정입니다. 계약 「담당자(정)」은 계약서를 올린 사람일 수 있어 쓰지 않습니다.',
             now: `지금: 진행 중 + 곧 시작 안건 전부라 여유 = 상한 − 지금 부담입니다.\n지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음). 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
             move: '넘기기: 표를 마우스로 끌거나 가로로 스크롤하면 넘어가고, 표를 눌러 고른 뒤 좌우 화살표 키로도 넘깁니다. 「오늘로」를 누르면 돌아옵니다.',
@@ -1054,7 +1058,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
         <Panel title="손볼 것" sub="운영보드에서 고치면 다음 아침 계산부터 위 숫자가 맞아집니다">
           {stale.length > 0 && (
             <details id="fix-stale" className="text-sm">
-              <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">정리 필요 안건 {stale.length}줄 보기(종료일이 지났거나 없는데 운영보드 상태가 진행 중)</summary>
+              <summary className="cursor-pointer text-xs text-neutral-400 hover:text-neutral-200">정리 필요 안건 {stale.length}줄 보기(종료일이 지났거나 시작일과 종료일이 모두 없는데 운영보드 상태가 진행 중)</summary>
               <Table head={['담당', '안건', '종료일', '크리에이터']} left={3} cols={nodate.length ? [...COLS, 'auto', 'auto'] : undefined}>
                 {stale.map((x, i) => (
                   <tr key={i}>

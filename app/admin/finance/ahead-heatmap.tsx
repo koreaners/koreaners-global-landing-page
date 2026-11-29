@@ -8,7 +8,7 @@ import { loadTone } from './colors'
 import { Info } from './ui'
 
 // b: 반올림한 지금 부담(미배정, 인계 미지정은 null). free: 지난 주 + 지금 + 주별 여유, 주별 칸이 없는 줄(미배정, 옛 파일)은 null
-// bar, body: 서버에서 그린 「지금 부담」 칸 안과 펼침(구성 줄, 안건 표). tags: 「손볼 것」 꼬리표
+// bar, body: 서버에서 그린 「지금 부담」 칸 안과 펼침(구성 줄, 안건 표). body 가 null 이면(옛 파일) 줄이 눌리지 않음. tags: 「손볼 것」 꼬리표
 export type HeatRow = { name: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
@@ -23,6 +23,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const [byFree, setByFree] = useState(false)
   const [bw, setBw] = useState(0) // 스크롤 상자 보이는 폭: 펼친 영역을 이 폭에 고정(가로로 끌어도 보이게)
+  const [wide, setWide] = useState(false) // 표가 상자보다 넓을 때만 「오늘로」(다 들어가면 끌어도 안 넘어감)
   const box = useRef<HTMLDivElement>(null)
   const edge = useRef<HTMLTableCellElement>(null) // 고정 칸 중 마지막(오른쪽 끝)
   const now = useRef<HTMLTableCellElement>(null)
@@ -37,8 +38,9 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   useEffect(() => {
     const b = box.current
     if (!b) return
-    const ro = new ResizeObserver(() => setBw(b.clientWidth))
+    const ro = new ResizeObserver(() => { setBw(b.clientWidth); setWide(b.scrollWidth > b.clientWidth) })
     ro.observe(b)
+    if (b.firstElementChild) ro.observe(b.firstElementChild) // 표 폭이 바뀌어도(글꼴 로드 등) 다시 판단
     return () => ro.disconnect()
   }, [])
   const toggle = (n: string) => setOpen((s) => {
@@ -72,15 +74,18 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const months = ds.map((d, i) => (i && d.slice(0, 7) === ds[i - 1].slice(0, 7) ? '' : `${(i ? yy(i) !== yy(i - 1) : yy(i) !== yy(past)) ? `${yy(i)}년 ` : ''}${Number(d.slice(5, 7))}월`))
   // 한 줄: 담당(펼침 화살표) | 지금 부담 | 지난 주, 지금, 주별 여유 칸 | 손볼 것 꼬리표. 누르면(Enter, Space는 이름 버튼) 아래에 구성과 안건
   const line = (muted: boolean) => (r: HeatRow) => {
-    const on = open.has(r.name)
+    const can = r.body != null // 옛 파일(안건 목록 없음)은 펼침 없음: 커서, 화살표, 버튼(포커스) 모두 뺌
+    const on = can && open.has(r.name)
     return (
       <Fragment key={r.name}>
-        <tr className={`cursor-pointer ${muted ? 'opacity-80' : ''}`} onClick={(e) => { if (!(e.detail && moved.current)) toggle(r.name) }}>
+        <tr className={`${can ? 'cursor-pointer' : ''} ${muted ? 'opacity-80' : ''}`} onClick={can ? (e) => { if (!(e.detail && moved.current)) toggle(r.name) } : undefined}>
           <td className={`${fix[0]} bg-neutral-900 py-1 pr-3 text-neutral-200`}>
-            <button type="button" aria-expanded={on} className="flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500">
-              <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
-              <span className="truncate">{r.name}</span>
-            </button>
+            {can ? (
+              <button type="button" aria-expanded={on} className="flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500">
+                <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
+                <span className="truncate">{r.name}</span>
+              </button>
+            ) : <span className="flex min-w-0 items-center gap-1"><span aria-hidden className="size-3 shrink-0" /><span className="truncate">{r.name}</span></span>}
           </td>
           <td className={`${fix[1]} bg-neutral-900 py-1 pl-3 pr-3`}><span className="flex items-center gap-2">{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
@@ -132,10 +137,11 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
         {warm.length > 0 && <span className="text-amber-300">{`80% 이상 ${warm.length}명: ${warm.map((r) => r.name).join(', ')}`}</span>}
         {cols.length > 0 && <span className="text-neutral-500">{`운영팀 여유 ${total}명`}</span>}
         {fixes.map((x) => <button key={x.id} type="button" onClick={() => jump(x.id)} className="text-neutral-400 underline hover:text-neutral-200">{x.label}</button>)}
-        {cols.length > 0 && (
+        {cols.length > 0 && wide && (
           <span className="ml-auto inline-flex items-center gap-1">
             <button type="button" onClick={toNow} className="text-neutral-400 underline hover:text-neutral-200">
-              {past > 0 ? `오늘로 (왼쪽으로 끌면 지난 ${past}주)` : '오늘로'}
+              {/* 오른쪽으로 끌면 scrollLeft 가 줄어 왼쪽(지난 주) 칸이 보임(onPointerMove: scrollLeft = l − dx) */}
+              {past > 0 ? `오늘로 (오른쪽으로 끌면 지난 ${past}주)` : '오늘로'}
             </button>
             <Info text={tips.move} align="right" />
           </span>
