@@ -998,7 +998,8 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
                         <td className={tdl} title={x.name}>
                           <span className="flex items-center gap-1 whitespace-nowrap">
                             <span className="grid grid-cols-[minmax(0,max-content)]">
-                              <span className="truncate">{x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={LINK}>{label}</a> : label}</span>
+                              {/* 말줄임은 링크 자신에(감싼 span 에 걸면 키보드 포커스 테두리가 잘림) */}
+                              {x.page_id ? <a href={notion(x.page_id)} target="_blank" rel="noopener noreferrer" className={`truncate ${LINK}`}>{label}</a> : <span className="truncate">{label}</span>}
                             </span>
                             {!x.code && chip('코드 없음', true)}
                           </span>
