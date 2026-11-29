@@ -927,7 +927,7 @@ function Load({ people, gen }: { people: NonNullable<FunnelTrend['people']> | nu
       <div>
         <div className={`${grid} whitespace-nowrap border-b border-neutral-800 pb-1.5 text-xs text-neutral-500`}>
           <span>담당</span>
-          <span className={`${num} inline-flex items-center justify-end gap-1`}>크리에이터<Info align="right" text={'게이지 값은 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수 중 큰 값이고, 셋 다 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.'} /></span>
+          <span className={`${num} inline-flex items-center justify-end gap-1`}>크리에이터<Info text={'게이지 값은 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수 중 큰 값이고, 셋 다 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.'} /></span>
           <span />
           <span className={`${num} inline-flex items-center justify-end gap-1`}>비율<Info align="right" text={`크리에이터 수 ÷ ${cap}명입니다. 80% 이상이면 노랑, 100% 이상이면 빨강이고 리소스 예측 표의 칸 색도 같은 기준입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`} /></span>
           <span className={`${num} hidden items-center justify-end gap-1 sm:inline-flex`}>곧 시작<Info align="right" text={'운영보드 「섭외 중」, 「진행 전」 안건의 크리에이터 수입니다. 크리에이터 칸에 이미 들어 있습니다. 공동 담당은 n분의 1로 셉니다.'} /></span>
@@ -995,7 +995,7 @@ function Ahead({ people, gen, today }: { people: NonNullable<FunnelTrend['people
         tips={{
           free: `여유: 상한 ${cap}명에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다.\n색: 부담이 상한의 80% 이상(여유 ${Math.floor(cap * 0.2)}명 이하)이면 노랑, 100% 이상(여유 0명 이하)이면 빨강입니다. 운영 리소스 게이지와 같은 기준입니다.`,
           now: `지금: 진행 중 + 곧 시작 안건 전부입니다.\n지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음). 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
-          late: '아직 잡힌 안건이 없는 구간입니다(운영 기간을 60일까지만 셈). 이 칸부터는 정리 필요 몫과 시작일 없는 곧 시작 몫만 남고, 아직 운영보드에 없는 수주는 들어가지 않습니다.',
+          late: '아직 잡힌 안건이 없는 구간입니다(운영 기간을 60일까지만 셈).',
           stale: '종료일이 지났거나 시작일도 없는 진행 중 안건입니다. 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다. 공동 담당은 n분의 1로 셉니다(건수에 소수가 나올 수 있음).',
           soon: '운영보드 「섭외 중」, 「진행 전」 안건입니다. 「지금」 칸에는 모두 넣고, 주별 칸에는 시작일부터 넣습니다. 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다. 공동 담당은 n분의 1로 셉니다(건수에 소수가 나올 수 있음).',
         }} />

@@ -189,12 +189,12 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
               ))}
               {cols.map((c, i) => (
                 <th key={i} ref={i === past ? now : undefined}
-                  className={`w-12 min-w-12 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${start && i === at ? 'text-neutral-100' : ''} ${i < past ? 'opacity-60' : ''}`}>
+                  className={`min-w-12 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${start && i === at ? 'text-neutral-100' : ''} ${i < past ? 'opacity-60' : ''}`}>
                   {i === past || i === late ? <span className="inline-flex items-center gap-0.5">{c}<Info text={i === past ? tips.now : tips.late} /></span> : c}
                 </th>
               ))}
-              <th className="pb-1.5 pl-3 text-right font-normal"><span className="inline-flex items-center gap-1">정리 필요<Info text={tips.stale} align="right" /></span></th>
-              <th className="pb-1.5 pl-3 text-right font-normal"><span className="inline-flex items-center gap-1">곧 시작<Info text={tips.soon} align="right" /></span></th>
+              <th className="w-px pb-1.5 pl-3 text-right font-normal"><span className="inline-flex items-center gap-1">정리 필요<Info text={tips.stale} align="right" /></span></th>
+              <th className="w-px pb-1.5 pl-3 text-right font-normal"><span className="inline-flex items-center gap-1">곧 시작<Info text={tips.soon} align="right" /></span></th>
             </tr>
           </thead>
           <tbody>
