@@ -12,7 +12,7 @@ import { Info } from './ui'
 export type HeatRow = { name: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
-type Tips = { busy: string; now: string; late: string; fix: string }
+type Tips = { owner: string; busy: string; now: string; move: string; week: string; late: string; fix: string }
 
 // 칸 색은 게이지와 같은 함수(colors.ts loadTone). 여유 f = 상한 − 반올림한 부담이라 부담 = cap − f
 const TONE = { red: 'bg-red-500/45 text-red-50', yellow: 'bg-amber-400/35 text-amber-50', green: 'bg-emerald-500/15 text-neutral-100' }
@@ -133,9 +133,12 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
         {cols.length > 0 && <span className="text-neutral-500">{`운영팀 여유 ${total}명`}</span>}
         {fixes.map((x) => <button key={x.id} type="button" onClick={() => jump(x.id)} className="text-neutral-400 underline hover:text-neutral-200">{x.label}</button>)}
         {cols.length > 0 && (
-          <button type="button" onClick={toNow} className="ml-auto text-neutral-400 underline hover:text-neutral-200">
-            {past > 0 ? `오늘로 (왼쪽으로 끌면 지난 ${past}주)` : '오늘로'}
-          </button>
+          <span className="ml-auto inline-flex items-center gap-1">
+            <button type="button" onClick={toNow} className="text-neutral-400 underline hover:text-neutral-200">
+              {past > 0 ? `오늘로 (왼쪽으로 끌면 지난 ${past}주)` : '오늘로'}
+            </button>
+            <Info text={tips.move} align="right" />
+          </span>
         )}
       </div>
       {/* 끌기는 마우스 왼쪽 버튼만, 글자 선택은 실제로 끄는 동안에만 막음(평소엔 이름, 숫자 복사 가능). 가로 스크롤바 위에서 누르면 끌기 안 함(스크롤바 끌기와 겹침 방지).
@@ -160,12 +163,13 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
           <thead>
             <tr className="whitespace-nowrap text-[11px] text-neutral-500">
               {/* z-20: 말풍선이 아래 고정 칸(z-10)에 가리지 않게 */}
-              {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-20')} bg-neutral-900`} />)}
+              {/* 주별 칸 ⓘ는 월 눈금 줄, 지금 부담 칸 오른쪽 끝(「지금」 ⓘ와 다른 줄이라 붙어 보이지 않게) */}
+              {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-20')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} /></span>}</th>)}
               {months.map((m, i) => <th key={i} className="text-left font-normal">{m}</th>)}
               <th />
             </tr>
             <tr className="whitespace-nowrap text-xs text-neutral-500">
-              <th className={`${fix[0].replace('z-10', 'z-20')} bg-neutral-900 pb-1.5 pr-3 text-left font-normal`}>담당</th>
+              <th className={`${fix[0].replace('z-10', 'z-20')} bg-neutral-900 pb-1.5 pr-3 text-left font-normal`}><span className="inline-flex items-center gap-1">담당<Info text={tips.owner} /></span></th>
               {/* 정렬 전환: 부담 큰 순 ↔ 여유 큰 순(같은 값의 역순). title 없이 aria-label 과 글자로 지금 순서를 보여 줌 */}
               <th ref={edge} className={`${fix[1].replace('z-10', 'z-20')} bg-neutral-900 pb-1.5 pl-3 pr-3 text-left font-normal`}>
                 <span className="flex items-center gap-1.5">
