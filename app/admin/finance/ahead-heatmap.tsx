@@ -114,8 +114,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
           <tr className={TINT}>
             <td colSpan={span} className="pb-3 pt-1">
               {/* 상자 보이는 폭(100cqw, 상자가 @container)에 고정, 왼쪽 선 + 이름 글자 시작 자리(화살표 12px + 간격 4px)부터 */}
-              {/* z-[15]: 안건 표 ⓘ 말풍선이 아래 줄 고정 칸(z-10)에 가리지 않게, 머리글 말풍선(z-20)보다는 아래 */}
-              <div className={`sticky left-0 z-[15] w-[100cqw] whitespace-normal pl-1.5 pr-3 ${flat.indexOf(r.name) >= flat.length / 2 ? 'tip-up' : ''}`}>
+              {/* z-[15]: 안건 표 ⓘ 말풍선이 아래 줄 고정 칸(z-10)에 가리지 않게, 머리글 말풍선(z-20)보다는 아래. 마우스, 포커스가 있는 펼침은 16(다른 펼침 위로) */}
+              <div className={`sticky left-0 z-[15] w-[100cqw] hover:z-[16] focus-within:z-[16] whitespace-normal pl-1.5 pr-3 ${flat.indexOf(r.name) >= flat.length / 2 ? 'tip-up' : ''}`}>
                 <div className="border-l-2 border-neutral-600 pl-2">{r.body}</div>
               </div>
             </td>
