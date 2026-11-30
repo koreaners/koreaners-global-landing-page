@@ -9,7 +9,7 @@ import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { BANDS, ROTATE_MONTHS, resourceBands, reverseCap, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -144,7 +144,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'contracts' && !sp.st && <Views cur="all" n={ongoingDeals(trend)?.length ?? null} all={q({ tab: 'contracts' })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} />}
-      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} />}
+      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} />}
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
       {tab === 'receivables' && tw.length > 0 && (
         <details className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-2.5 text-xs text-neutral-400">
@@ -872,7 +872,7 @@ function ownerRate(o: Model['owners'][number], model: Model) {
 // 2025 계약은 대부분 백필이라 원천 자료에 담당자가 없음(261113 감사: 2025년 공급가 83%가 담당자 없음)
 const OWNER_GAP = '2025년까지의 계약은 대부분 담당자(정)가 비어 있어 「미배정」으로 잡힙니다.'
 
-function Owners({ model, q, s = '-supply', year, trend, sel, qt }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string }) {
+function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, today }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string; src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string }) {
   const linked = (o: Model['owners'][number]) => model.contracts.some((x) => ownersOf(x.c, model.alias, model.dealOwner).includes(o.owner) && x.payouts.length)
   const people = Array.isArray(trend?.people?.months) && Array.isArray(trend?.people?.rows) ? trend!.people! : null
   const inPeople = (n: string) => !!people?.rows.some((r) => r.name === n)
@@ -883,6 +883,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt }: { model: Mode
   return (
     <div className="space-y-2">
       <Load people={people} gen={trend?.generated_at} today={trend?.today} />
+      <Reverse src={src} rates={rates} today={today} people={people} />
       <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']}
         sort={{ keys: ['owner', 'count', 'supply', 'received', 'cost', 'margin', 'rate'], cur: s, href: (k) => q({ s: k, sel }) }}>
         {rows.map((o) => (
@@ -912,6 +913,71 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt }: { model: Mode
       ]} />
       <Quarter model={model} q={q} people={people} actions={trend?.actions ?? {}} sel={sel} qt={qt} />
     </div>
+  )
+}
+
+/** 리소스 역산(인혁 261130): 운영팀 동시 상한을 월 매출로 바꾼 값. 최근 9개월 계약의 공급가 구간 실적(resourceBands)으로
+ *  비포(저가도 받음)와 애프터(첫 구간 거절)의 월 최대 매출(reverseCap). 숫자는 매번 데이터로 계산, 기준 문장은 제목 ⓘ */
+function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; people: NonNullable<FunnelTrend['people']> | null }) {
+  const cap = people?.load_cap
+  const team = (people?.rows ?? []).filter(opsOn)
+  if (!cap || !team.length) return null
+  const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
+  const n = bands.reduce((a, b) => a + b.n, 0)
+  const cmAll = bands.reduce((a, b) => a + b.cm, 0)
+  const pool = cap * team.length
+  const [before, after] = [reverseCap(bands, pool), reverseCap(bands, pool, BANDS[1])]
+  const [one, oneAfter] = [reverseCap(bands, cap), reverseCap(bands, cap, BANDS[1])]
+  if (!before || !after || !one || !oneAfter) return null
+  const MONTHS = 9
+  const man = (x: number) => `${(x / 1e4).toLocaleString('ko-KR')}만`
+  const label = (b: Band) => (b.hi == null ? `${man(b.lo)} 이상` : b.lo === 0 ? `${man(b.hi)} 미만` : `${man(b.lo)}~${man(b.hi)}`)
+  // 지금 빈 자리: 운영팀마다 상한 − 지금 부담(운영 리소스 「지금」 칸과 같은 반올림), 초과는 0
+  const free = team.reduce((a, r) => a + Math.max(0, cap - Math.round((r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0))), 0)
+  const tip = `구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.\n`
+    + `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.\n`
+    + '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.\n'
+    + `월 최대 매출: 동시 상한 ${cap}명이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${cap / ROTATE_MONTHS}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
+    + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.`
+  const rows: [string, string, string][] = [
+    ['1명당 공급가', won2(before.perHead), won2(after.perHead)],
+    ['1명당 공헌이익', won2(before.cmPerHead), won2(after.cmPerHead)],
+    ['운영 담당 1인 월 최대 매출', won2(one.sales), won2(oneAfter.sales)],
+    [`운영팀 월 최대 매출 (${team.length}명)`, eok(before.sales), eok(after.sales)],
+    ['운영팀 월 최대 공헌이익', eok(before.cm), eok(after.cm)],
+    ['꽉 채우는 데 필요한 월 수주', `${Math.round(before.deals)}건`, `${Math.round(after.deals)}건`],
+    [`최근 ${MONTHS}개월 월평균 수주`, `${Math.round(before.n / MONTHS)}건`, `${Math.round(after.n / MONTHS)}건`],
+  ]
+  return (
+    <Panel title={<span className="flex items-center gap-1.5">리소스 역산 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적 기준, 운영 기간 ${ROTATE_MONTHS}개월`}>
+      <Table head={['구간(공급가)', '안건 수', '건당 인원', '단독 비율', '건당 공급가', '1명당 공급가', '1명당 공헌이익', '공헌이익 몫']}>
+        {bands.map((b) => (
+          <tr key={b.lo}>
+            <td className={tdl}>{label(b)}</td>
+            <td className={td}>{cnt(b.n)}</td>
+            <td className={td}>{b.n ? `${(b.heads / b.n).toFixed(1)}명` : '-'}</td>
+            <td className={td}>{b.n ? pct(b.solo / b.n) : '-'}</td>
+            <td className={td}>{b.n ? won2(b.supply / b.n) : '-'}</td>
+            <td className={td}>{b.heads ? won2(b.supply / b.heads) : '-'}</td>
+            <td className={td}>{b.heads ? won2(b.cm / b.heads) : '-'}</td>
+            <td className={td}>{cmAll ? pct(b.cm / cmAll) : '-'}</td>
+          </tr>
+        ))}
+      </Table>
+      <Table head={['월 최대 매출', '비포 (저가도 받음)', `애프터 (${man(BANDS[1])} 미만 거절)`]}>
+        {rows.map(([k, a, b]) => (
+          <tr key={k}>
+            <td className={tdl}>{k}</td>
+            <td className={td}>{a}</td>
+            <td className={td}>{b}</td>
+          </tr>
+        ))}
+      </Table>
+      <Notes items={[
+        `지금 빈 자리 ${cnt(free)}명을 한 번에 채우는 계약 총액은 ${eok(free * before.perHead)}~${eok(free * after.perHead)}입니다. 한 번만 생기는 여유라 월 매출이 아닙니다.`,
+        '저가 거절은 같은 인원으로 매출이 늘지만, 그만큼 큰 안건 수주를 늘려야 꽉 찹니다(필요 월 수주와 최근 월평균 비교).',
+      ]} />
+    </Panel>
   )
 }
 

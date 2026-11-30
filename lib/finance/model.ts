@@ -476,6 +476,44 @@ export const isDead = (p: Payout) => {
   return p.status === CLOSED || (p.status === '보류' && DEAD.test(top) && !top.includes('확인 전'))
 }
 
+// 리소스 역산(인혁 261130): 계약 공급가 구간 하한(원화, 하한 포함 상한 미포함)과 안건 운영 기간(월). 저가 = 첫 구간
+export const BANDS = [0, 3_000_000, 10_000_000, 30_000_000]
+export const ROTATE_MONTHS = 2
+export type Band = { lo: number; hi: number | null; n: number; heads: number; solo: number; supply: number; cm: number }
+
+/** 리소스 역산 구간 표: 계약일이 이번 달 − 10 ~ 이번 달 − 2(9개월, 지급이 덜 붙은 최근 두 달 제외)이고 살아 있는 지급이 1건 이상 붙은 매출 계약을
+ *  공급가 구간으로 나눔. heads = 그 계약에 지급받은 크리에이터 수(creatorKey), cm = 공급가 − 지급 원가(payoutKrw) */
+export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates, today: string) {
+  const ym = (k: number) => new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1 - k, 1)).toISOString().slice(0, 7)
+  const from = ym(10), to = ym(2)
+  const by = new Map<string, Payout[]>()
+  for (const p of payouts) if (p.contractId && !isDead(p)) by.set(p.contractId, [...(by.get(p.contractId) ?? []), p])
+  const bands: Band[] = BANDS.map((lo, i) => ({ lo, hi: BANDS[i + 1] ?? null, n: 0, heads: 0, solo: 0, supply: 0, cm: 0 }))
+  for (const c of contracts) {
+    const m = c.contractDate?.slice(0, 7)
+    const ps = by.get(c.id)
+    const s = supplyKrw(c, r)
+    if (!c.code || c.isExpense || c.excluded || c.source === 'sheet' || !m || m < from || m > to || !ps || s == null || s < 0) continue
+    const b = [...bands].reverse().find((x) => s >= x.lo)!
+    const h = new Set(ps.map(creatorKey)).size
+    b.n++
+    b.heads += h
+    b.solo += h === 1 ? 1 : 0
+    b.supply += s
+    b.cm += s - ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
+  }
+  return { from, to, bands }
+}
+
+/** 월 최대 매출 역산: 동시 상한 cap 명이 ROTATE_MONTHS 마다 한 번 비니 월 cap ÷ ROTATE_MONTHS 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
+export function reverseCap(bands: Band[], cap: number, min = 0) {
+  const xs = bands.filter((b) => b.lo >= min)
+  const [n, heads, supply, cm] = (['n', 'heads', 'supply', 'cm'] as const).map((k) => xs.reduce((a, b) => a + b[k], 0))
+  if (!heads) return null
+  const perMonth = cap / ROTATE_MONTHS
+  return { perHead: supply / heads, cmPerHead: cm / heads, sales: (perMonth * supply) / heads, cm: (perMonth * cm) / heads, deals: (perMonth * n) / heads, n }
+}
+
 export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, period: Period, today = new Date().toISOString().slice(0, 10), basis: Basis = 'cash', links: BankLink[] = [], alias: Record<string, string> = {}, dealOwner: Record<string, string[]> = {}): Model {
   // 봇 계약은 서명 전에 유니크코드 없이 행을 만들고 서명완료 때 코드를 발급한다. 코드 없는 행은 아직 계약이 아니라 뺀다
   const unsigned = contracts.filter((c) => !c.code).length
