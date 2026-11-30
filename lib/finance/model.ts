@@ -506,6 +506,17 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
 }
 
 /** 월 최대 매출 역산: 동시 상한 cap 명이 ROTATE_MONTHS 마다 한 번 비니 월 cap ÷ ROTATE_MONTHS 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
+// 300만 원 미만 계약 비중 목표 35%(인혁 261130 18:45 결정, brain-weekly 목표와 같은 값)를 반영한 구간별 안건 비중. 나머지는 볼트 261130 역산 문서의 제안 비중
+export const TARGET_MIX = [0.35, 0.37, 0.22, 0.06]
+/** 구간 실적을 안건 비중 mix 로 다시 맞춘 값. 구간마다 건당 인원, 공급가, 공헌이익은 그대로 두고 건수만 mix × 전체 건수로 늘이거나 줄임 */
+export function atMix(bands: Band[], mix: number[]): Band[] {
+  const total = bands.reduce((a, b) => a + b.n, 0)
+  return bands.map((b, i) => {
+    const w = b.n ? ((mix[i] ?? 0) * total) / b.n : 0
+    return { ...b, n: b.n * w, heads: b.heads * w, solo: b.solo * w, supply: b.supply * w, cm: b.cm * w }
+  })
+}
+
 export function reverseCap(bands: Band[], cap: number, min = 0) {
   const xs = bands.filter((b) => b.lo >= min)
   const [n, heads, supply, cm] = (['n', 'heads', 'supply', 'cm'] as const).map((k) => xs.reduce((a, b) => a + b[k], 0))

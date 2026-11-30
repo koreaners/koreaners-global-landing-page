@@ -9,7 +9,7 @@ import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE_MONTHS, resourceBands, reverseCap, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE_MONTHS, TARGET_MIX, atMix, resourceBands, reverseCap, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -917,7 +917,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
 }
 
 /** 리소스 역산(인혁 261130, 261130 시각화): 운영팀 동시 상한을 월 매출로 바꾼 값. 최근 9개월 계약의 공급가 구간 실적(resourceBands)으로
- *  ① 지금 실적과 월 최대 매출 막대 ② 지금 수주 기준 타일(비포·애프터 비교는 인혁 261130 삭제) ③ 구간이 쓰는 몫과 남기는 몫(100% 막대) ④ 1명당 공헌이익 막대, 숫자 표는 접음 */
+ *  ① 지금 실적과 월 최대 매출 막대 ② 수주 기준(300만 미만 35%, 인혁 261130 결정) 타일. 비포·애프터 비교는 인혁 261130 삭제 ③ 구간이 쓰는 몫과 남기는 몫(100% 막대) ④ 1명당 공헌이익 막대, 숫자 표는 접음 */
 // 구간 색: 크기 순서라 한 색의 진하기 단계(dataviz 순차). 어두운 테마는 큰 구간이 밝게, 밝은 테마는 큰 구간이 진하게
 const BAND_TONE = ['bg-blue-700 light:bg-blue-200', 'bg-blue-500 light:bg-blue-400', 'bg-blue-300 light:bg-blue-600', 'bg-blue-100 light:bg-blue-800']
 // 칸 안 % 글자: 밝은 테마가 neutral 을 뒤집어 흰색과 blue-950 으로 고정
@@ -928,7 +928,8 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
   if (!cap || !team.length) return null
   const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
   const pool = cap * team.length
-  const [max, one] = [reverseCap(bands, pool), reverseCap(bands, cap)]
+  const goal = atMix(bands, TARGET_MIX)
+  const [max, one] = [reverseCap(goal, pool), reverseCap(goal, cap)]
   if (!max || !one) return null
   const MONTHS = 9
   const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
@@ -942,6 +943,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
     + `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.\n`
     + '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.\n'
     + `월 최대 매출: 동시 상한 ${cap}명이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${cap / ROTATE_MONTHS}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
+    + `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${TARGET_MIX.map((m, i) => `${label(bands[i])} ${Math.round(m * 100)}%`).join(', ')}). 구간마다 1명당 값은 실적 그대로입니다.\n`
     + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.`
   // ① 실적 막대 축: 0 ~ 최대(더 크면 실적)
   const axis = Math.max(max.sales, actual) * 1.08 // 오른쪽 끝 라벨이 패널 밖으로 안 나가게 여백
@@ -954,14 +956,14 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
     ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}명 기준`],
     ['운영 담당 1인 월 최대 매출', won2(one.sales), `1명당 공급가 ${won2(max.perHead)}`],
     ['운영팀 월 최대 공헌이익', eok(max.cm), `1명당 ${won2(max.cmPerHead)}`],
-    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(max.n / MONTHS)}건`],
+    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(n / MONTHS)}건`],
   ]
   return (
     <Panel id="reverse" title={<span className="flex items-center gap-1.5">리소스 역산 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 ${ROTATE_MONTHS}개월 기준`}>
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
-          지금 월 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 지금 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
+          지금 월 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
         </p>
         {/* 눈금(인혁 261130 「눈금이 좀 보이면」): 막대 위아래로 넘는 4px 기둥 + 패널색 테두리, 아래에 이름과 금액 두 줄. 지금 실적 끝에도 같은 꼴 라벨 */}
         <div className="relative h-9">
@@ -982,7 +984,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
         </div>
       </div>
 
-      {/* ② 지금 수주 기준 최대치 */}
+      {/* ② 수주 기준(소액 35%) 최대치 */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {tiles.map(([k, v, note]) => (
           <div key={k} className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
