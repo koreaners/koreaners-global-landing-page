@@ -927,6 +927,8 @@ main p {
   --color-sky-300: #0369a1;
   --color-sky-900: #bae6fd;
   --color-sky-950: #f0f9ff;
+  --color-emerald-300: #047857; /* 하이라키 지도 전략실 상자(글자, 바탕) */
+  --color-emerald-950: #ecfdf5;
   --admin-hover: rgba(0, 0, 0, 0.04);
   /* 다크와 같은 강약 순서(서명 전이 가장 진함, 임의가 가장 옅음)를 흰 바탕 기준으로 */
   --admin-due: #626262;

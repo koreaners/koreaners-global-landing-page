@@ -30,7 +30,8 @@ const TABS = [
   ['creators', '크리에이터'],
   ['owners', '담당자'],
   ['basis', '기준'],
-  ['funnel', '지표 모니터링'],
+  ['funnel', '하이라키'], // 경영진용 마감 달 지도(구 지표 모니터링, 키 유지)
+  ['teams', '팀별 관리지표'], // 팀장용 이번 달 진도(261130 분리)
   ['receivables', '미수'], // 메뉴에는 receivables 역할에게만 보임(layout-client.tsx)
 ] as const
 type Tab = (typeof TABS)[number][0]
@@ -44,7 +45,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // receivables 역할(경영지원 미수 확인용)은 주소의 tab 값과 무관하게 미수 탭만 본다. proxy는 경로만 막으므로 탭은 여기서 고정
   const only = (await adminRole()) === 'receivables'
   const tab: Tab = only ? 'receivables' : ((TABS.find(([k]) => k === sp.tab)?.[0] ?? 'summary') as Tab)
-  if (tab === 'funnel') return <FunnelTrendTab y={sp.y} m={sp.m} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
+  if (tab === 'funnel' || tab === 'teams') return <FunnelTrendTab y={sp.y} m={sp.m} view={tab} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
   if (tab === 'ongoing') {
     const t = await readTrend().catch(() => null)
     return (
