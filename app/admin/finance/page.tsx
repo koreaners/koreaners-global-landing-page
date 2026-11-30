@@ -944,7 +944,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       <>
         <span className="w-9 shrink-0 text-right font-medium tabular-nums text-neutral-100">{b}명</span>
         {so ? <span className="flex-1" /> : (
-          <span className="relative h-2 min-w-0 flex-1 rounded-full bg-neutral-800">
+          <span className="relative h-3 min-w-0 flex-1 rounded-full bg-neutral-800">
             {seg ? (
               <i className="absolute inset-y-0 left-0 flex overflow-hidden rounded-full" style={{ width: `${Math.min(p, 100)}%` }}>
                 {seg.map((x, k) => <i key={k} className={`${DOT[loadTone(b, cap)]} ${k === 1 ? 'opacity-50' : ''}`} style={{ flex: `${x} 1 0%`, ...(k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : {}) }} />)}
