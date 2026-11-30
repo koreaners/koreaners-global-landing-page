@@ -908,11 +908,13 @@ main p {
   --color-neutral-800: #d2d2d2;
   --color-neutral-900: #ffffff;
   --color-neutral-950: #f2f2f2;
+  --color-red-50: #450a0a;
   --color-red-200: #991b1b;
   --color-red-300: #b91c1c;
   --color-red-400: #dc2626;
   --color-red-900: #fecaca;
   --color-red-950: #fef2f2;
+  --color-amber-50: #451a03;
   --color-amber-200: #92400e;
   --color-amber-300: #b45309;
   --color-amber-400: #d97706;
