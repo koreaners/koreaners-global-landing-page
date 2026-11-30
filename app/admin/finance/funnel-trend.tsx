@@ -195,8 +195,10 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
   const right = b.col >= 3 ? 'right' : 'left'
   const [t, tail] = goal(r?.target)
   return (
-    <div style={{ left: `${COL[b.col].x}%`, width: `${COL[b.col].w}%`, top: b.cy - h / 2, height: h }}
-      className={`absolute flex flex-col justify-center rounded-lg border bg-neutral-900 px-3 ${r?.light === 'red' ? 'border-red-500/70' : 'border-neutral-700'}`}>
+    // 높이 h 는 최소값: 좁은 폭(1280 창 칸 폭 약 150px)에서 「실제 / 목표」가 두 줄이 되면 칸이 늘어남(고정 높이였을 땐 overflow 줄이 눌려 겹침, 261130).
+    // 높이 0 줄(top = cy)에서 세로 가운데 맞춤이라 늘어나도 선이 칸 가운데에 닿음. transform 은 ⓘ 말풍선을 이웃 칸 밑에 가둬 안 씀
+    <div style={{ left: `${COL[b.col].x}%`, width: `${COL[b.col].w}%`, top: b.cy }} className="absolute flex h-0 items-center">
+    <div style={{ minHeight: h }} className={`flex w-full flex-col justify-center rounded-lg border bg-neutral-900 px-3 py-1.5 ${r?.light === 'red' ? 'border-red-500/70' : 'border-neutral-700'}`}>
       <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-300">
         <Dot light={r?.light} hollow={plain(r)} />
         <ToChart name={b.label}>{b.label}</ToChart>
@@ -208,17 +210,19 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
           </span>
         )}
       </p>
-      {/* 「실제 / 목표」 한 줄. 목표의 괄호 부분(월 전체 목표, 잠정)은 아래 줄 */}
-      <p className="mt-0.5 truncate text-lg font-semibold tabular-nums text-neutral-50">
+      {/* 「실제 / 목표」 한 줄, 칸이 좁으면 「/ 목표 …」가 통째로 다음 줄. 목표의 괄호 부분(월 전체 목표, 잠정)은 아래 줄.
+          truncate 를 두지 않음: 사이트 공통 main p { text-wrap: pretty } 가 p 의 nowrap 을 풀어 truncate 가 줄바꿈 + 잘림으로 동작했음 */}
+      <p className="mt-0.5 text-lg font-semibold tabular-nums leading-snug text-neutral-50">
         {none(r) ? <span className="text-sm font-normal text-neutral-500">값 없음</span> : split(r!.value)[0]}
-        {t && <Goal t={t} className="ml-1.5 text-sm" />}
+        {t && <>{' '}<Goal t={t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음) */}
       </p>
-      <p className="truncate text-xs text-neutral-500">{t ? tail || ' ' : '목표 없음(참고 값)'}</p>
-      <p className="truncate text-xs text-neutral-300">{cmp || ' '}</p>
+      <p className="text-xs text-neutral-500">{t ? tail || ' ' : '목표 없음(참고 값)'}</p>
+      <p className="text-xs text-neutral-300">{cmp || ' '}</p>
       <p className="flex items-center gap-1.5 text-xs text-neutral-600">
         <span className="truncate">{tag}</span>
       </p>
       {foot}
+    </div>
     </div>
   )
 }
