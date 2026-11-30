@@ -3,13 +3,12 @@
 import { Suspense, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
-import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, ClipboardList, TrendingUp, Banknote, Clock, HandCoins, Sun, Moon } from 'lucide-react'
+import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, TrendingUp, Banknote, Clock, HandCoins, Sun, Moon } from 'lucide-react'
 import Link from 'next/link'
 
 // 재무 메뉴는 /admin/finance 의 tab 쿼리. 고른 연도(y), 월(m), 집계 기준(b)은 메뉴를 옮겨도 유지
 const FINANCE = [
   ['summary', '개요', LayoutDashboard],
-  ['ongoing', '진행 중 안건', ClipboardList],
   ['calendar', '자금 캘린더', CalendarDays],
   ['contracts', '안건', Briefcase],
   ['creators', '크리에이터', Users],
@@ -47,7 +46,7 @@ function Nav({ onSignOut, role, theme, onTheme }: { onSignOut: () => void; role?
         </Link>
       ) : (<>
       {FINANCE.map(([k, label, Icon]) => (
-        <Link key={k} href={href(k)} className={item(inFinance && tab === k)}>
+        <Link key={k} href={href(k)} className={item(inFinance && (tab === k || (k === 'contracts' && tab === 'ongoing')))}>
           <Icon className="h-4 w-4" />
           {label}
         </Link>
