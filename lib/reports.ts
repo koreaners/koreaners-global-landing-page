@@ -104,6 +104,7 @@ export type People = {
     name: string
     status: '재직' | '퇴사' | ''
     roles: string[]
+    cap?: number // 이 사람 동시 상한(brain LOAD_CAPS, 없으면 load_cap)
     m: Record<string, { deals: number; supply: number; contrib: number; rep_n: number; rep_amt: number; twikr_est: number; deal_list: PersonDeal[]; rep_list?: PersonRep[] }>
     proc: { exc: PersonItem[]; late_creator: PersonItem[]; blocked: PersonItem[]; margin?: PersonItem[] } // margin: 구간별 최소 마진 미달(입금 달), 261127 전 파일엔 없음
     open: { backlog: PersonItem[]; open: PersonItem[] }
@@ -118,7 +119,7 @@ export type People = {
   // brain 묶음 2(261129 이후): 지난 7일 종료일이 지나 시스템 판정으로 정산 단계로 넘어간 안건. heads 는 원값(미상 0)
   left?: { code: string; name: string; owners: string[]; heads: number; end: string }[]
   check?: Record<string, Record<string, [number, number]>> // 달마다 [사람 합, 지도 값], 주간 잡 점검용
-  load_cap?: number // 한 명이 동시에 맡는 크리에이터 수 상한(곧 시작 ~ 업로드 완료)
+  load_cap?: number // 한 명이 동시에 맡는 크리에이터 수 기본 상한(곧 시작 ~ 업로드 완료), 사람별 값은 rows[].cap
   ahead_at?: string[] // 예측 칸 날짜(기준일 뒤 매주, 261127 이전 파일은 2, 4, 8, 12주)
   ahead_est_days?: number // 종료일 없는 안건 추정 기간(시작일 + N일)
   hist?: { d: string; v: Record<string, number> }[] // 주마다 담당자별 「지금」 값(진행 중 + 곧 시작 크리에이터 수, 261129부터 쌓음). 마지막은 이 파일을 만든 실행
