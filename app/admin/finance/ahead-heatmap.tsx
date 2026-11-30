@@ -88,27 +88,30 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
     // 펼침은 고정 칸(이름, 지금 부담)만: 주별 칸, 손볼 것 칸은 끌기, 선택 자리라 눌러도 안 펼침(261129). 펼친 줄과 펼침 영역은 같은 배경
     const hit = can ? { onClick: (e: React.MouseEvent) => { if (!(e.detail && moved.current)) toggle(r.name) } } : {}
     const bg = `${on ? TINT : 'bg-neutral-900'} ${can ? 'cursor-pointer' : ''}`
+    // 그 밖 담당 흐림은 칸 안 내용에만(261130): 줄(tr)에 걸면 끌 때 「지금」 실선, 60일 점선이 고정 칸 위로 비침(collapse 경계선이 줄 묶음 밖에서 그려짐)
+    const dim = muted ? 'opacity-80' : ''
     return (
       <Fragment key={r.name}>
-        <tr className={`${on ? TINT : ''} ${muted ? 'opacity-80' : ''}`}>
+        <tr className={on ? TINT : ''}>
           <td className={`${fix[0]} ${bg} py-1 pr-3 text-neutral-200`} {...hit}>
             {can ? (
-              <button type="button" aria-expanded={on} className="flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500">
+              <button type="button" aria-expanded={on} className={`${dim} flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500`}>
                 <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
                 <span className="truncate" title={r.name}>{r.name}</span>
               </button>
-            ) : <span className="flex min-w-0 items-center gap-1"><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span></span>}
+            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span></span>}
           </td>
-          <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className="flex items-center gap-2">{r.bar}</span></td>
+          <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className={`${dim} flex items-center gap-2`}>{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
             <td key={i} className={cell(i)}>
-              {x == null ? <span className="block py-1 text-center text-xs text-neutral-600">·</span> : (
+              {x == null ? <span className={`${dim} block py-1 text-center text-xs text-neutral-600`}>·</span> : (
                 <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}명 포함` : undefined}
-                  className={`block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
+                  className={`${dim} block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
               )}
             </td>
           )) : cols.length > 0 && <td colSpan={cols.length} />}
-          <td className="py-1 pl-2">{r.tags.map((t) => <span key={t} className="ml-1 whitespace-nowrap text-[11px] text-neutral-500">{t}</span>)}</td>
+          {/* 꼬리표 줄바꿈은 상자 896px 이상에서만(261130): 1280 창에서 한 줄 꼬리표가 표를 20px 밀어 오른쪽 끝이 잘림. 좁은 상자는 어차피 넘쳐 줄만 높아지므로 한 줄 그대로 */}
+          <td className={`${dim} py-1 pl-2`}><span className="inline-flex gap-x-1 pl-1 @4xl:flex-wrap">{r.tags.map((t) => <span key={t} className="whitespace-nowrap text-[11px] text-neutral-500">{t}</span>)}</span></td>
         </tr>
         {on && (
           <tr className={TINT}>

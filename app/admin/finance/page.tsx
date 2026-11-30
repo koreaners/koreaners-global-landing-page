@@ -926,6 +926,9 @@ function AsOf({ t }: { t?: string }) {
 const opsOn = (r: NonNullable<FunnelTrend['people']>['rows'][number]) => r.roles.includes('운영') && r.status === '재직'
 // 게이지 셋째 토막(날짜 없음, 정리 필요): 같은 색 사선 무늬
 const STRIPES = 'repeating-linear-gradient(135deg, #000 0 3px, transparent 3px 5px)'
+// 밝은 테마 막대 색(261130): DOT(500단계)는 회색 막대 바탕(#d2d2d2)과 흰 칸에서 대비 3 미만이라 같은 색의 짙은 단계로. [운영 중·사선, 곧 시작].
+// 곧 시작은 opacity-50 대신 한 단계 옅은 색(반투명은 바탕과 섞여 3을 못 넘김). red, amber 900 이상은 밝은 테마 블록이 옅은 색으로 뒤집어 800까지만
+const LIGHT_SEG = { green: ['light:bg-emerald-900', 'light:bg-emerald-700'], yellow: ['light:bg-amber-800', 'light:bg-amber-700'], red: ['light:bg-red-800', 'light:bg-red-600'] } as const
 
 /** 운영 리소스(인혁 261127~261129, 261129 게이지와 리소스 예측 두 패널을 한 표로): 사람마다 지금 부담(진행 중 + 곧 시작 안건의 크리에이터 수 합 ÷ 상한)과 주별 여유.
  *  값은 주간 잡 사람 단면 load.heads + ahead.soon_heads, 칸은 상한 − 그 주에도 진행 중일 크리에이터 수(people.ahead). 줄을 누르면 구성과 맡은 안건, 표 아래 「손볼 것」 */
@@ -964,7 +967,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
   }
   const tag = (t: string) => <span key={t} className="ml-1 text-[11px] text-neutral-500">{t}</span>
   // 펼침 안건 표(261129): 「확인」 칸 꼬리표. 손볼 일은 노랑(funnel-trend Ops 색), 참고는 회색(page.tsx 「시트」 표시와 같은 칩)
-  const chip = (t: string, warn: boolean) => <span key={t} className={`whitespace-nowrap rounded px-1 text-[10px] ${warn ? 'bg-amber-950/30 text-amber-300' : 'bg-neutral-800 text-neutral-400'}`}>{t}</span>
+  const chip = (t: string, warn: boolean) => <span key={t} className={`whitespace-nowrap rounded px-1 text-[10px] ${warn ? 'bg-amber-950/30 text-amber-300 light:text-amber-200' : 'bg-neutral-800 text-neutral-400'}`}>{t}</span>
   const ymd = (d: string) => (d ? d.slice(2).replace(/-/g, '.') : '-')
   const checkTip = '정리 필요: 종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중 안건입니다. 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다.\n'
     + '시작일 없음: 시작일이 없는 곧 시작 안건입니다. 모든 칸에 들어갑니다.\n'
@@ -991,9 +994,9 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
           <span className="relative h-3 min-w-0 flex-1 rounded-full bg-neutral-800">
             {seg ? (
               <i className="absolute inset-y-0 left-0 flex overflow-hidden rounded-full" style={{ width: `${Math.min(p, 100)}%` }}>
-                {seg.map((x, k) => <i key={k} className={`${DOT[loadTone(b, cap)]} ${k === 1 ? 'opacity-50' : ''}`} style={{ flex: `${x} 1 0%`, ...(k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : {}) }} />)}
+                {seg.map((x, k) => <i key={k} className={`${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][k === 1 ? 1 : 0]} ${k === 1 ? 'opacity-50 light:opacity-100' : ''}`} style={{ flex: `${x} 1 0%`, ...(k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : {}) }} />)}
               </i>
-            ) : <i className={`absolute inset-y-0 left-0 rounded-full ${DOT[loadTone(b, cap)]}`} style={{ width: `${Math.min(p, 100)}%` }} />}
+            ) : <i className={`absolute inset-y-0 left-0 rounded-full ${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][0]}`} style={{ width: `${Math.min(p, 100)}%` }} />}
             <i className="absolute -inset-y-1 left-[80%] w-px bg-neutral-500" aria-hidden />
           </span>
         )}
@@ -1132,7 +1135,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
         {segOn && (
           <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
             {['운영 중', '곧 시작', '날짜 없음, 정리 필요'].map((t, k) => (
-              <span key={t} className="inline-flex items-center gap-1"><i aria-hidden className={`h-2 w-4 rounded-full bg-neutral-400 ${k === 1 ? 'opacity-50' : ''}`} style={k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : undefined} />{t}</span>
+              <span key={t} className="inline-flex items-center gap-1"><i aria-hidden className={`h-2 w-4 rounded-full bg-neutral-400 ${k === 1 ? 'opacity-50 light:bg-neutral-600 light:opacity-100' : ''}`} style={k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : undefined} />{t}</span>
             ))}
           </p>
         )}

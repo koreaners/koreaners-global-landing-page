@@ -3,6 +3,8 @@
 @plugin '@tailwindcss/typography';
 
 @custom-variant dark (&:is(.dark *));
+/* 어드민 밝은 테마(data-theme='light')에서만 바꿀 곳 */
+@custom-variant light (&:is([data-theme='light'] *));
 
 /* 팝업 열릴 때 강제로 생기는 스크롤바 제거 현상 무시 (배경 밀림 방지) */
 body[style*="overflow: hidden"] {
