@@ -3,32 +3,41 @@ import { at as stamp, Card, LINK, Notes, Table, td, tdl } from './ui'
 
 // 진행 중 안건 요약(인혁 261130 「현재 진행 중 안건을 한눈에」): 운영보드 「진행 중」, 「진행 전」, 「섭외 중」 안건 한 표.
 // 노션을 읽지 않고 주간 잡 추이 파일의 사람별 load.deal_list 를 안건 단위로 합침(공동 담당은 담당 칸에 이름을 모두)
-const ORDER = ['진행 중', '진행 전', '섭외 중']
-type Deal = LoadDeal & { who: string[]; stale: boolean; nodate: boolean }
+export const ORDER = ['진행 중', '진행 전', '섭외 중']
+export type Deal = LoadDeal & { who: string[]; stale: boolean; nodate: boolean }
+// 같은 안건: 둘 다 page_id 가 있으면 page_id, 아니면 유니크코드(옛 파일). 빈 키끼리는 맞추지 않음(담당자 탭 Load 와 같은 규칙)
+const same = (x: { code: string; page_id?: string }, y: { code: string; page_id?: string }) => (x.page_id && y.page_id ? x.page_id === y.page_id : !!x.code && x.code === y.code)
+const rank = (s: string) => (ORDER.includes(s) ? ORDER.indexOf(s) : ORDER.length)
 
-export function OngoingTab({ t }: { t: FunnelTrend | null }) {
+/** 사람별 load.deal_list 를 안건 단위로 합친 목록. 목록이 없는 옛 파일이면 null. 개요 숫자와 이 탭이 같은 함수를 씀 */
+export function ongoingDeals(t: FunnelTrend | null): Deal[] | null {
   const rows = t?.people?.rows ?? []
-  if (!rows.some((r) => Array.isArray(r.load?.deal_list))) {
-    return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">진행 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
-  }
+  if (!rows.some((r) => Array.isArray(r.load?.deal_list))) return null
   const by = new Map<string, Deal>()
   for (const r of rows) {
     for (const x of r.load?.deal_list ?? []) {
       const k = x.page_id || x.code || x.name
       const d = by.get(k) ?? { ...x, who: [], stale: false, nodate: false }
       if (!d.who.includes(r.name)) d.who.push(r.name)
-      // 정리 필요, 시작일 없음 목록엔 page_id 가 없어 유니크코드로 맞춤(빈 코드끼리는 안 맞춤)
-      d.stale ||= !!x.code && !!r.ahead?.stale_list.some((y) => y.code === x.code)
-      d.nodate ||= !!x.code && !!r.ahead?.nodate_list?.some((y) => y.code === x.code)
+      d.stale ||= !!r.ahead?.stale_list.some((y) => same(x, y))
+      d.nodate ||= !!r.ahead?.nodate_list?.some((y) => same(x, y))
       by.set(k, d)
     }
   }
-  const rank = (s: string) => (ORDER.includes(s) ? ORDER.indexOf(s) : ORDER.length)
   // 기본 순서: 상태(진행 중 → 진행 전 → 섭외 중), 그 안에서 종료일이 가까운 순(없으면 끝)
-  const deals = [...by.values()].sort((a, b) => rank(a.status) - rank(b.status) || (a.end || '9').localeCompare(b.end || '9'))
-  const heads = (x: Deal) => Math.round(x.heads || 1)
+  return [...by.values()].sort((a, b) => rank(a.status) - rank(b.status) || (a.end || '9').localeCompare(b.end || '9'))
+}
+export const dealHeads = (x: Deal) => Math.round(x.heads || 1)
+export const needsFix = (x: Deal) => x.stale || x.nodate || x.unknown || !x.heads
+
+export function OngoingTab({ t }: { t: FunnelTrend | null }) {
+  const deals = ongoingDeals(t)
+  if (!deals) {
+    return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">진행 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
+  }
+  const heads = dealHeads
   const statuses = [...ORDER, ...new Set(deals.map((x) => x.status).filter((s) => !ORDER.includes(s)))]
-  const fix = deals.filter((x) => x.stale || x.nodate || x.unknown || !x.heads)
+  const fix = deals.filter(needsFix)
   const chip = (s: string, warn: boolean) => <span key={s} className={`whitespace-nowrap rounded px-1 text-[10px] ${warn ? 'bg-amber-950/30 text-amber-300' : 'bg-neutral-800 text-neutral-400'}`}>{s}</span>
   return (
     <div className="space-y-4">
@@ -45,7 +54,7 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
           <tr key={x.page_id || x.code || x.name}>
             <td className={`${tdl} max-w-[26rem]`}>
               {x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={`block truncate ${LINK}`} title={x.name}>{x.name || x.code}</a> : <span className="block truncate" title={x.name}>{x.name || x.code}</span>}
-              {x.code && <span className="block truncate text-[11px] text-neutral-500">{x.code}</span>}
+              {x.code && <a href={`/admin/finance?tab=contracts&y=all&f=${encodeURIComponent(x.code)}`} className="block truncate text-[11px] text-neutral-500 hover:text-neutral-200 hover:underline" title="계약 목록에서 보기">{x.code}</a>}
             </td>
             <td className={`${tdl} whitespace-nowrap`} data-sort={rank(x.status)}>{x.status}</td>
             <td className={`${tdl} whitespace-nowrap`}>{x.who.join(', ')}</td>

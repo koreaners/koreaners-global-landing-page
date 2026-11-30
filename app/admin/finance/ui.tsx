@@ -11,6 +11,8 @@ import type { Currency, Payout } from '@/lib/finance/model'
 export const won = (n: number | null | undefined) => (n == null ? '-' : `${Math.round(n).toLocaleString('ko-KR')}원`)
 // 1만 원 이상은 늘 만원 단위(1억이 넘어도 「10,300만원」). 한 칸 안에 억원과 만원이 섞여 크기 비교가 어렵던 문제(261116 감사)
 export const won2 = (n: number) => (Math.abs(n) >= 1e4 ? `${Math.round(n / 1e4).toLocaleString('ko-KR')}만원` : won(n))
+// 개요 큰 숫자만(인혁 261130 가독성): 1억 이상은 소수 한 자리 억(예: 1.5억), 아래는 won2. 표와 막대 목록은 won2 그대로
+export const eok = (n: number) => (Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : won2(n))
 // 표 링크: 강조색 대신 밝은 중립색, 마우스를 올리면 밑줄(261116 감사: 행마다 하늘색 링크가 깔려 강조가 묻힘). 강조색은 선택된 행, 날에만
 export const LINK = 'text-neutral-100 underline-offset-2 hover:underline'
 // 날짜, 시각 표기 한 벌(261116 감사: 한 줄에 「2026-11-09」와 「2026. 11. 16. 오전 7:01」이 섞임). 날짜는 2026-11-16, 시각은 2026-11-16 07:01, 모두 KST
