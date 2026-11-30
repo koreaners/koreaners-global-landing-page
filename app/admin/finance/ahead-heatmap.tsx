@@ -187,7 +187,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
               {/* z-30: 말풍선이 아래 고정 칸(z-10)과 둘째 머리글 줄 고정 칸(z-20)에 가리지 않게 */}
               {/* 주별 칸 ⓘ는 월 눈금 줄, 지금 부담 칸 오른쪽 끝(「지금」 ⓘ와 다른 줄이라 붙어 보이지 않게) */}
               {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-30')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} /></span>}</th>)}
-              {months.map((m, i) => <th key={i} className="text-left font-normal">{m}</th>)}
+              {/* 한 달 = 한 칸(colSpan), 글자는 묶음 안에서 고정 열 오른쪽 끝(left-76 = w-32 + w-44)에 붙어 보이는 구간 왼쪽 끝에 옴. pr-2: 밀려 나가는 글자와 다음 달 글자 사이 8px */}
+              {months.map((m, i) => m && <th key={i} colSpan={months.slice(i + 1).findIndex(Boolean) + 1 || months.length - i} className="text-left font-normal"><span className="sticky left-76 pr-2">{m}</span></th>)}
               <th />
             </tr>
             <tr className="whitespace-nowrap text-xs text-neutral-500">
@@ -207,7 +208,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
                 const tip = i === past ? tips.now : i === late ? tips.late : null
                 return (
                   <th key={i} ref={i === past ? now : undefined}
-                    className={`${i < past ? 'w-9' : ''} min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
+                    className={`${i < past ? 'w-9' : ''} min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600 pl-1.5' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
                     {/* 지금 칸, 60일 구간 칸 모두 말풍선을 왼쪽으로 펼침(오른쪽으로 펼치면 좁은 화면에서 상자 밖으로 잘리고, 보이지 않는 말풍선이 표보다 넓어져 가로 넘침) */}
                     {tip ? <span className="inline-flex items-center gap-0.5">{c}<Info text={tip} align="right" /></span> : c}
                   </th>
