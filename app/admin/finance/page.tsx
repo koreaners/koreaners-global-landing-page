@@ -1401,66 +1401,99 @@ function Quarter({ model, q, people, actions, sel, qt }: { model: Model; q: (o: 
   )
 }
 
-/** 기준 탭 절 하나: 제목과 한 줄에 사실 하나씩(인혁 261125: 줄글 금지, 불렛으로) */
+/** 기준 탭 세부 규칙 하나: 접힌 제목, 펼치면 한 줄에 사실 하나씩(인혁 261125 불렛, 261130 카드 11개 벽이 읽기 힘듦 → 1열 접힘) */
 function Rule({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-2 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
-      <h3 className="font-semibold text-neutral-100">{title}</h3>
-      <ul className="list-disc space-y-1 pl-5 text-neutral-400 marker:text-neutral-600">{children}</ul>
-    </section>
+    <details className="group px-4 py-3">
+      <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-neutral-200 hover:text-neutral-50 [&::-webkit-details-marker]:hidden">
+        <span className="text-neutral-500 transition-transform group-open:rotate-90">▸</span>
+        {title}
+      </summary>
+      <ul className="mt-2 list-disc space-y-1 pl-9 text-neutral-400 marker:text-neutral-600">{children}</ul>
+    </details>
   )
 }
 const Sub = ({ children }: { children: React.ReactNode }) => <ul className="mt-1 list-[circle] space-y-1 pl-5">{children}</ul>
 
-// 숫자별 부가세, 원천세 기준(개요 카드 툴팁과 같은 말)
-const VAT_BASIS: [string, string, string, string][] = [
-  ['매출', '제외', '-', '부가세는 고객사에게 받아 세무서에 내는 돈'],
-  ['정산, 원가', '제외', '공제 전', '부가세는 매입세액 공제로 돌려받음'],
-  ['마진', '제외', '공제 전', '매출과 원가 모두 부가세 뺀 금액끼리'],
-  ['매출채권', '포함', '-', '고객사가 실제로 보내야 할 돈'],
-  ['미지급금', '포함', '공제 전', '실제로 보낼 돈, 원천세도 세무서로 나감'],
-  ['자금 캘린더 입금', '포함', '-', '통장에 들어올 금액'],
-  ['자금 캘린더 출금', '포함', '공제 후', '통장에서 나갈 금액(실지급액)'],
-  ['크리에이터 매출 몫', '제외', '-', '계약 공급가를 나눈 값'],
+// 숫자별 계산 기준 한눈 표(인혁 261130): [항목, 무엇을 셈, 현금 기준, 발생 기준, 부가세, 부가세 이유, 원천세 3.3%]. 세부는 아래 접힌 규칙
+const BASIS_TABLE: [string, string, string, string, string, string, string][] = [
+  ['매출', '수입 계약 공급가', '입금된 달', '계약일자의 달(없으면 시작일, 첫 입금일)', '제외', '부가세는 고객사에게 받아 세무서에 내는 돈', '-'],
+  ['정산', '지급내역 「송금 완료」 지급액', '송금일의 달(없으면 신청일로 어림)', '연결된 수입 계약의 계약일자 달', '제외', '부가세는 매입세액 공제로 돌려받음', '공제 전'],
+  ['마진', '공급가 − 연결된 지급', '개요 카드는 매출 − 정산', '지급 연결된 계약만, 계약일자의 달', '제외', '매출과 원가 모두 부가세 뺀 금액끼리', '공제 전'],
+  ['매출채권', '입금 전 회차의 남은 금액', '오늘 잔액(기간 무관)', '같음', '포함', '고객사가 실제로 보내야 할 돈', '-'],
+  ['미지급금, 보류', '송금 완료 전 지급(보류는 따로)', '오늘 잔액(기간 무관)', '같음', '포함', '실제로 보낼 돈, 원천세도 세무서로 나감', '공제 전'],
+  ['자금 캘린더 입금', '입금 예상액(합계 칸)', '입금일, 아직이면 정산일', '기준 무관(날짜별)', '포함', '통장에 들어올 금액', '-'],
+  ['자금 캘린더 출금', '실지급액', '상태별 송금일', '기준 무관(날짜별)', '포함', '통장에서 나갈 금액', '공제 후'],
+  ['크리에이터 매출 몫', '공급가를 정산금 비중으로 나눔', '고객사가 입금한 회차의 입금일', '계약 기준일', '제외', '계약 공급가를 나눈 값', '-'],
 ]
 
 function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: Basis; src: Src; q: (o: Partial<Search>) => string }) {
   const g = model.gaps
   const twc = [...new Map(model.receivables.twikr.map((o) => [o.c.id, o.c])).values()] // 입금 전 회차가 남은 트위커 공급 계약(현금 기준 매출에 없음)
-  const rows: [string, React.ReactNode][] = [
-    ['서명 전 계약(유니크코드 없음, 모든 집계에서 빠짐)', `${g.unsigned}건`],
-    ['입금일이 하나도 없는 수입 계약', `${g.noDeposit}건`],
-    ['공급가가 없는 수입 계약(합계에서 빠짐)', `${g.noSupply}건`],
-    ['날짜(계약일자, 시작일, 입금일)가 없는 수입 계약', `${g.noDay}건`],
-    ['선금, 잔금 금액을 읽지 못해 반반으로 나눈 계약', `${g.estimatedSplit}건`],
-    ['수입 계약에 연결되지 않은 지급(매출 몫, 마진에서 빠짐)', <Link key="u" href="/admin/payouts?v=rows&nc=none" className={`${LINK} inline-flex items-center gap-1 whitespace-nowrap`}>{g.unlinked.count}행, {won(g.unlinked.krw)} <Arrow /></Link>],
-    ['송금일 없이 신청일로 센 송금 완료(정산 어림)', `${g.doneByReq.count}행, ${won(g.doneByReq.krw)}`],
-    ['송금일, 신청일 모두 없는 송금 완료(정산에서 빠짐)', `${g.doneNoDate.count}행, ${won(g.doneNoDate.krw)}`],
-    ['원화 청구액 없는 외화 송금 완료(환율로 환산)', `${g.fxNoBilled}행`],
-    ['통화나 지급액이 없어 환산하지 못한 지급', `${g.noRate}행`],
-    ['매출 단가 합이 공급가를 넘는 계약(크리에이터 매출 몫을 단가 비율로 줄임)', `${g.overPriced}건`],
-    [`원가 지급이 덜 붙었을 수 있는 계약(고른 기간, 마진율 ${HIGH_MARGIN * 100}% 이상, 체험단 ${HIGH_MARGIN_TRIAL * 100}% 이상, 예상 원가(원)가 있으면 지급 합계가 그 90% 미만)`, <Link key="c" href={q({ tab: 'contracts', st: 'cost' })} className={`${LINK} inline-flex items-center gap-1 whitespace-nowrap`}>누락 의심 {g.highMargin.missing}건 <Arrow /></Link>],
-    ['같은 조건이지만 고객 입금 전이거나 마지막 입금분 송금 회차 전인 계약(원가 미확정, 송금 신청 전일 수 있음)', `${g.highMargin.pending}건`],
-    ['종결이거나 비고 맨 윗줄에 해제 금지가 적힌 지급(마진, 매출 몫에서 뺌)', `${g.dead.count}행, ${won(g.dead.krw)}`],
+  const twSupply = twc.reduce((a, c) => a + (c.supplyKrw ?? 0), 0)
+  // 빈칸 점검(인혁 261130: 맨 아래 묻혀 있던 걸 맨 위로, 0건은 숨김). [짧은 이름, 값(0이면 숨김), 금액 문자열, 설명, 이동]
+  const checks: [string, number, string, string, string?][] = [
+    ['수입 계약에 연결되지 않은 지급', g.unlinked.count, `${g.unlinked.count}행, ${won(g.unlinked.krw)}`, '매출 몫과 마진에서 빠집니다.', '/admin/payouts?v=rows&nc=none'],
+    ['원가 누락 의심 계약', g.highMargin.missing, `${g.highMargin.missing}건`, `고른 기간에서 마진율 ${HIGH_MARGIN * 100}% 이상(체험단 ${HIGH_MARGIN_TRIAL * 100}% 이상)인 계약입니다.\n예상 원가(원)가 있으면 지급 합계가 그 90% 미만인 계약입니다.`, q({ tab: 'contracts', st: 'cost' })],
+    ['해제 금지, 종결 지급', g.dead.count, `${g.dead.count}행, ${won(g.dead.krw)}`, '종결이거나 비고 맨 윗줄에 해제 금지가 적힌 지급입니다.\n마진과 매출 몫에서 뺍니다.'],
+    ['입금일이 하나도 없는 수입 계약', g.noDeposit, `${g.noDeposit}건`, '현금 기준 매출에 아직 들어가지 않습니다.'],
+    ['트위커 공급 계약', twc.length, `${twc.length}건, ${won(twSupply)}`, '대금이 트위커 계좌로 가 입금일이 비어 현금 기준 매출에 아직 없습니다.\n발생 기준에는 계약일로 들어갑니다.'],
+    ['서명 전 계약', g.unsigned, `${g.unsigned}건`, '유니크코드가 없어 모든 집계에서 빠집니다.'],
+    ['원가 미확정 계약', g.highMargin.pending, `${g.highMargin.pending}건`, '원가 누락 의심과 같은 조건입니다.\n고객 입금 전이거나 마지막 입금분 송금 회차 전이라 송금 신청 전일 수 있습니다.'],
+    ['송금일 없이 신청일로 센 송금 완료', g.doneByReq.count, `${g.doneByReq.count}행, ${won(g.doneByReq.krw)}`, '정산을 신청한 달로 어림합니다.'],
+    ['송금일, 신청일 모두 없는 송금 완료', g.doneNoDate.count, `${g.doneNoDate.count}행, ${won(g.doneNoDate.krw)}`, '정산에서 빠집니다.'],
+    ['공급가가 없는 수입 계약', g.noSupply, `${g.noSupply}건`, '합계에서 빠집니다.'],
+    ['날짜가 없는 수입 계약', g.noDay, `${g.noDay}건`, '계약일자, 시작일, 입금일이 모두 없습니다.'],
+    ['선금, 잔금을 반반으로 나눈 계약', g.estimatedSplit, `${g.estimatedSplit}건`, '선금, 잔금 금액을 읽지 못해 반반으로 나눴습니다.'],
+    ['매출 단가 합이 공급가를 넘는 계약', g.overPriced, `${g.overPriced}건`, '크리에이터 매출 몫을 단가 비율로 줄입니다.'],
+    ['환산하지 못한 지급', g.noRate, `${g.noRate}행`, '통화나 지급액이 없습니다.'],
+    ['원화 청구액 없는 외화 송금 완료', g.fxNoBilled, `${g.fxNoBilled}행`, '환율로 환산합니다.'],
   ]
+  const shown = checks.filter((c) => c[1] > 0)
+  const cb = basis === 'contract'
   return (
-    <div className="space-y-6 text-sm text-neutral-300">
+    <div className="space-y-8 text-sm text-neutral-300">
+      {shown.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-semibold text-neutral-100">지금 볼 것 <span className="ml-1 text-xs font-normal text-neutral-500">집계에서 빠지거나 어림한 데이터, 0건은 숨김</span></h2>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {shown.map(([label, , val, tip, href]) => {
+              const body = (
+                <>
+                  <span className="flex min-w-0 items-center gap-1.5 text-neutral-400">
+                    <span className="truncate" title={label}>{label}</span>
+                    <Info text={tip} />
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 font-medium text-neutral-100">{val}{href && <Arrow />}</span>
+                </>
+              )
+              const cls = 'flex items-center justify-between gap-3 rounded-lg border border-neutral-800 bg-neutral-900 px-3.5 py-2.5'
+              return href ? <Link key={label} href={href} className={`${cls} hover:bg-neutral-800/60`}>{body}</Link> : <div key={label} className={cls}>{body}</div>
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="space-y-2">
-        <h2 className="font-semibold text-neutral-100">부가세, 원천세 기준</h2>
-        <p className="text-xs text-neutral-500">손익(매출, 정산, 마진)은 부가세 제외, 잔액과 통장 금액은 부가세 포함입니다. 지금 개요 기준: {basis === 'contract' ? '발생 기준(계약일)' : '현금 기준(입금일, 송금일)'}</p>
-        <Table head={['숫자', '부가세', '원천세 3.3%', '이유']} left={4}>
-          {VAT_BASIS.map(([k, v, w, why]) => (
+        <h2 className="font-semibold text-neutral-100">계산 기준</h2>
+        <p className="text-xs text-neutral-500">손익(매출, 정산, 마진)은 부가세 제외, 잔액과 통장 금액은 부가세 포함입니다. 지금 보는 기준: {cb ? '발생 기준(계약일)' : '현금 기준(입금일, 송금일)'}</p>
+        <Table head={['항목', '무엇을 셈', cb ? '현금 기준' : '현금 기준 (지금)', cb ? '발생 기준 (지금)' : '발생 기준', '부가세', '원천세 3.3%']} left={6}>
+          {BASIS_TABLE.map(([k, what, cash, acc, vat, why, wh]) => (
             <tr key={k}>
-              <td className={tdl}>{k}</td>
-              <td className={tdl}>{v}</td>
-              <td className={tdl}>{w}</td>
-              <td className={tdl}>{why}</td>
+              <td className={`${tdl} font-medium text-neutral-100`}>{k}</td>
+              <td className={tdl}>{what}</td>
+              <td className={`${tdl} ${cb ? 'text-neutral-500' : ''}`}>{cash}</td>
+              <td className={`${tdl} ${cb ? '' : 'text-neutral-500'}`}>{acc}</td>
+              <td className={tdl}><span className="inline-flex items-center gap-1.5">{vat}<Info text={why} align="right" /></span></td>
+              <td className={tdl}>{wh}</td>
             </tr>
           ))}
         </Table>
       </section>
 
-      <div className="grid grid-cols-1 gap-3 items-start lg:grid-cols-2">
+      <section className="space-y-2">
+        <h2 className="font-semibold text-neutral-100">세부 규칙 <span className="ml-1 text-xs font-normal text-neutral-500">눌러서 펼침</span></h2>
+        <div className="divide-y divide-neutral-800 rounded-xl border border-neutral-800 bg-neutral-900">
         <Rule title="매출">
           <li>수입 계약 공급가(부가세 제외)를 셉니다.</li>
           <li>현금 기준: 입금된 달에 셉니다.</li>
@@ -1469,7 +1502,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
           <li>선금+잔금 계약은 금액 비율로 나눕니다.</li>
           <li>P- 지출 계약은 빠집니다.</li>
           <li>노션 계약 DB 계약만 셉니다. 운영 대시보드 시트 계약은 노션과 겹쳐 매출채권이 두 번 잡혀서 합치지 않습니다.</li>
-          {twc.length > 0 && <li>트위커 공급 계약 {twc.length}건(공급가 {won(twc.reduce((a, c) => a + (c.supplyKrw ?? 0), 0))}): 대금이 트위커 계좌로 가 입금일이 비어 현금 기준 매출에 아직 없습니다. 발생 기준에는 계약일로 들어갑니다.</li>}
+          <li>트위커 공급 계약은 대금이 트위커 계좌로 가 입금일이 비어 현금 기준 매출에 없고, 발생 기준에는 계약일로 들어갑니다.</li>
         </Rule>
 
         <Rule title="정산">
@@ -1569,18 +1602,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
           <li>마진율은 매출 몫이 있는 지급끼리만 짝짓습니다.</li>
           <li>정산 합계는 상태와 관계없고, 송금일이 없으면 요청일이나 계약일로 기간을 골라 개요의 정산과 합이 다릅니다.</li>
         </Rule>
-      </div>
-
-      <section className="space-y-2">
-        <h2 className="font-semibold text-neutral-100">빈칸 점검</h2>
-        <Table head={['항목', '현재']}>
-          {rows.map(([k, v]) => (
-            <tr key={k}>
-              <td className={tdl}>{k}</td>
-              <td className={td}>{v}</td>
-            </tr>
-          ))}
-        </Table>
+        </div>
       </section>
     </div>
   )
