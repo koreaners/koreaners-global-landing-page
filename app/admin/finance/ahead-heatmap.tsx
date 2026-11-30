@@ -67,8 +67,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   // 연도: 기준(지금 칸)과 해가 다른 날짜에만 「27년」을 붙임
   const yy = (i: number) => ds[i].slice(2, 4)
   const td = 'py-1 pl-3 text-right tabular-nums'
-  // 고정 칸: 담당 w-32(「와타나베 히로코」까지 말줄임 없이), 지금 부담 w-44(인원 | 막대 | %). 1280px 창에서 지난 주 칸이 없으면 가로 넘침 없는 폭
-  const fix = ['sticky left-0 z-10 w-32 min-w-32 max-w-32', 'sticky left-32 z-10 w-44 min-w-44 max-w-44']
+  // 고정 칸: 담당 w-32(「와타나베 히로코」까지 말줄임 없이), 지금 부담 w-59(인원 | 막대 120px | %, 261130 막대 크게)
+  const fix = ['sticky left-0 z-10 w-32 min-w-32 max-w-32', 'sticky left-32 z-10 w-59 min-w-59 max-w-59']
   const span = fix.length + cols.length + 1
   // 묶음 머리글(261129: 작아서 구분이 약함). 끌어도 이름이 보이게 글자만 왼쪽에 붙임
   const sub = (t: string) => (
@@ -185,10 +185,10 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
           <thead>
             <tr className="whitespace-nowrap text-[11px] text-neutral-500">
               {/* z-30: 말풍선이 아래 고정 칸(z-10)과 둘째 머리글 줄 고정 칸(z-20)에 가리지 않게 */}
-              {/* 주별 칸 ⓘ는 월 눈금 줄, 지금 부담 칸 오른쪽 끝(「지금」 ⓘ와 다른 줄이라 붙어 보이지 않게) */}
-              {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-30')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} /></span>}</th>)}
-              {/* 한 달 = 한 칸(colSpan), 글자는 묶음 안에서 고정 열 오른쪽 끝(left-76 = w-32 + w-44)에 붙어 보이는 구간 왼쪽 끝에 옴. pr-2: 밀려 나가는 글자와 다음 달 글자 사이 8px */}
-              {months.map((m, i) => m && <th key={i} colSpan={months.slice(i + 1).findIndex(Boolean) + 1 || months.length - i} className="text-left font-normal"><span className="sticky left-76 pr-2">{m}</span></th>)}
+              {/* 주별 칸 ⓘ는 월 눈금 줄, 지금 부담 칸 오른쪽 끝(「지금」 ⓘ와 다른 줄이라 붙어 보이지 않게). 말풍선은 왼쪽으로(고정 열이 넓어 900px 창에서 오른쪽으로 펼치면 상자 밖으로 잘림) */}
+              {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-30')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} align="right" /></span>}</th>)}
+              {/* 한 달 = 한 칸(colSpan), 글자는 묶음 안에서 고정 열 오른쪽 끝(left-91 = w-32 + w-59)에 붙어 보이는 구간 왼쪽 끝에 옴. pr-2: 밀려 나가는 글자와 다음 달 글자 사이 8px */}
+              {months.map((m, i) => m && <th key={i} colSpan={months.slice(i + 1).findIndex(Boolean) + 1 || months.length - i} className="text-left font-normal"><span className="sticky left-91 pr-2">{m}</span></th>)}
               <th />
             </tr>
             <tr className="whitespace-nowrap text-xs text-neutral-500">
