@@ -927,25 +927,23 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
   const team = (people?.rows ?? []).filter(opsOn)
   if (!cap || !team.length) return null
   const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
-  const pool = team.reduce((a, r) => a + (r.cap ?? cap), 0) // 사람별 상한 합(rows[].cap, 없으면 기본 상한)
-  const per = pool / team.length // 1인 타일은 평균 상한
+  const pool = cap * team.length
   const [before, after] = [reverseCap(bands, pool), reverseCap(bands, pool, BANDS[1])]
-  const [one, oneAfter] = [reverseCap(bands, per), reverseCap(bands, per, BANDS[1])]
+  const [one, oneAfter] = [reverseCap(bands, cap), reverseCap(bands, cap, BANDS[1])]
   if (!before || !after || !one || !oneAfter) return null
   const MONTHS = 9
   const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
   const n = sum('n')
   const actual = sum('supply') / MONTHS // 최근 9개월 월평균 계약 공급가(지급 연결 계약)
   const man = (x: number) => `${(x / 1e4).toLocaleString('ko-KR')}만`
-  const dec = (x: number) => (Math.round(x * 10) / 10).toLocaleString('ko-KR')
   const label = (b: Band) => (b.hi == null ? `${man(b.lo)} 이상` : b.lo === 0 ? `${man(b.hi)} 미만` : `${man(b.lo)}~${man(b.hi)}`)
   const up = (a: number, b: number) => `${b >= a ? '+' : ''}${Math.round((100 * (b - a)) / a)}%`
   // 지금 빈 자리: 운영팀마다 상한 − 지금 부담(운영 리소스 「지금」 칸과 같은 반올림), 초과는 0
-  const free = team.reduce((a, r) => a + Math.max(0, (r.cap ?? cap) - Math.round((r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0))), 0)
+  const free = team.reduce((a, r) => a + Math.max(0, cap - Math.round((r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0))), 0)
   const tip = `구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.\n`
     + `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.\n`
     + '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.\n'
-    + `월 최대 매출: 1인 동시 상한 ${dec(per)}명(운영팀 평균)이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${dec(per / ROTATE_MONTHS)}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
+    + `월 최대 매출: 동시 상한 ${cap}명이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${cap / ROTATE_MONTHS}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
     + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.`
   // ① 실적 막대 축: 0 ~ 애프터 최대(더 크면 실적)
   const axis = Math.max(after.sales, before.sales, actual) * 1.08 // 오른쪽 끝 라벨이 패널 밖으로 안 나가게 여백
@@ -1109,10 +1107,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
   const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`
   const past = at.length ? (people?.hist ?? []).slice(0, -1) : []
   // 부담을 한 번만 반올림하고 여유 = 상한 − 그 값(261129: 게이지 숫자와 .5에서 1명 어긋나던 것)
-  const free = (c: number) => (x: number) => c - Math.round(x)
-  // 사람별 상한(rows[].cap)이 기본과 다른 사람: 설명 글에 기본값과 함께 적음
-  const odd = all.filter((r) => r.cap != null && r.cap !== cap)
-  const capTxt = odd.length ? `기본 ${cap}명, ${odd.map((r) => `${r.name} ${r.cap}명`).join(', ')}` : `${cap}명`
+  const free = (x: number) => cap - Math.round(x)
   // 칸 날짜(연도 포함): 지금 칸은 계산한 날(KST), 옛 파일이라 generated_at 이 없으면 기준일
   const nowDay = gen && !Number.isNaN(Date.parse(gen)) ? stamp(gen).slice(0, 10) : (today ?? at[0])
   // 계약 종료일로 대신한 운영 기간은 시작일 + 60일까지만 셈(brain OPS_MAX_DAYS, 보드 종료일은 자르지 않음). 기준일 + 60일 뒤 칸은 캠페인 종료일이 적힌 안건, 정리 필요, 곧 시작만 남는 구간.
@@ -1147,9 +1142,8 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     const a = r.ahead
     // 한 번만 반올림(261129): 「지금」 여유 = 상한 − 이 값, 색과 %도 이 값으로
     const b = Math.round(busy(r))
-    const c = r.cap ?? cap
     const unk = l.unknown + (a?.soon_unknown ?? 0)
-    const p = (100 * b) / c
+    const p = (100 * b) / cap
     const so = solo(r)
     // 토막: 운영 중 | 곧 시작 | 날짜 없음·정리 필요. 전체 폭은 그대로, 토막 폭은 원값 비율(음수는 0)
     const seg = a && typeof a.soon_nodate === 'number' ? [l.heads - a.stale, a.soon_heads - a.soon_nodate, a.stale + a.soon_nodate].map((x) => Math.max(0, x)) : null
@@ -1160,9 +1154,9 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
           <span className="relative h-3 min-w-0 flex-1 rounded-full bg-neutral-800">
             {seg ? (
               <i className="absolute inset-y-0 left-0 flex overflow-hidden rounded-full" style={{ width: `${Math.min(p, 100)}%` }}>
-                {seg.map((x, k) => <i key={k} className={`${DOT[loadTone(b, c)]} ${LIGHT_SEG[loadTone(b, c)][k === 1 ? 1 : 0]} ${k === 1 ? 'opacity-50 light:opacity-100' : ''}`} style={{ flex: `${x} 1 0%`, ...(k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : {}) }} />)}
+                {seg.map((x, k) => <i key={k} className={`${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][k === 1 ? 1 : 0]} ${k === 1 ? 'opacity-50 light:opacity-100' : ''}`} style={{ flex: `${x} 1 0%`, ...(k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : {}) }} />)}
               </i>
-            ) : <i className={`absolute inset-y-0 left-0 rounded-full ${DOT[loadTone(b, c)]} ${LIGHT_SEG[loadTone(b, c)][0]}`} style={{ width: `${Math.min(p, 100)}%` }} />}
+            ) : <i className={`absolute inset-y-0 left-0 rounded-full ${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][0]}`} style={{ width: `${Math.min(p, 100)}%` }} />}
             <i className="absolute -inset-y-1 left-[80%] w-px bg-neutral-500" aria-hidden />
           </span>
         )}
@@ -1252,9 +1246,8 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     )
     return {
       name: r.name,
-      cap: c,
       b: so ? null : b,
-      free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null ? null : free(c)(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map(free(c))] : null,
+      free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null ? null : free(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map(free)] : null,
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
       bar,
       // 손볼 것 열 꼬리표: 보이는 값이 0이면 생략(공동 담당 1/3 몫이 「0명」으로 보이던 것)
@@ -1295,10 +1288,10 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       <Panel title={(
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           운영 리소스
-          <Info text={`비율: 크리에이터 수 ÷ 상한(${capTxt})입니다. 80% 이상이면 노랑, 100% 이상이면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 부담이 큰 순입니다. 「지금 부담」 머리글 버튼을 누르면 지금 여유가 큰 순(같으면 지금 부담이 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
+          <Info text={`비율: 크리에이터 수 ÷ ${cap}명입니다. 80% 이상이면 노랑, 100% 이상이면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 부담이 큰 순입니다. 「지금 부담」 머리글 버튼을 누르면 지금 여유가 큰 순(같으면 지금 부담이 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
           <AsOf t={gen} />
         </span>
-      )} sub={`담당자마다 지금 맡은 크리에이터 수(${odd.length ? '상한' : `${cap}명`} 대비)와 주별로 새로 받을 수 있는 수${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
+      )} sub={`담당자마다 지금 맡은 크리에이터 수(${cap}명 대비)와 주별로 새로 받을 수 있는 수${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
         {segOn && (
           <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
             {['운영 중', '곧 시작', '날짜 없음, 정리 필요'].map((t, k) => (
@@ -1306,7 +1299,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
             ))}
           </p>
         )}
-        <AheadHeatmap cols={at.length ? [...past.map((h) => md(h.d)), '지금', ...at.map(md)] : []} ds={at.length ? [...past.map((h) => h.d), nowDay, ...at] : []} past={past.length} late={late} ops={ops} tb={tb} rest={rest}
+        <AheadHeatmap cap={cap} cols={at.length ? [...past.map((h) => md(h.d)), '지금', ...at.map(md)] : []} ds={at.length ? [...past.map((h) => h.d), nowDay, ...at] : []} past={past.length} late={late} ops={ops} tb={tb} rest={rest}
           fixes={fixes.map(({ id, label }) => ({ id, label }))}
           tips={{
             // 머리글별 ⓘ(인혁 261129: 제목 ⓘ 하나에 몰면 너무 길어 나눔). 문장은 예전 두 패널 ⓘ에서 옮기고 겹치는 문장만 뺌
@@ -1314,9 +1307,9 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
             busy: `지금 부담: 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 ${srcOn ? '계약 인원, 확보 인원, 지급내역 받는 사람 수' : '계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수'} 중 큰 값이고, 셋 다 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.`
               + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}세로선은 80%입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
             owner: '안건: 운영보드 상태 「섭외 중」, 「진행 전」(곧 시작)과 「진행 중」입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 송금일, 입금일을 기다리는 일이 대부분이라 세지 않습니다.\n담당: 운영보드 「정:」에 적힌 사람이고 여러 명이면 n분의 1, 비어 있으면 미배정입니다. 계약 「담당자(정)」은 계약서를 올린 사람일 수 있어 쓰지 않습니다.',
-            now: `지금: 진행 중 + 곧 시작 안건 전부라 여유 = 상한 − 지금 부담입니다.\n지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음). 맡은 안건이 0이었으면 그 사람 상한, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
+            now: `지금: 진행 중 + 곧 시작 안건 전부라 여유 = 상한 − 지금 부담입니다.\n지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음). 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
             move: '넘기기: 표를 마우스로 끌거나 가로로 스크롤하면 넘어가고, 표를 눌러 고른 뒤 좌우 화살표 키로도 넘깁니다. 「오늘로」를 누르면 돌아옵니다.',
-            week: `여유: 상한(${capTxt})에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다. 곧 시작 안건은 시작일부터 넣고, 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.\n기간: 안건 기간은 시작일부터 운영보드 종료일(캠페인 종료일), 없으면 계약 종료일까지입니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 셉니다. 둘 다 없으면 시작일 + ${est}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
+            week: `여유: 상한 ${cap}명에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다. 곧 시작 안건은 시작일부터 넣고, 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.\n기간: 안건 기간은 시작일부터 운영보드 종료일(캠페인 종료일), 없으면 계약 종료일까지입니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 셉니다. 둘 다 없으면 시작일 + ${est}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
             late: '이 뒤는 캠페인 종료일이 적힌 안건, 정리 필요, 곧 시작만 잡힌 구간입니다. 아직 보드에 없는 수주는 들어 있지 않습니다.',
             fix: '정리: 종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중 안건의 크리에이터 수입니다. 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다.\n날짜 없음: 시작일이 없는 곧 시작 안건의 크리에이터 수입니다. 모든 칸에 들어갑니다.\n미상: 인원을 몰라 1명으로 센 안건 수입니다.\n목록: 표 아래 「손볼 것」에 안건별로 있습니다.',
           }} />

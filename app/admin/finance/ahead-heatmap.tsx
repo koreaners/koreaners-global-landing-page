@@ -9,7 +9,7 @@ import { Info } from './ui'
 
 // b: 반올림한 지금 부담(미배정, 인계 미지정은 null). free: 지난 주 + 지금 + 주별 여유, 주별 칸이 없는 줄(미배정, 옛 파일)은 null
 // bar, body: 서버에서 그린 「지금 부담」 칸 안과 펼침(구성 줄, 안건 표). body 가 null 이면(옛 파일) 줄이 눌리지 않음. tags: 「손볼 것」 꼬리표
-export type HeatRow = { name: string; cap: number; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
+export type HeatRow = { name: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
 type Tips = { owner: string; busy: string; now: string; move: string; week: string; late: string; fix: string }
@@ -20,7 +20,7 @@ const tone = (f: number, cap: number) => TONE[loadTone(cap - f, cap)]
 // 펼친 줄 배경: neutral-800 절반을 neutral-900 위에 섞은 불투명 색(고정 칸 아래로 끌린 칸이 비치지 않게). 밝은 테마도 같은 변수라 따라감
 const TINT = 'bg-[color-mix(in_oklab,var(--color-neutral-800)_50%,var(--color-neutral-900))]'
 
-export function AheadHeatmap({ cols, ds, past = 0, late, ops, tb, rest, tips, fixes }: { cols: string[]; ds: string[]; past?: number; late: number; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[]; tips: Tips; fixes: Fix[] }) {
+export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tips, fixes }: { cap: number; cols: string[]; ds: string[]; past?: number; late: number; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[]; tips: Tips; fixes: Fix[] }) {
   const [dragging, setDragging] = useState(false)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const [byFree, setByFree] = useState(false)
@@ -106,7 +106,7 @@ export function AheadHeatmap({ cols, ds, past = 0, late, ops, tb, rest, tips, fi
             <td key={i} className={cell(i)}>
               {x == null ? <span className={`${dim} block py-1 text-center text-xs text-neutral-600`}>·</span> : (
                 <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}명 포함` : undefined}
-                  className={`${dim} block rounded py-1 text-center text-xs tabular-nums ${tone(x, r.cap)} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
+                  className={`${dim} block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
               )}
             </td>
           )) : cols.length > 0 && <td colSpan={cols.length} />}
@@ -145,14 +145,14 @@ export function AheadHeatmap({ cols, ds, past = 0, late, ops, tb, rest, tips, fi
       <td />
     </tr>
   )
-  // 요약(상한은 사람마다 r.cap): 상한을 넘은 사람(초과분), 80% 이상(상한 이하), 운영팀 여유, 손볼 것 버튼. 사람만(미배정, 인계 미지정 제외), 부담 큰 순
+  // 요약: 상한을 넘은 사람(초과분), 80% 이상(상한 이하), 운영팀 여유, 손볼 것 버튼. 사람만(미배정, 인계 미지정 제외), 부담 큰 순
   const ppl = [...ops, ...tb, ...rest].filter((r) => r.b != null).sort((x, y) => y.b! - x.b!)
-  const hi = ppl.filter((r) => r.b! > r.cap)
-  const warm = ppl.filter((r) => r.b! <= r.cap && r.b! >= r.cap * 0.8)
+  const hi = ppl.filter((r) => r.b! > cap)
+  const warm = ppl.filter((r) => r.b! <= cap && r.b! >= cap * 0.8)
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        {hi.length > 0 && <span className="text-red-400">{`초과 ${hi.length}명: ${hi.map((r) => `${r.name} +${r.b! - r.cap}`).join(', ')}`}</span>}
+        {hi.length > 0 && <span className="text-red-400">{`초과 ${hi.length}명: ${hi.map((r) => `${r.name} +${r.b! - cap}`).join(', ')}`}</span>}
         {warm.length > 0 && <span className="text-amber-300">{`80% 이상 ${warm.length}명: ${warm.map((r) => r.name).join(', ')}`}</span>}
         {cols.length > 0 && <span className="text-neutral-500">{`운영팀 여유 ${total}명`}</span>}
         {fixes.map((x) => <button key={x.id} type="button" onClick={() => jump(x.id)} className="text-neutral-400 underline hover:text-neutral-200">{x.label}</button>)}
