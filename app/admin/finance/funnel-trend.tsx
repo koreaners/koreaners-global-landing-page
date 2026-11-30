@@ -48,9 +48,10 @@ function Stats({ rows, title }: { rows: Row[]; title: string }) {
 
 // 카드 하나. href 가 있으면 카드 전체가 그 상세 화면 링크(상세 화면이 있는 지표만), info 는 제목 옆 ⓘ 설명, rows 는 신호등(카드 안 점으로만, 테두리는 다른 카드와 같은 헤어라인. 261116 감사).
 // note 는 차트 아래(설명 길이가 달라도 차트 시작선이 같게). 카드에 overflow-hidden 을 두지 않는다(ⓘ 말풍선이 잘림). className 은 격자 칸(넓은 카드)용
-function Panel({ title, note, info, href, rows = [], className = '', children }: { title: string; note: string; info?: string; href?: string; rows?: Row[]; className?: string; children: React.ReactNode }) {
+// id 는 지도 칸에서 내려오는 앵커(CHART_OF)
+function Panel({ id, title, note, info, href, rows = [], className = '', children }: { id?: string; title: string; note: string; info?: string; href?: string; rows?: Row[]; className?: string; children: React.ReactNode }) {
   const card = (
-    <section className={`flex h-full flex-col gap-4 rounded-xl border border-neutral-800 bg-neutral-900 p-5${href ? ' transition-colors group-hover/card:bg-neutral-800/40' : ` ${className}`}`}>
+    <section id={href ? undefined : id} className={`flex h-full scroll-mt-6 flex-col gap-4 rounded-xl border border-neutral-800 bg-neutral-900 p-5${href ? ' transition-colors group-hover/card:bg-neutral-800/40' : ` ${className}`}`}>
       <h2 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-200">
         {title}
         {info && <Info text={info} />}
@@ -61,8 +62,19 @@ function Panel({ title, note, info, href, rows = [], className = '', children }:
       <p className="mt-auto border-t border-neutral-800 pt-3 text-xs leading-relaxed text-neutral-500">{note}</p>
     </section>
   )
-  return href ? <Link href={href} className={`group/card block h-full ${className}`}>{card}</Link> : card
+  return href ? <Link id={id} href={href} className={`group/card block h-full scroll-mt-6 ${className}`}>{card}</Link> : card
 }
+
+// 지도 칸(구성요소, 결과)과 팀 줄 → 아래 추이 차트 앵커. 차트가 없는 칸(건당 매출, 공헌이익률)은 링크 없음
+const CHART_OF: Record<string, string> = {
+  영업이익: 'c-fixed', 공헌이익: 'c-fixed', 고정비: 'c-fixed', '기타 고정비': 'c-other-fixed',
+  인건비: 'c-labor', 인원: 'c-labor', '인당 인건비': 'c-labor',
+  '안건 수': 'c-deals', '신규 고객 첫 계약': 'c-deals', 재계약: 'c-repeat', '안건당 공헌이익': 'c-per', '재계약 금액': 'c-repeat',
+  '신규 리드': 'c-leads', '수주율': 'c-win',
+}
+const HEALTH_ID: Record<string, string> = { '고정비 ÷ 공헌이익': 'c-fixed', '인건비 ÷ 공헌이익': 'c-labor', '안건당 공헌이익': 'c-per', '인당 매출': 'c-head' }
+const ToChart = ({ name, children }: { name: string; children: React.ReactNode }) =>
+  CHART_OF[name] ? <a href={`#${CHART_OF[name]}`} title="아래 추이 차트로" className="truncate underline-offset-2 hover:text-neutral-50 hover:underline">{children}</a> : <span className="truncate">{children}</span>
 
 // 하이라키 팀별 관리지표(노션 「코리너스 하이라키 지표 트리」 표와 같은 팀, 같은 순서). [번호, 보고서 줄 이름]. 값과 색은 보고서 줄 그대로
 const TEAMS: [string, [string, string][]][] = [
@@ -176,7 +188,7 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
       className={`absolute flex flex-col justify-center rounded-lg border bg-neutral-900 px-3 ${r?.light === 'red' ? 'border-red-500/70' : 'border-neutral-700'}`}>
       <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-300">
         <Dot light={r?.light} hollow={plain(r)} />
-        <span className="truncate">{b.label}</span>
+        <ToChart name={b.label}>{b.label}</ToChart>
         {tip && <Info text={tip} align={right} />}
         {acts.length > 0 && (
           <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded bg-sky-950 px-1.5 text-sky-200">
@@ -280,7 +292,7 @@ function HierarchyMap({ sel, next, months, missing, actions }: { sel: MapMonth; 
               <div className="divide-y divide-neutral-800">
               {lines.map(([name, labels]) => (
                 <p key={name} className="flex items-center justify-between gap-2 py-[3px] text-xs">
-                  <span className="flex min-w-0 items-center gap-1.5 text-neutral-300"><span className="h-1 w-1 shrink-0 rounded-full bg-neutral-500" /><span className="truncate">{name}</span></span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-neutral-300"><span className="h-1 w-1 shrink-0 rounded-full bg-neutral-500" /><ToChart name={name.replace(/\(.*\)$/, '')}>{name}</ToChart></span>
                   <span className="flex shrink-0 items-center gap-2.5 tabular-nums">
                     {labels.map((l) => {
                       if (!l) return <span key="" className="min-w-14" /> // 빈 자리: 경로 순서 칸 맞춤
@@ -348,14 +360,12 @@ export async function readTrend(): Promise<FunnelTrend | null> {
   }
 }
 
-export async function FunnelTrendTab({ y, m }: { y?: string; m?: string } = {}) {
+// 주간 보고서 파일 목록과 신호등 줄 읽기. 신호등은 가장 최근 보고서에서, 못 읽으면 빈 줄(신호등 없이 차트만)
+async function reports() {
   const supabase = await createClient()
-  const t = await readTrend()
-  if (!t) return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">지표 모니터링 파일이 아직 없습니다. 주간 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
-  // 신호등은 가장 최근 주간 보고서에서. 못 읽으면 신호등 없이 차트만
   const { data: files } = await supabase.storage.from(REPORTS_BUCKET).list('', { sortBy: { column: 'name', order: 'desc' } })
-  const latest = (files ?? []).map((f) => f.name).filter((n) => parseReportKey(n)).sort().at(-1)
-  const load = async (key?: string) => {
+  const keys = (files ?? []).map((f) => f.name).filter((n) => parseReportKey(n)).sort()
+  const load = async (key?: string): Promise<Row[]> => {
     if (!key) return []
     try {
       const { data: r } = await supabase.storage.from(REPORTS_BUCKET).download(key)
@@ -364,9 +374,52 @@ export async function FunnelTrendTab({ y, m }: { y?: string; m?: string } = {}) 
       return []
     }
   }
+  return { keys, latest: keys.at(-1), load }
+}
+
+// 월 축 점: 이번 달이 진행 중이면 툴팁 머리에 「(m/d까지)」
+function ptsOf(t: FunnelTrend) {
+  const cur = t.today.slice(0, 7)
+  const upto = `${+t.today.slice(5, 7)}/${+t.today.slice(8)}`
+  const label = (i: number) => `${+t.months[i].slice(5)}월`
+  const closed = new Date(Date.UTC(+t.today.slice(0, 4), +t.today.slice(5, 7), 0)).getUTCDate() === +t.today.slice(8) // 기간 끝이 말일(마감 회차)
+  const full = (i: number) => (t.months[i] === cur && !closed ? `${label(i)} (${upto}까지)` : label(i))
+  const pts = (f: (i: number) => Omit<TrendPoint, 'label'>) => t.months.map((_, i) => ({ label: label(i), title: full(i), ...f(i) }))
+  return { closed, full, pts }
+}
+
+// 자금 캘린더 탭 아래 「입금, 송금」 추이(현금 축이라 지표 모니터링의 손익 지도와 분리, 261130)
+export async function CashTrend() {
+  const t = await readTrend().catch(() => null)
+  if (!t) return null
+  const { latest, load } = await reports()
+  const rows = await load(latest)
+  const pick = (...labels: string[]) => labels.flatMap((l) => rows.filter((r) => r.label === l))
+  const { pts } = ptsOf(t)
+  return (
+    <Panel title="입금, 송금 추이" rows={pick('기한 내 회수율', '송금 처리율')} note="기한 내 회수율: 입금 예정일이 그 달인 회차의 공급가 중 예정일까지 들어온 금액. 송금 처리율: 그 달 말일 기준, 고객 전액 입금 뒤 30일 지난 지급(그 앞 90일) 중 송금 완료">
+      <TrendChart
+        unit="%"
+        goal={100}
+        series={[
+          { key: 'on', name: '기한 내 회수율', color: C1, kind: 'line' },
+          { key: 're', name: '송금 처리율', color: C2, kind: 'line' },
+        ]}
+        data={pts((i) => ({
+          on: rate(t.ontime.a[i], t.ontime.k[i]), on_t: `${won2(t.ontime.a[i])} / ${won2(t.ontime.k[i])}`,
+          re: rate(t.remit.a[i], t.remit.k[i]), re_t: `${t.remit.a[i]}/${t.remit.k[i]}건`,
+        }))}
+      />
+    </Panel>
+  )
+}
+
+export async function FunnelTrendTab({ y, m }: { y?: string; m?: string } = {}) {
+  const t = await readTrend()
+  if (!t) return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">지표 모니터링 파일이 아직 없습니다. 주간 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
+  const { keys, latest, load } = await reports()
   const rows = await load(latest)
   // 지도 달: 그 달에 시작한 마지막 주간 보고서(퍼널은 그 주 월요일의 달) + 그 달 정본 금액. 이번 달은 정본이 아직 없어 최신(tree)
-  const keys = (files ?? []).map((f) => f.name).filter((n) => parseReportKey(n)).sort()
   const lastOf = (mm: string) => keys.filter((k) => parseReportKey(k)!.start.slice(0, 7) === mm).at(-1)
   const cur = latest ? parseReportKey(latest)!.start.slice(0, 7) : t.today.slice(0, 7)
   const months = [...new Set([...Object.keys(t.tree_months ?? {}), ...keys.map((k) => parseReportKey(k)!.start.slice(0, 7)), cur])].filter((x) => x <= cur).sort()
@@ -424,15 +477,25 @@ function Summary({ rows, tree }: { rows: Row[]; tree: Row[] }) {
 
 export function FunnelTrendView({ t, rows = [], period = null, map = null }: { t: FunnelTrend; rows?: Row[]; period?: string | null; map?: React.ComponentProps<typeof HierarchyMap> | null }) {
   const pick = (...labels: string[]) => labels.flatMap((l) => rows.filter((r) => r.label === l))
-  const cur = t.today.slice(0, 7)
-  const upto = `${+t.today.slice(5, 7)}/${+t.today.slice(8)}`
-  // 축은 짧게, 이번 달이 진행 중이라는 표시는 툴팁 머리에
-  const label = (i: number) => `${+t.months[i].slice(5)}월`
-  const closed = new Date(Date.UTC(+t.today.slice(0, 4), +t.today.slice(5, 7), 0)).getUTCDate() === +t.today.slice(8) // 기간 끝이 말일(마감 회차)
-  const full = (i: number) => (t.months[i] === cur && !closed ? `${label(i)} (${upto}까지)` : label(i))
-  const pts = (f: (i: number) => Omit<TrendPoint, 'label'>) => t.months.map((_, i) => ({ label: label(i), title: full(i), ...f(i) }))
+  const { closed, full, pts } = ptsOf(t)
   const d = t.deals
   const leads = t.leads ? Object.entries(t.leads) : null
+  // 건전성 차트 한 장(지도 순서대로 골라 씀)
+  const hp = (h: NonNullable<FunnelTrend['health']>[number]) => (
+    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={pick(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '안건당 공헌이익' ? '계약 단위, 그 달 입금 계약' : '공헌이익은 계약 단위, 고정비와 인건비는 정본'}`} info={h.adj ? CB_TIMING : undefined}>
+      <TrendChart
+        unit={h.unit}
+        goal={h.unit === '%' ? h.goal * 100 : h.goal}
+        series={[{ key: 'v', name: h.adj ? '그 달' : h.label, color: C1, kind: 'line' }, ...(h.adj ? [{ key: 'a', name: '3개월 합', color: C2, kind: 'line' as const }] : [])]}
+        data={pts((i) => {
+          const f = (x: number | null | undefined) => (x == null ? null : h.unit === '%' ? x * 100 : x)
+          return { v: f(h.v[i]), a: f(h.adj?.[i]) }
+        })}
+      />
+    </Panel>
+  )
+  const H = (l: string) => t.health?.filter((h) => h.label === l).map(hp)
+  const order = ['고정비 ÷ 공헌이익', '인건비 ÷ 공헌이익', '안건당 공헌이익', '인당 매출']
 
   return (
     <div className="space-y-6">
@@ -456,9 +519,13 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null }: { t
       {/* 공헌이익률은 옛 보고서에 줄이 없어(261117 전 이름 변동비율) 정본 칸 값으로. 보고서 줄이 있으면 그쪽이 이김 */}
       <TeamLights rows={[...(t.tree ?? []), ...rows]} />
 
-      {/* 주 차트(안건 수)는 한 줄 전체, 나머지는 격자. lg 2열에서 마지막 카드가 홀로 남으면(첫 카드 빼고 홀수 장) 두 칸을 채움(261116 감사) */}
+      {/* 차트는 지도 순서: 결과(고정비 ÷ 공헌이익) → 구성요소(인건비, 안건, 재계약, 안건당 공헌이익, 인당 매출, 기타 고정비) → 팀 지표(리드, 수주율). 지도 칸을 누르면 해당 차트로(CHART_OF).
+          입금, 송금(현금 축)은 자금 캘린더 탭(CashTrend). lg 2열에서 마지막 카드가 홀로 남으면 두 칸을 채움(261116 감사) */}
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3 lg:max-xl:[&>:last-child:nth-child(even)]:col-span-2">
-        <Panel className="col-span-full" title="안건 수" href="/admin/finance?tab=contracts" rows={pick('안건 수')} note={`계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)의 달. 목표 ${d.goal}건은 신규 ${+(d.goal - d.repeat_goal).toFixed(1)}건과 재계약 ${d.repeat_goal}건(4~9월 평균 유지 가정)`}>
+        {t.health ? <>{H(order[0])}{H(order[1])}</> : (
+          <p className="col-span-full text-sm text-neutral-500">월간파이낸스 정본 읽기 실패로 건전성 추이가 없습니다.</p>
+        )}
+        <Panel id="c-deals" className="col-span-full" title="안건 수" href="/admin/finance?tab=contracts" rows={pick('안건 수')} note={`계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)의 달. 목표 ${d.goal}건은 신규 ${+(d.goal - d.repeat_goal).toFixed(1)}건과 재계약 ${d.repeat_goal}건(4~9월 평균 유지 가정)`}>
           <TrendChart
             unit="건"
             goal={d.goal}
@@ -469,9 +536,8 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null }: { t
             data={pts((i) => ({ new: d.new[i], repeat: d.repeat[i], title: `${full(i)} 합계 ${d.new[i] + d.repeat[i]}건` }))}
           />
         </Panel>
-
         {d.repeat_amt && (
-          <Panel title="재계약 금액" rows={pick('재계약 금액', '재계약 금액 배수')} note={`재계약(전에 계약한 법인의 추가 계약)의 공급가 합. 목표 ${won2(d.repeat_amt_goal ?? 0)}은 4~9월 평균 유지 가정. 배수는 같은 법인 바로 앞 계약 대비`}>
+          <Panel id="c-repeat" title="재계약 금액" rows={pick('재계약 금액', '재계약 금액 배수')} note={`재계약(전에 계약한 법인의 추가 계약)의 공급가 합. 목표 ${won2(d.repeat_amt_goal ?? 0)}은 4~9월 평균 유지 가정. 배수는 같은 법인 바로 앞 계약 대비`}>
             <TrendChart
               unit="원"
               goal={d.repeat_amt_goal}
@@ -480,32 +546,27 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null }: { t
             />
           </Panel>
         )}
-
-        <Panel title="입금, 송금" href="/admin/finance?tab=calendar" rows={pick('기한 내 회수율', '송금 처리율')} note="기한 내 회수율: 입금 예정일이 그 달인 회차의 공급가 중 예정일까지 들어온 금액. 송금 처리율: 그 달 말일 기준, 고객 전액 입금 뒤 30일 지난 지급(그 앞 90일) 중 송금 완료">
-          <TrendChart
-            unit="%"
-            goal={100}
-            series={[
-              { key: 'on', name: '기한 내 회수율', color: C1, kind: 'line' },
-              { key: 're', name: '송금 처리율', color: C2, kind: 'line' },
-            ]}
-            data={pts((i) => ({
-              on: rate(t.ontime.a[i], t.ontime.k[i]), on_t: `${won2(t.ontime.a[i])} / ${won2(t.ontime.k[i])}`,
-              re: rate(t.remit.a[i], t.remit.k[i]), re_t: `${t.remit.a[i]}/${t.remit.k[i]}건`,
-            }))}
-          />
-        </Panel>
-
+        {H(order[2])}
+        {H(order[3])}
+        {t.fixed_items && (
+          <Panel id="c-other-fixed" title="기타 고정비 (대항목별)" rows={pick('기타 고정비')} note="인건비를 뺀 고정비 대항목. 월간파이낸스 정본 「비용구성추이」 탭 소계라, 신호등 값(정본 고정비 − 인건비)과 합계가 조금 다를 수 있음">
+            <TrendChart
+              unit="원"
+              series={Object.keys(t.fixed_items).map((k, j) => ({ key: `f${j}`, name: k, color: [C1, C2, C3][j % 3], kind: 'bar' as const, stack: 'f' }))}
+              data={pts((i) => Object.fromEntries(Object.values(t.fixed_items!).map((v, j) => [`f${j}`, v[i]])))}
+            />
+          </Panel>
+        )}
         {leads ? (
           <>
-            <Panel title="신규 리드" rows={pick('신규 리드: 아웃바운드 영업', '신규 리드: 크리에이터 경유', '신규 리드: 홈페이지 문의')} note="홈페이지 문의: 사이트 문의가 들어온 회사 수. 아웃바운드 영업, 크리에이터 경유: Lead Status 최초 컨택일이 그 달인 고객사 수(코리너스가 먼저 메일을 보냈으면 아웃바운드 영업, 브랜드가 먼저 보냈으면 크리에이터 경유). 첫 컨택 전 계약이 있던 기존 고객과 리드 자격 제외(무상 제공, 일괄 초대 등)는 뺌. 8월 전은 메일 수집 범위가 좁아 적게 나옴">
+            <Panel id="c-leads" title="신규 리드" rows={pick('신규 리드: 아웃바운드 영업', '신규 리드: 크리에이터 경유', '신규 리드: 홈페이지 문의')} note="홈페이지 문의: 사이트 문의가 들어온 회사 수. 아웃바운드 영업, 크리에이터 경유: Lead Status 최초 컨택일이 그 달인 고객사 수(코리너스가 먼저 메일을 보냈으면 아웃바운드 영업, 브랜드가 먼저 보냈으면 크리에이터 경유). 첫 컨택 전 계약이 있던 기존 고객과 리드 자격 제외(무상 제공, 일괄 초대 등)는 뺌. 8월 전은 메일 수집 범위가 좁아 적게 나옴">
               <TrendChart
                 unit="곳"
                 series={leads.map(([ch], j) => ({ key: `l${j}`, name: ch, color: [C1, C2, C3][j % 3], kind: 'bar' as const }))}
                 data={pts((i) => Object.fromEntries(leads.map(([, v], j) => [`l${j}`, (v.new ?? v.n)[i]])))}
               />
             </Panel>
-            <Panel title="수주율 (컨택월 코호트)" rows={pick('수주율: 아웃바운드 영업', '수주율: 크리에이터 경유', '수주율: 홈페이지 문의')} note="그 달에 처음 컨택한 고객사(기존 고객과 리드 자격 제외는 뺌) 중 지금까지 확정, 정산 단계이거나 계약이 연결된 곳. 말일이 60일 안 지난 달은 덜 익어 비우고, 오래된 달일수록 시간이 더 지나 높게 나옴">
+            <Panel id="c-win" title="수주율 (컨택월 코호트)" rows={pick('수주율: 아웃바운드 영업', '수주율: 크리에이터 경유', '수주율: 홈페이지 문의')} note="그 달에 처음 컨택한 고객사(기존 고객과 리드 자격 제외는 뺌) 중 지금까지 확정, 정산 단계이거나 계약이 연결된 곳. 말일이 60일 안 지난 달은 덜 익어 비우고, 오래된 달일수록 시간이 더 지나 높게 나옴">
               <TrendChart
                 unit="%"
                 series={leads.map(([ch], j) => ({ key: `w${j}`, name: ch, color: [C1, C2, C3][j % 3], kind: 'line' as const }))}
@@ -517,34 +578,9 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null }: { t
             </Panel>
           </>
         ) : (
-          <p className="col-span-full text-sm text-neutral-500">Lead Status 읽기 실패로 영업 추이가 없습니다.</p>
+          <p id="c-leads" className="col-span-full scroll-mt-6 text-sm text-neutral-500"><span id="c-win" />Lead Status 읽기 실패로 영업 추이가 없습니다.</p>
         )}
-        {t.health ? (
-          t.health.map((h) => (
-            <Panel key={h.label} title={h.label} rows={pick(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '안건당 공헌이익' ? '계약 단위, 그 달 입금 계약' : '공헌이익은 계약 단위, 고정비와 인건비는 정본'}`} info={h.adj ? CB_TIMING : undefined}>
-              <TrendChart
-                unit={h.unit}
-                goal={h.unit === '%' ? h.goal * 100 : h.goal}
-                series={[{ key: 'v', name: h.adj ? '그 달' : h.label, color: C1, kind: 'line' }, ...(h.adj ? [{ key: 'a', name: '3개월 합', color: C2, kind: 'line' as const }] : [])]}
-                data={pts((i) => {
-                  const f = (x: number | null | undefined) => (x == null ? null : h.unit === '%' ? x * 100 : x)
-                  return { v: f(h.v[i]), a: f(h.adj?.[i]) }
-                })}
-              />
-            </Panel>
-          ))
-        ) : (
-          <p className="col-span-full text-sm text-neutral-500">월간파이낸스 정본 읽기 실패로 건전성 추이가 없습니다.</p>
-        )}
-        {t.fixed_items && (
-          <Panel title="기타 고정비 (대항목별)" rows={pick('기타 고정비')} note="인건비를 뺀 고정비 대항목. 월간파이낸스 정본 「비용구성추이」 탭 소계라, 신호등 값(정본 고정비 − 인건비)과 합계가 조금 다를 수 있음">
-            <TrendChart
-              unit="원"
-              series={Object.keys(t.fixed_items).map((k, j) => ({ key: `f${j}`, name: k, color: [C1, C2, C3][j % 3], kind: 'bar' as const, stack: 'f' }))}
-              data={pts((i) => Object.fromEntries(Object.values(t.fixed_items!).map((v, j) => [`f${j}`, v[i]])))}
-            />
-          </Panel>
-        )}
+        {t.health?.filter((h) => !order.includes(h.label)).map(hp)}
       </div>
     </div>
   )
