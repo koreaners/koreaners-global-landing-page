@@ -13,6 +13,7 @@ import { buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { FunnelTrendTab, readTrend } from './funnel-trend'
+import { OngoingTab } from './ongoing'
 import type { FunnelTrend, LoadDeal } from '@/lib/reports'
 import { COLOR, loadTone } from './colors'
 import { at as stamp, Card, CUR_NAME, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
@@ -23,6 +24,7 @@ export const maxDuration = 60
 
 const TABS = [
   ['summary', '개요'],
+  ['ongoing', '진행 중 안건'],
   ['calendar', '자금 캘린더'],
   ['contracts', '안건'],
   ['creators', '크리에이터'],
@@ -43,6 +45,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const only = (await adminRole()) === 'receivables'
   const tab: Tab = only ? 'receivables' : ((TABS.find(([k]) => k === sp.tab)?.[0] ?? 'summary') as Tab)
   if (tab === 'funnel') return <FunnelTrendTab y={sp.y} m={sp.m} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
+  if (tab === 'ongoing') return (
+    <div className="space-y-6">
+      <h1 className="text-xl font-semibold text-neutral-50">진행 중 안건</h1>
+      <OngoingTab t={await readTrend().catch(() => null)} />
+    </div>
+  )
   // 기본 연도도 한국 시간 오늘에서(서버는 UTC라 새해 첫날 0~9시에 전년으로 열리던 문제, 261113 감사)
   const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10) // KST
   const thisYear = Number(today.slice(0, 4))
