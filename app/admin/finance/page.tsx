@@ -28,7 +28,7 @@ const TABS = [
   ['calendar', '자금 캘린더'],
   ['contracts', '안건'],
   ['creators', '크리에이터'],
-  ['owners', '담당자'],
+  ['owners', '리소스와 담당'], // 운영 리소스, 리소스 역산, 담당자별 계약(인혁 261130 이름 변경, 키 유지)
   ['basis', '기준'],
   ['funnel', '하이라키'], // 경영진용 마감 달 지도(구 지표 모니터링, 키 유지)
   ['teams', '팀별 관리지표'], // 팀장용 이번 달 진도(261130 분리)
@@ -946,7 +946,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
     + `월 최대 매출: 동시 상한 ${cap}명이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${cap / ROTATE_MONTHS}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
     + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.`
   // ① 실적 막대 축: 0 ~ 애프터 최대(더 크면 실적)
-  const axis = Math.max(after.sales, before.sales, actual) * 1.04
+  const axis = Math.max(after.sales, before.sales, actual) * 1.08 // 오른쪽 끝 라벨이 패널 밖으로 안 나가게 여백
   const at = (x: number) => `${(100 * x) / axis}%`
   const marks: [string, number][] = [['비포 최대', before.sales], ['애프터 최대', after.sales]]
   // ③ 100% 막대 세 줄: 같은 구간이 안건, 크리에이터, 공헌이익에서 차지하는 몫
@@ -965,17 +965,21 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
         <p className="text-sm text-neutral-300">
           지금 월 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 저가도 받는 지금 방식 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / before.sales)}%</b>
         </p>
-        <div className="relative h-7">
-          <div className="absolute inset-x-0 top-2 h-3 rounded-full bg-neutral-800" />
-          <div className="absolute left-0 top-2 h-3 rounded-full bg-neutral-300" style={{ width: at(actual) }} title={`최근 ${MONTHS}개월 월평균 계약 공급가 ${won(actual)}`} />
+        {/* 눈금(인혁 261130 「눈금이 좀 보이면」): 막대 위아래로 넘는 4px 기둥 + 패널색 테두리, 아래에 이름과 금액 두 줄. 지금 실적 끝에도 같은 꼴 라벨 */}
+        <div className="relative h-9">
+          <div className="absolute inset-x-0 top-3 h-3 rounded-full bg-neutral-800" />
+          <div className="absolute left-0 top-3 h-3 rounded-full bg-neutral-300" style={{ width: at(actual) }} title={`최근 ${MONTHS}개월 월평균 계약 공급가 ${won(actual)}`} />
           {marks.map(([k, v]) => (
-            <span key={k} className="absolute top-0 h-7 w-0.5 -translate-x-1/2 rounded bg-blue-400 light:bg-blue-700" style={{ left: at(v) }} title={`${k} ${won(v)}`} />
+            <span key={k} className="absolute top-0 h-9 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: at(v) }} title={`${k} ${won(v)}`} />
           ))}
         </div>
-        <div className="relative h-4 text-[11px] text-neutral-400">
-          <span className="absolute left-0">0</span>
-          {marks.map(([k, v]) => (
-            <span key={k} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: at(v) }}>{k} {eok(v)}</span>
+        <div className="relative h-8 text-[11px] leading-tight">
+          <span className="absolute left-0 text-neutral-500">0</span>
+          {([['지금', actual, false], ...marks.map(([k, v]) => [k, v, true])] as [string, number, boolean][]).map(([k, v, tick]) => (
+            <span key={k} className="absolute -translate-x-1/2 whitespace-nowrap text-center" style={{ left: at(v) }}>
+              <span className={`block ${tick ? 'text-blue-300 light:text-blue-700' : 'text-neutral-400'}`}>{k}</span>
+              <span className="block text-xs font-semibold tabular-nums text-neutral-50">{eok(v)}</span>
+            </span>
           ))}
         </div>
       </div>
