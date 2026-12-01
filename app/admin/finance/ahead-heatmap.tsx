@@ -166,10 +166,10 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
           </span>
         )}
       </div>
-      {/* 끌기는 마우스 왼쪽 버튼만, 글자 선택은 실제로 끄는 동안에만 막음(평소엔 이름, 숫자 복사 가능). 가로 스크롤바 위에서 누르면 끌기 안 함(스크롤바 끌기와 겹침 방지).
+      {/* 끌기는 마우스 왼쪽 버튼만, 글자 선택은 실제로 끄는 동안에만 막음(평소엔 이름, 숫자 복사 가능). 가로 스크롤바 위에서 누르면 끌기 안 함(스크롤바 끌기와 겹침 방지). pb-3: 맥 오버레이 스크롤바가 마지막 줄을 덮지 않게.
           tabIndex: 사파리도 표를 눌러 고른 뒤 좌우 화살표로 넘김. 펼침 영역(data-panel)은 제자리에 고정이라 거기서 누르면 끌기 대신 글자 선택 */}
       <div ref={box} tabIndex={0} aria-label="운영 리소스 표, 좌우 화살표로 넘김"
-        className={`@container cursor-grab overflow-x-auto rounded outline-none focus-visible:ring-1 focus-visible:ring-neutral-500 active:cursor-grabbing ${dragging ? 'select-none' : ''}`}
+        className={`@container cursor-grab overflow-x-auto rounded pb-3 outline-none focus-visible:ring-1 focus-visible:ring-neutral-500 active:cursor-grabbing ${dragging ? 'select-none' : ''}`}
         onPointerDown={(e) => {
           const b = box.current
           if (e.pointerType === 'mouse' && e.button === 0 && b && !(e.target as Element).closest('[data-panel]') && e.clientY < b.getBoundingClientRect().top + b.clientTop + b.clientHeight) { drag.current = { x: e.clientX, l: b.scrollLeft }; moved.current = false }
