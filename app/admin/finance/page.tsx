@@ -51,7 +51,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     return (
       <div className="space-y-6">
         <h1 className="text-xl font-semibold text-neutral-50">안건</h1>
-        <Views cur="ongoing" n={ongoingDeals(t)?.length ?? null} all="/admin/finance?tab=contracts" />
+        <Views cur="ongoing" n={ongoingDeals(t)?.length ?? null} all="/admin/finance?tab=contracts" voucher="/admin/finance?tab=contracts&st=voucher" />
         <OngoingTab t={t} />
       </div>
     )
@@ -141,7 +141,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
       {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
       {tab === 'calendar' && <CashTrend />}
-      {tab === 'contracts' && !sp.st && <Views cur="all" n={ongoingDeals(trend)?.length ?? null} all={q({ tab: 'contracts' })} />}
+      {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} n={ongoingDeals(trend)?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} />}
       {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} />}
@@ -244,12 +244,13 @@ function Legend({ items }: { items: [string, string][] }) {
 }
 
 /** 안건 탭 보기 전환(인혁 261130 「진행 중 안건이랑 안건 합칠 수 있지 않나」): 노션 계약 전체 | 운영보드 진행 중 안건. 출처가 달라 표는 따로, 메뉴만 하나 */
-function Views({ cur, n, all }: { cur: 'all' | 'ongoing'; n: number | null; all: string }) {
+function Views({ cur, n, all, voucher }: { cur: 'all' | 'ongoing' | 'voucher'; n: number | null; all: string; voucher: string }) {
   const it = (on: boolean) => `rounded-md px-3 py-1.5 text-sm ${on ? 'bg-neutral-800 text-neutral-50' : 'text-neutral-400 hover:text-neutral-200'}`
   return (
     <div className="inline-flex gap-1 rounded-lg border border-neutral-800 bg-neutral-900 p-1">
       <Link href={all} className={it(cur === 'all')}>전체 계약</Link>
       <Link href="/admin/finance?tab=ongoing" className={it(cur === 'ongoing')}>진행 중 안건{n != null ? ` ${n}건` : ''}</Link>
+      <Link href={voucher} className={it(cur === 'voucher')}>수출바우처</Link>
     </div>
   )
 }
@@ -659,15 +660,8 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today }: { mode
           <Link href={q({ st: undefined })} className="text-xs text-neutral-400 hover:text-neutral-200">전체 안건 보기</Link>
         </div>
       )}
-      {st === 'voucher' && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm text-sky-300">수출바우처 계약만 보는 중: {rows.length}건, 합계는 표 맨 아래</span>
-          <Link href={q({ st: undefined })} className="text-xs text-neutral-400 hover:text-neutral-200">전체 안건 보기</Link>
-        </div>
-      )}
       <div className="flex flex-wrap items-center gap-3">
         <SearchBox q={q} f={f} n={rows.length} total={pool.length} placeholder="코드, 브랜드, 법인, 담당자" />
-        {st !== 'voucher' && <Link href={q({ st: 'voucher', sel: undefined })} className={`text-sm ${LINK}`}>수출바우처만</Link>}
       </div>
       <Table head={['코드', '브랜드', '담당자', '계약일', '공급가', '입금', '입금 예정일', '초과 기간', '변동비', '마진', '계약서']} left={2} tall foot={tot}
         sort={{ keys: ['code', 'brand', 'owner', 'day', 'supply', 'received', 'due', 'overdue', 'cost', 'margin', null], cur: s, href: (k) => q({ s: k }) }}>
