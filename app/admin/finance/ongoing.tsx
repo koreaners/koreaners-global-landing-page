@@ -27,11 +27,20 @@ export function ongoingDeals(t: FunnelTrend | null): Deal[] | null {
   // 기본 순서: 상태(진행 중 → 진행 전 → 섭외 중), 그 안에서 종료일이 가까운 순(없으면 끝)
   return [...by.values()].sort((a, b) => rank(a.status) - rank(b.status) || (a.end || '9').localeCompare(b.end || '9'))
 }
+// 안건 칸: 노션 행 링크 + 유니크코드(계약 목록 링크). 진행 중 표와 정산 중 표가 같이 씀
+const dealCell = (x: { code: string; name: string; page_id?: string }) => (
+  <td className={`${tdl} max-w-[26rem]`}>
+    {x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={`block truncate ${LINK}`} title={x.name}>{x.name || x.code}</a> : <span className="block truncate" title={x.name}>{x.name || x.code}</span>}
+    {x.code && <a href={`/admin/finance?tab=contracts&y=all&f=${encodeURIComponent(x.code)}`} className="block truncate text-[11px] text-neutral-500 hover:text-neutral-200 hover:underline" title="계약 목록에서 보기">{x.code}</a>}
+  </td>
+)
+export const SETTLE = ['클라이언트 정산 중', '인플루언서 정산 중']
 export const dealHeads = (x: Deal) => Math.round(x.heads || 1)
 export const needsFix = (x: Deal) => x.stale || x.nodate || x.unknown || !x.heads
 
 export function OngoingTab({ t }: { t: FunnelTrend | null }) {
   const deals = ongoingDeals(t)
+  const settle = t?.people?.settle ?? null
   if (!deals) {
     return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">진행 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
   }
@@ -52,10 +61,7 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
         tips={[undefined, undefined, '운영보드 「정:」에 적힌 사람입니다. 비어 있으면 미배정입니다.', '정리 필요: 종료일이 지났거나 시작일과 종료일이 모두 없는데 운영보드 상태가 아직 진행 중인 안건입니다.\n시작일 없음: 시작일이 없는 진행 전, 섭외 중 안건입니다.\n인원 미상: 계약 인원, 확보 인원, 지급 받는 사람 수가 모두 없어 1명으로 센 안건입니다.', '계약 인원, 확보 인원, 지급 받는 사람 수 중 큰 값입니다.', undefined, `운영보드 종료일, 없으면 계약 종료일입니다.\n60일 기준: 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 적은 안건입니다.\n추정: 둘 다 없어 시작일 + ${t?.people?.ahead_est_days ?? 30}일로 추정한 날짜입니다.`]}>
         {deals.map((x) => (
           <tr key={x.page_id || x.code || x.name}>
-            <td className={`${tdl} max-w-[26rem]`}>
-              {x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={`block truncate ${LINK}`} title={x.name}>{x.name || x.code}</a> : <span className="block truncate" title={x.name}>{x.name || x.code}</span>}
-              {x.code && <a href={`/admin/finance?tab=contracts&y=all&f=${encodeURIComponent(x.code)}`} className="block truncate text-[11px] text-neutral-500 hover:text-neutral-200 hover:underline" title="계약 목록에서 보기">{x.code}</a>}
-            </td>
+            {dealCell(x)}
             <td className={`${tdl} whitespace-nowrap`} data-sort={rank(x.status)}>{x.status}</td>
             <td className={`${tdl} whitespace-nowrap`}>{x.who.join(', ')}</td>
             <td className={tdl}>
@@ -73,10 +79,30 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
           </tr>
         ))}
       </Table>
+      {settle && (
+        <div className="space-y-2 pt-4">
+          <p className="text-sm font-semibold text-neutral-100">
+            정산 중 안건 {settle.length}건
+            <span className="ml-2 text-xs font-normal text-neutral-500">{SETTLE.map((s) => `${s.replace(' 정산 중', '')} ${settle.filter((x) => x.status === s).length}건`).join(', ')}, 위 진행 중 건수와 따로 셉니다</span>
+          </p>
+          <Table head={['안건', '상태', '담당', '크리에이터', '종료']} left={3} tall
+            tips={[undefined, '클라이언트 정산 중: 업로드가 끝났고 고객 입금을 기다리는 안건입니다.\n인플루언서 정산 중: 고객 입금은 끝났고 크리에이터 송금이 남은 안건입니다.', '운영보드 「정:」에 적힌 사람입니다. 비어 있으면 미배정입니다.', '계약 인원, 확보 인원, 지급 받는 사람 수 중 큰 값입니다. 셋 다 없으면 「-」입니다.', '운영보드 종료일, 없으면 계약 종료일입니다. 기본 순서는 오래된 순입니다.']}>
+            {settle.map((x) => (
+              <tr key={x.page_id || x.code || x.name}>
+                {dealCell(x)}
+                <td className={`${tdl} whitespace-nowrap`}>{x.status}</td>
+                <td className={`${tdl} whitespace-nowrap`}>{x.owners.join(', ')}</td>
+                <td className={td} data-sort={x.heads}>{x.heads ? `${Math.round(x.heads)}명` : '-'}</td>
+                <td className={td}>{x.end || '-'}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
       <Notes items={[
-        `운영보드 상태가 「진행 중」, 「진행 전」, 「섭외 중」인 안건입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 빠집니다.`,
+        `운영보드 상태가 「진행 중」, 「진행 전」, 「섭외 중」인 안건입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 첫 표에서 빠지고 ${settle ? '「정산 중 안건」 표에 따로 나옵니다' : '이 화면에 나오지 않습니다'}.`,
         `매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다${t?.generated_at ? `. 기준 ${stamp(t.generated_at)}` : ''}.`,
-        '머리글을 누르면 그 칸으로 정렬합니다. 기본은 상태, 그 안에서 종료일이 가까운 순입니다.',
+        '머리글을 누르면 그 칸으로 정렬합니다. 진행 중 표 기본은 상태, 그 안에서 종료일이 가까운 순이고, 정산 중 표 기본은 종료일이 오래된 순입니다.',
       ]} />
     </div>
   )

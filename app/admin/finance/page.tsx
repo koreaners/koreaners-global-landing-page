@@ -13,8 +13,8 @@ import { ROTATE_MONTHS, TARGET_MIX, atMix, resourceBands, reverseCap, type Band,
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
-import { dealHeads, needsFix, ongoingDeals, OngoingTab, type Deal } from './ongoing'
-import type { FunnelTrend, LoadDeal } from '@/lib/reports'
+import { dealHeads, needsFix, ongoingDeals, OngoingTab, SETTLE, type Deal } from './ongoing'
+import type { FunnelTrend, LoadDeal, SettleDeal } from '@/lib/reports'
 import { COLOR, loadTone } from './colors'
 import { at as stamp, Card, CUR_NAME, eok, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
 
@@ -137,7 +137,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
-      {tab === 'summary' && all && <Overview model={model} prior={prior} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} />}
+      {tab === 'summary' && all && <Overview model={model} prior={prior} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
       {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
       {tab === 'calendar' && <CashTrend />}
@@ -259,9 +259,9 @@ type Src = Pick<FinanceData, 'bankError'>
 // 은행 원장을 못 읽으면 노션만으로 계속 셈(source.ts). 개요와 미수 탭이 같은 경고(미수 역할은 미수 탭만 봄, 261113 감사)
 const bankWarn = (e: string) => `은행 원장을 읽지 못해 일부 입금을 빼지 않은 회차 전액을 매출채권으로 셉니다. 수출바우처 고객사 부가세는 이미 받았어도 미수로 잡힐 수 있습니다: ${e}`
 
-function Overview({ model, prior, all, labels, year, month, today, rates, q, basis, src, ongoing, ongoingAt }: {
+function Overview({ model, prior, all, labels, year, month, today, rates, q, basis, src, ongoing, ongoingAt, settle }: {
   model: Model; prior: Model | null; all: Model; labels: Labels; year: number | null; month: number | null; today: string; rates: Rates; q: (o: Partial<Search>) => string; basis: Basis; src: Src
-  ongoing: Deal[] | null; ongoingAt?: string
+  ongoing: Deal[] | null; ongoingAt?: string; settle: SettleDeal[] | null
 }) {
   const cb = basis === 'contract'
   const s = model.summary
@@ -377,6 +377,13 @@ function Overview({ model, prior, all, labels, year, month, today, rates, q, bas
             <p className="text-xs text-amber-300">
               확인 필요
               <span className="block text-xl font-semibold tabular-nums">{ongoing.filter(needsFix).length}건</span>
+            </p>
+          )}
+          {/* 정산 중(인혁 261201 「정산 중은 따로 셈」): 진행 중 셈과 섞지 않게 세로줄로 나눔 */}
+          {settle && (
+            <p className="border-l border-neutral-800 pl-10 text-xs text-neutral-400">
+              정산 중
+              <span className="block text-xl font-semibold tabular-nums text-neutral-50">{settle.length}건 <span className="text-xs font-normal text-neutral-500">{SETTLE.map((s) => `${s.replace(' 정산 중', '')} ${settle.filter((x) => x.status === s).length}`).join(', ')}</span></span>
             </p>
           )}
           <span className="ml-auto text-neutral-500"><Arrow /></span>
