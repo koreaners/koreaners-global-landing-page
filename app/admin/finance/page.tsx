@@ -1183,10 +1183,10 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
                 <span className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: gapAt(1) }} title={`목표 월 ${won2(g.supply)} = 월 ${g.n.toFixed(1)}건 × 건당 ${won2(per)}, 크리에이터 월 ${cnt(g.heads)}명`} />
               </span>
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
-                <span className="tabular-nums text-neutral-200">목표 월 {won2(g.supply)} <span className="text-neutral-500">(월 {g.n.toFixed(1)}건 × {won2(per)}, 크리에이터 월 {cnt(g.heads)}명)</span></span>
-                <span className="tabular-nums text-neutral-400">지금 월 {won2(nowSale)} (진행 중 {nowN}건{soon[i] > 0 ? `, 곧 시작 ${soon[i]}건` : ''})</span>
+                <span className="tabular-nums text-neutral-200">목표 월 {eok(g.supply)} <span className="text-neutral-500">(월 {g.n.toFixed(1)}건 × {won2(per)}, 크리에이터 월 {cnt(g.heads)}명)</span></span>
+                <span className="tabular-nums text-neutral-400">지금 월 {eok(nowSale)} (진행 중 {nowN}건{soon[i] > 0 ? `, 곧 시작 ${soon[i]}건` : ''})</span>
                 <span className="tabular-nums text-neutral-400">
-                  {sale > 0 ? `+${won2(sale)}, 공헌이익 +${won2(cm)}` : `목표보다 ${won2(nowSale - g.supply)} 많음`}
+                  {sale > 0 ? `+${eok(sale)}, 공헌이익 +${eok(cm)}` : `목표보다 ${eok(nowSale - g.supply)} 많음`}
                 </span>
               </span>
             </summary>
