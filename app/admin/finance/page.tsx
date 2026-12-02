@@ -1009,7 +1009,9 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
       `최근 월평균 ${Math.round(n / MONTHS)}건과 비교`,
     ])],
   ]
-  const gapAxis = Math.max(...gaps.flatMap((g) => [g.now.n, g.goal.n])) * 1.08
+  // 줄마다 목표 = 1(눈금이 한 세로줄), 막대 = 지금 ÷ 목표. 목표를 넘는 구간이 있으면 축을 그만큼 늘림
+  const ratio = (g: (typeof gaps)[number]) => (g.goal.n ? g.now.n / g.goal.n : 0)
+  const gapAxis = Math.max(1, ...gaps.map(ratio)) * 1.08
   const gapAt = (x: number) => `${(100 * x) / gapAxis}%`
   const short = (i: number) => gaps.slice(i).reduce((a, g) => a + g.goal.supply - g.now.supply, 0)
   const cmGap = gaps.map((g) => g.goal.cm - g.now.cm)
@@ -1043,10 +1045,10 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
       {/* ② 수주 기준(소액 35%) 최대치 */}
       <ReverseTiles tiles={tiles} />
 
-      {/* ⑤ 구간별 지금 월 건수(막대)와 목표 월 건수(눈금), 모자라는 몫과 공헌이익 차이가 가장 큰 구간 「먼저」 */}
+      {/* ⑤ 구간별 목표 대비 지금 월 건수(막대, 눈금 = 목표 100%), 모자라는 몫과 공헌이익 차이가 가장 큰 구간 「먼저」 */}
       <div className="space-y-3">
         <p className="text-sm text-neutral-300">
-          구간별 지금과 목표 <span className="text-neutral-500">월 건수, 목표는 소액 {Math.round(TARGET_MIX[0] * 100)}% 비중으로 상한까지 채웠을 때</span>
+          구간별 지금과 목표 <span className="text-neutral-500">목표 대비 월 건수, 목표는 소액 {Math.round(TARGET_MIX[0] * 100)}% 비중으로 상한까지 채웠을 때</span>
           <span className="ml-3 inline-flex items-center gap-1.5 align-middle text-xs text-neutral-500">
             <i className={`h-2.5 w-4 rounded-sm ${BAND_TONE[1]}`} />지금
             <i className="ml-2 h-3 w-1 rounded-full bg-blue-300 light:bg-blue-700" />목표
@@ -1069,8 +1071,8 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
               </span>
               <span className="relative h-5">
                 <span className="absolute inset-x-0 top-1 h-3 rounded-r bg-neutral-800/60" />
-                <span className={`absolute left-0 top-1 h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: gapAt(g.now.n) }} title={`지금 월 ${g.now.n.toFixed(1)}건`} />
-                <span className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: gapAt(g.goal.n) }} title={`목표 월 ${g.goal.n.toFixed(1)}건`} />
+                <span className={`absolute left-0 top-1 h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: gapAt(ratio(g)) }} title={`지금 월 ${g.now.n.toFixed(1)}건, 목표의 ${Math.round(ratio(g) * 100)}%`} />
+                <span className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: gapAt(1) }} title={`목표 월 ${g.goal.n.toFixed(1)}건`} />
               </span>
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
                 <span className="tabular-nums text-neutral-200">{Math.round(g.now.n)}건 / 목표 {Math.round(g.goal.n)}건</span>
