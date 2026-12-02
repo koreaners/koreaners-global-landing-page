@@ -98,6 +98,7 @@ export type PersonRep = { code: string; corp: string; share: number; amt: number
 export type PersonItem = { code: string; name: string; share?: number; month?: string; kind?: string }
 // heads 는 센 크리에이터 수(인원 미상이면 1, unknown true). stale_list.heads(미상 0)와 다름. 날짜는 ISO, 없으면 "". src 는 인원 출처 「계약」, 「확보」, 「지급」, 모르면 ""(brain 261129 이후, 전 파일엔 없음)
 export type LoadDeal = { code: string; name: string; page_id: string; status: string; soon: boolean; heads: number; unknown: boolean; share: number; start: string; end: string; est: boolean; capped?: boolean; src?: string }
+export type SettleDeal = { code: string; name: string; page_id: string; status: string; owners: string[]; heads: number; end: string }
 export type People = {
   months: string[]
   rows: {
@@ -117,6 +118,8 @@ export type People = {
   }[]
   // brain 묶음 2(261129 이후): 지난 7일 종료일이 지나 시스템 판정으로 정산 단계로 넘어간 안건. heads 는 원값(미상 0)
   left?: { code: string; name: string; owners: string[]; heads: number; end: string }[]
+  // 261202 이후: 운영보드 정산 단계(클라이언트, 인플루언서 정산 중) 안건, 유니크코드당 한 번, 종료일 순. heads 는 원값(미상 0), end 는 보드 종료일, 없으면 계약 종료일
+  settle?: SettleDeal[]
   check?: Record<string, Record<string, [number, number]>> // 달마다 [사람 합, 지도 값], 주간 잡 점검용
   load_cap?: number // 한 명이 동시에 맡는 크리에이터 수 상한(곧 시작 ~ 업로드 완료)
   ahead_at?: string[] // 예측 칸 날짜(기준일 뒤 매주, 261127 이전 파일은 2, 4, 8, 12주)
