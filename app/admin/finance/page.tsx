@@ -1091,7 +1091,7 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
               </span>
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
                 <span className="tabular-nums text-neutral-200">{Math.round(g.now.n)}건 / 목표 {Math.round(g.goal.n)}건</span>
-                {ongoing && <span className="tabular-nums text-neutral-400">진행 중 {live[i].length}건</span>}
+                {ongoing && <span className="tabular-nums text-neutral-400">진행 중 {live[i].filter(({ x }) => x.status === '진행 중').length}건{live[i].some(({ x }) => x.status !== '진행 중') && ` · 곧 시작 ${live[i].filter(({ x }) => x.status !== '진행 중').length}건`}</span>}
                 <span className="tabular-nums text-neutral-400">
                   {Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건, 매출 +${sale >= 5e6 ? `${(sale / 1e8).toFixed(1)}억` : won2(sale)}, 공헌이익 +${won2(cmGap[i])}` : `목표보다 ${Math.round(-d)}건 많음`}
                 </span>
@@ -1156,7 +1156,7 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
 
         {/* ④ 지금 진행 중 안건의 크리에이터 1명당 공급가(인혁 261202: 지금 기준으로). 공헌이익은 진행 중엔 지급이 덜 붙어 높게 나와 공급가로, 9개월 실적 1명당 공헌이익은 아래 숫자 표 */}
         <div className="space-y-3">
-          <p className="text-sm text-neutral-300">크리에이터 1명당 공급가 <span className="text-neutral-500">지금 진행 중, 회색은 최근 {MONTHS}개월 실적</span></p>
+          <p className="text-sm text-neutral-300">크리에이터 1명당 공급가 <span className="text-neutral-500">지금 진행 중과 곧 시작, 회색은 최근 {MONTHS}개월 실적</span></p>
           {bands.map((b, i) => {
             const { h: heads, v } = perHead[i]
             const skip = live[i].length - known[i].length
@@ -1166,7 +1166,7 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
                 <span className="h-3 rounded-r bg-neutral-800/60">
                   <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: `${liveMax ? Math.max(1, (100 * v) / liveMax) : 0}%` }} />
                 </span>
-                <span className="text-right tabular-nums text-neutral-200" title={`진행 중 ${known[i].length}건, 크리에이터 ${heads}명${skip ? `, 인원 미상 ${skip}건 제외` : ''}`}>
+                <span className="text-right tabular-nums text-neutral-200" title={`진행 중, 곧 시작 ${known[i].length}건, 크리에이터 ${heads}명${skip ? `, 인원 미상 ${skip}건 제외` : ''}`}>
                   {heads ? won2(v) : '-'} <span className="text-neutral-500">{b.heads ? won2(b.supply / b.heads) : '-'}</span>
                 </span>
               </div>
