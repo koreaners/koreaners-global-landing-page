@@ -1096,6 +1096,13 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
   }
   const running = live.map((xs) => xs.filter(({ x }) => x.status === '진행 중'))
+  // 이번 달 수주(인혁 261202): 계약일이 이번 달인 서명된 계약(유니크코드 있음, 비용, 매출 제외 계약 뺌)을 공급가 구간별로. 개시 시점과 무관하게 수주 자체를 셈
+  const ym = today.slice(0, 7)
+  const signed = bands.map(() => 0)
+  for (const c of src.contracts) {
+    const s = c.code && !c.isExpense && !c.excluded && contractDay(c)?.slice(0, 7) === ym ? supplyKrw(c, rates) : null
+    if (s != null) signed[bands.findLastIndex((b) => s >= b.lo)]++
+  }
   const soon = live.map((xs, i) => xs.length - running[i].length)
   // 구간 월 매출 목표(인혁 261202 「구간별 바텀업 매출타겟」) = 구간 월 리소스 ÷ 건당 크리에이터 × 건당 공급가(bandGaps). 지금 = 진행 중 공급가 합 ÷ 운영 기간(같은 월 단위)
   // 모자라는 월 매출 = 목표 − 지금, 공헌이익은 진행 중엔 지급이 덜 붙어 목표 공헌이익 × 모자라는 몫
@@ -1126,6 +1133,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다.\n'
     + `목표: 운영 상한 ${pool}명이 ${ROTATE_MONTHS}개월마다 비니 월 리소스 ${seats}명. 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나누고, 구간 월 리소스 ÷ 건당 크리에이터 = 월 건수, × 건당 공급가 = 월 매출 목표입니다. 건당 값은 최근 9개월 실적입니다.\n`
     + `구간 줄: 지금 잡힌 건수(진행 중 + 곧 시작)와 동시 목표(월 수주 목표 × 운영 ${ROTATE_MONTHS}개월)를 안건 수로 대략 비교합니다.\n`
+    + `이번 달 수주: 계약일이 이번 달인 서명된 계약(유니크코드 있음, 서명 전 계약은 빠짐)을 공급가 구간별로 센 건수이고, 월 목표는 위 월 수주 목표입니다.\n`
     + `모자라는 월 매출(위 한 줄): 구간마다 목표 월 매출 − 진행 중 공급가 합 ÷ ${ROTATE_MONTHS}개월을 더한 값입니다.\n`
     + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n\n' + capTip
   return (
@@ -1190,6 +1198,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
                 <span className="tabular-nums text-neutral-200">지금 {held}건 / 목표 {Math.round(goalN)}건 <span className="text-neutral-500">(진행 중 {nowN}{soon[i] > 0 ? `, 곧 시작 ${soon[i]}` : ''})</span></span>
                 <span className="tabular-nums text-neutral-400">{Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건` : `목표보다 ${Math.round(-d)}건 많음`}</span>
+                <span className="basis-full tabular-nums text-neutral-300" title={`계약일이 ${ym}인 서명된 계약(유니크코드 있음)`}>이번 달 수주 {signed[i]}건 / 월 목표 {Math.round(g.n)}건</span>
                 <span className="basis-full tabular-nums text-neutral-500">목표 = 월 {Math.round(g.n)}건 수주 × 운영 {ROTATE_MONTHS}개월, 건당 {won2(per)}, 월 {eok(g.supply)}, 크리에이터 월 {Math.round(g.heads)}명</span>
               </span>
             </summary>
