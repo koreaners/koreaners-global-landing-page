@@ -177,7 +177,7 @@ const JOIN: [number, number, number, number, string][] = [
   [2, Y2.deals, CY[0], CY[1], '+'], [2, Y2.per, CY[2], CY[3], '×'], [2, Y2.labor, CY[4], CY[5], '×'],
   [3, Y3.cm, Y2.deals, Y2.per, '×'], [3, Y3.fixed, Y2.labor, Y2.other, '+'], [4, Y4, Y3.cm, Y3.fixed, '−'],
 ]
-const none = (r?: Row) => !r || r.value === '원천 칸 신설 전' || r.value === '미상'
+const none = (r?: Row) => !r || r.value == null || r.value === '원천 칸 신설 전' || r.value === '미상' // null: 정본 전 달의 정본 칸
 // 계약 단위 줄이 있으면 그 값을 큰 숫자로 쓰는 칸(공헌이익 − 고정비 = 영업이익이 지도에서 맞게)
 const CB_BOX = ['공헌이익률', '안건당 공헌이익', '공헌이익', '영업이익', '안건 수', '신규 고객 첫 계약', '재계약', '건당 매출'] // 건당 매출도 같은 계약 집합(설계 261125): 건당 매출 × 공헌이익률 = 안건당 공헌이익. 안건 세 칸도 입금 기준(인혁 261125): 안건 수 × 안건당 공헌이익 = 공헌이익
 
@@ -193,7 +193,8 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
   const tag = tagAs ?? [b.book ? `${book ?? '-'}월 정본` : `${cur}월 누적`, b.basis].filter(Boolean).join(', ')
   const tip = [r?.define && `정의: ${r.define}`, r?.imply && `함의: ${r.imply}`, r?.note && `기준: ${r.note}`].filter(Boolean).join('\n')
   const right = b.col >= 3 ? 'right' : 'left'
-  const [t, tail] = goal(r?.target)
+  const pre = !!r && r.value == null // 정본 전 달의 정본 칸: 숫자, 목표 대신 「n월 정본 전」
+  const [t, tail] = pre ? ['', ''] : goal(r?.target)
   return (
     // 높이 h 는 최소값: 좁은 폭(1280 창 칸 폭 약 150px)에서 「실제 / 목표」가 두 줄이 되면 칸이 늘어남(고정 높이였을 땐 overflow 줄이 눌려 겹침, 261130).
     // 높이 0 줄(top = cy)에서 세로 가운데 맞춤이라 늘어나도 선이 칸 가운데에 닿음. transform 은 ⓘ 말풍선을 이웃 칸 밑에 가둬 안 씀
@@ -213,13 +214,13 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
       {/* 「실제 / 목표」 한 줄, 칸이 좁으면 「/ 목표 …」가 통째로 다음 줄. 목표의 괄호 부분(월 전체 목표, 잠정)은 아래 줄.
           truncate 를 두지 않음: 사이트 공통 main p { text-wrap: pretty } 가 p 의 nowrap 을 풀어 truncate 가 줄바꿈 + 잘림으로 동작했음 */}
       <p className="mt-0.5 text-lg font-semibold tabular-nums leading-snug text-neutral-50">
-        {none(r) ? <span className="text-sm font-normal text-neutral-500">값 없음</span> : split(r!.value)[0]}
+        {pre ? <span className="text-sm font-normal text-neutral-500">{cur}월 정본 전</span> : none(r) ? <span className="text-sm font-normal text-neutral-500">값 없음</span> : split(r!.value)[0]}
         {t && <>{' '}<Goal t={t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음) */}
       </p>
-      <p className="text-xs text-neutral-500">{t ? tail || ' ' : '목표 없음(참고 값)'}</p>
+      <p className="text-xs text-neutral-500">{t ? tail || ' ' : pre ? ' ' : '목표 없음(참고 값)'}</p>
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
       <p className="flex items-center gap-1.5 text-xs text-neutral-600">
-        <span className="truncate">{tag}</span>
+        <span className="truncate">{pre ? ' ' : tag}</span>
       </p>
       {foot}
     </div>
@@ -230,17 +231,20 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
 // 한 달 지도에 쓰는 값: 그 달 보고서 신호등 줄과 그 달 정본 금액 칸
 export type MapMonth = { month: string; rows: Row[]; tree: Row[] }
 
-function HierarchyMap({ sel, next, months, missing, actions }: { sel: MapMonth; next?: MapMonth; months: string[]; missing?: string; actions: Act[] }) {
-  const by = new Map([...sel.rows, ...sel.tree].map((r) => [r.label, r]))
+function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapMonth; next?: MapMonth; months: string[]; missing?: string; actions: Act[]; meta?: FunnelTrend['tree_meta'] }) {
+  const upto = meta?.[sel.month]?.upto // 진행 중인 달: 월 목표와 비교하지 않으니 색을 끔
+  const by = new Map([...sel.rows, ...sel.tree].map((r) => [r.label, upto ? { ...r, light: null } : r]))
   // 정본 칸의 다음 달 값은 그 달 정본(tree)에서만. 보고서 줄의 정본 값은 그보다 앞선 달이라 섞지 않음
   const nx = next && new Map(next.rows.map((r) => [r.label, r]))
   const nxBook = next && new Map(next.tree.map((r) => [r.label, r]))
   const mo = (m: string) => `${+m.slice(5)}월`
+  const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8)}`
   // 지난달을 보면 다음 달 값(액션 뒤 어떻게 변했나), 이번 달이면 전달 값. 다음 달 금액 칸은 그 달 정본이 생겨야 나옴
   const cmp = (b: MapBox) => {
     const r = by.get(b.label)
     if (nx) {
       const n = (b.book ? nxBook! : nx).get(b.label)
+      if (n && n.value == null) return '' // 다음 달이 정본 전이면 비교하지 않음
       return n && !none(n) ? `→ ${mo(next!.month)} ${split(n.value)[0]}${b.book ? '' : ' (누적)'}` : `→ ${mo(next!.month)} 아직 없음`
     }
     return r?.mtd ? (b.book ? `전달 ${r.mtd}` : `지난달 같은 기간 ${r.mtd}`) : ''
@@ -270,13 +274,14 @@ function HierarchyMap({ sel, next, months, missing, actions }: { sel: MapMonth; 
         <p className="text-sm text-neutral-300">{red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
         <SignalLegend className="sm:ml-auto" />
       </div>
-      {/* 월 선택: 재무 탭 공통 y, m 쿼리. 정본(tree)이 있는 마감 달만. 그 달 지도와 다음 마감 달 값, 그 달 액션 */}
+      {/* 월 선택: 재무 탭 공통 y, m 쿼리. tree_months 의 달, 진행 중인 달은 「(m/d까지)」. 그 달 지도와 다음 마감 달 값, 그 달 액션 */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-800 px-5 py-2.5 text-xs">
         {months.map((m) => (
           <Link key={m} href={`/admin/finance?tab=funnel&y=${m.slice(0, 4)}&m=${+m.slice(5)}`}
-            className={`rounded-md px-2.5 py-1 ${m === sel.month ? 'bg-neutral-800 font-semibold text-neutral-50' : 'text-neutral-400 hover:bg-neutral-800/60 hover:text-neutral-200'}`}>{mo(m)}</Link>
+            className={`rounded-md px-2.5 py-1 ${m === sel.month ? 'bg-neutral-800 font-semibold text-neutral-50' : 'text-neutral-400 hover:bg-neutral-800/60 hover:text-neutral-200'}`}>{mo(m)}{meta?.[m]?.upto ? ` (${md(meta[m]!.upto!)}까지)` : ''}</Link>
         ))}
-        {missing && <span className="ml-2 text-neutral-500">{mo(missing)}{missing > months.at(-1)! ? '은 마감 전이라' : ' 자료가 없어'} {mo(sel.month)}을 보여 줍니다</span>}
+        {missing && <span className="ml-2 text-neutral-500">{mo(missing)} 자료가 없어 {mo(sel.month)}을 보여 줍니다</span>}
+        {upto && <span className="ml-2 text-neutral-500">{mo(sel.month)}은 {+sel.month.slice(5)}/1~{md(upto)} 진도입니다. 금액 칸은 월 목표와 비교하지 않습니다</span>}
         <a href="https://app.notion.com/p/41b01ca3e480814bb72cfb48dd29748e" target="_blank" rel="noreferrer" className="ml-auto text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline">액션 기록하기(노션)</a>
       </div>
       {/* 칸 위치가 % 라 좁은 화면에서는 칸이 찌그러짐. lg 아래는 데스크톱 폭 그대로 두고 가로 스크롤 */}
@@ -322,7 +327,7 @@ function HierarchyMap({ sel, next, months, missing, actions }: { sel: MapMonth; 
           {BOXES.map((b) => (
             <MapCard key={b.label} b={b} r={by.get(real(b).label)} cur={cur} cmp={cmp(real(b))} acts={actions.filter((a) => a.box === b.label)}
               tag={real(b) !== b ? `${/^(\d+)월/.exec(by.get(real(b).label)!.note)?.[1] ?? '-'}월 ${b.label === '영업이익' ? '실제 손익' : DEAL3.includes(b.label) ? '입금 기준' : '계약 단위'}` : undefined}
-              foot={b.label === '영업이익' && cbOp ? (
+              foot={b.label === '영업이익' && cbOp && !none(cbOp) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   {cbFr && !none(cbFr) && <p className="flex items-center gap-1.5"><Dot light={cbFr.light} /><span className="text-neutral-200">{cbFr.value}</span>고정비 ÷ 공헌이익<Info align="right" up text={cbTip(cbFr)} /></p>}
                   {by.get('영업이익') && !none(by.get('영업이익')) && (
@@ -331,14 +336,14 @@ function HierarchyMap({ sel, next, months, missing, actions }: { sel: MapMonth; 
                     </p>
                   )}
                 </div>
-              ) : b.label === '공헌이익' && real(b) !== b && !none(by.get('공헌이익')) ? (
+              ) : b.label === '공헌이익' && real(b) !== b && (link || !none(by.get('공헌이익'))) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   {link && <p className="flex items-center gap-1">지급 연결 <span className="text-neutral-200">{link[2]}/{link[1]}건</span>
                     <Info align="right" up text={'그 달 입금 계약 가운데 크리에이터 지급이 붙은 계약 수.\n읽는 법: 덜 붙었을수록 아직 안 잡힌 원가가 남아 계약 단위 값이 실제보다 좋게 나옵니다. 지급이 붙은 공급가가 90% 아래인 달은 지도 색을 끕니다.'} />
                   </p>}
-                  <p className="flex items-center gap-1">참고: 통장 기준 <span className="text-neutral-200">{split(by.get('공헌이익')!.value)[0]}</span>
+                  {!none(by.get('공헌이익')) && <p className="flex items-center gap-1">참고: 통장 기준 <span className="text-neutral-200">{split(by.get('공헌이익')!.value)[0]}</span>
                     <Info align="right" up text={'통장 기준: 그 달 입금 − 그 달 실제로 보낸 크리에이터비(월간파이낸스 정본, 현금 기준).\n읽는 법: 위 계약 단위 값보다 크면 그 달 입금 계약에 붙은 크리에이터비가 아직 덜 나간 것이라, 대체로 그 차이만큼 앞으로 나갈 돈입니다. 손익 판단은 위 계약 단위 값으로.'} />
-                  </p>
+                  </p>}
                 </div>
               ) : b.label === '안건 수' && be ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
@@ -346,7 +351,7 @@ function HierarchyMap({ sel, next, months, missing, actions }: { sel: MapMonth; 
                     <Info align="left" up text={'한 달에 이만큼 계약해야 흑자가 되는 건수(목표와 같음).\n계산: 고정비 ÷ 공헌이익이 100%가 되는 안건 수, 계약 단위.'} />
                   </p>
                 </div>
-              ) : b.label === '영업이익' && ratio ? (
+              ) : b.label === '영업이익' && ratio && !none(ratio) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   <p>기준: 고정비 ÷ 공헌이익</p>
                   <p className="flex items-center gap-1.5"><Dot light={ratio.light} /><span className="text-neutral-200">{ratio.value}</span><Goal t={ratio.target} /></p>
@@ -433,14 +438,16 @@ export async function FunnelTrendTab({ y, m, view = 'funnel' }: { y?: string; m?
   if (!t) return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">지표 파일이 아직 없습니다. 주간 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
   const { keys, latest, load } = await reports()
   const rows = await load(latest)
-  // 지도 달: 정본(tree_months)이 있는 마감 달만 고름(이번 달 진도와 섞지 않음, 261130). 값은 그 달 정본 + 그 달에 시작한 마지막 주간 보고서(퍼널은 그 주 월요일의 달)
+  // 지도 달: tree_months 의 달(261202부터 정본 전 달과 진행 중인 달도, tree_meta 로 구분). 값은 그 달 정본 + 그 달에 시작한 마지막 주간 보고서(퍼널은 그 주 월요일의 달)
   const lastOf = (mm: string) => keys.filter((k) => parseReportKey(k)!.start.slice(0, 7) === mm).at(-1)
   const months = Object.keys(t.tree_months ?? {}).sort()
-  const want = y && m ? `${y}-${m.padStart(2, '0')}` : months.at(-1)
-  const selM = months.includes(want!) ? want! : months.at(-1)
+  const done = months.filter((mm) => !t.tree_meta?.[mm]?.upto).at(-1) ?? months.at(-1) // 기본은 끝난 달(진행 중인 달은 버튼으로만)
+  const want = y && m ? `${y}-${m.padStart(2, '0')}` : done
+  const selM = months.includes(want!) ? want! : done
   const mapOf = async (mm: string): Promise<MapMonth> => ({ month: mm, rows: await load(lastOf(mm)), tree: t.tree_months![mm] })
   const nextM = selM && months[months.indexOf(selM) + 1]
-  const map = view === 'funnel' && selM ? { sel: await mapOf(selM), next: nextM ? await mapOf(nextM) : undefined, months, missing: want !== selM ? want : undefined, actions: t.actions?.[selM] ?? [] } : null
+  const nextOk = nextM && !t.tree_meta?.[nextM]?.upto // 진행 중인 달 값은 「→ 다음 달」 비교에 쓰지 않음
+  const map = view === 'funnel' && selM ? { sel: await mapOf(selM), next: nextOk ? await mapOf(nextM) : undefined, months, missing: want !== selM ? want : undefined, actions: t.actions?.[selM] ?? [], meta: t.tree_meta } : null
   return <FunnelTrendView t={t} rows={rows} map={map} view={view} period={latest ? parseReportKey(latest)!.title.replace('주간 경영 리포트 ', '') : null} />
 }
 
