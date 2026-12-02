@@ -9,7 +9,7 @@ export const DOT = { green: 'bg-emerald-500', yellow: 'bg-amber-400', red: 'bg-r
 // 색 기준은 brain-weekly light(): 달성률 100% 이상 초록, 80~99% 노랑, 80% 미만 빨강(설계 문서 「신호등 규칙」)
 const LEGEND = [['green', '100% 이상'], ['yellow', '80~99%'], ['red', '80% 미만']] as const
 const PENDING = '원천 칸 신설 전'
-const off = (r?: Row) => !r || r.value === PENDING || r.value === '미상'
+const off = (r?: Row) => !r || r.value == null || r.value === PENDING || r.value === '미상' // null: 정본 전 달의 지도 칸
 
 // 값은 있는데 색이 없는 줄(표본 20곳 미만 코호트, 분모 없음 등 brain-weekly lit=False): 빈 점. 값 자체가 없는 줄(원천 칸 신설 전, 미상)은 회색 점(261113 감사 #33)
 export const plain = (r?: Row) => !off(r) && !r!.light

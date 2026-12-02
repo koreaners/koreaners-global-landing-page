@@ -38,7 +38,7 @@ export type WeeklyReport = {
     // 10/29 이후 회차부터: 그 달 주차(월요일마다, 첫 월요일 앞은 1주). 있으면 줄의 mtd 는 지난달 같은 기간 비교(펼친 칸)
     weeks?: { label: string; span: string }[]
     // define, imply 는 10/28 이후 회차부터(카드를 누르면 펼침). week 는 이번 주차 값, weeks 는 주차별 값(weeks 와 같은 순서)
-    rows: { group: string; label: string; value: string; target: string; mtd: string; note: string; rate: number | null; light: 'green' | 'yellow' | 'red' | null; define?: string; imply?: string; week?: string; weeks?: string[] }[]
+    rows: { group: string; label: string; value: string; target: string; mtd: string; note: string; rate: number | null; light: 'green' | 'yellow' | 'red' | null; define?: string; imply?: string; week?: string; weeks?: string[]; partial_cost?: boolean }[] // partial_cost: 지급이 덜 붙어 높게 나오는 계약 단위 칸(추이 파일 tree)
     lines: string[]
   }
 }
@@ -76,6 +76,8 @@ export type FunnelTrend = {
   tree?: NonNullable<WeeklyReport['funnel']>['rows'] | null
   // 11/17 이후: 달별 금액 칸(정본에 있는 달마다, 'YYYY-MM' → 줄)과 노션 「하이라키 액션」 달별 기록
   tree_months?: Record<string, NonNullable<WeeklyReport['funnel']>['rows']> | null
+  // 12/2 이후: 정본 전 달도 tree_months 에 있음(그 달 정본 칸 value 는 null). canon: 정본 있는 달, upto: 진행 중인 달의 기준일(YYYY-MM-DD)
+  tree_meta?: Record<string, { canon: boolean; upto: string | null }> | null
   actions?: Record<string, { box: string; team: string; title: string; text: string; who: string }[]> | null
   // 11/30 이후: 안건별 정담당(유니크코드 → 정본 이름, 운영보드 우선, 없으면 계약 담당자(정), 퇴사자 인계 반영, 미배정이면 키 없음)과 사람 단면(재무 「담당자」 탭 분기 한 장)
   deal_owner?: Record<string, string[]> | null
