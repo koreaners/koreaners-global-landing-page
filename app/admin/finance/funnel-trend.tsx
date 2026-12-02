@@ -178,6 +178,7 @@ const JOIN: [number, number, number, number, string][] = [
   [3, Y3.cm, Y2.deals, Y2.per, '×'], [3, Y3.fixed, Y2.labor, Y2.other, '+'], [4, Y4, Y3.cm, Y3.fixed, '−'],
 ]
 const none = (r?: Row) => !r || r.value == null || r.value === '원천 칸 신설 전' || r.value === '미상' // null: 정본 전 달의 정본 칸
+const PARTIAL = '지급 덜 붙음, 높게 나옴' // partial_cost 칸: 지도 칸과 요약 줄이 같은 문구
 // 계약 단위 줄이 있으면 그 값을 큰 숫자로 쓰는 칸(공헌이익 − 고정비 = 영업이익이 지도에서 맞게)
 const CB_BOX = ['공헌이익률', '안건당 공헌이익', '공헌이익', '영업이익', '안건 수', '신규 고객 첫 계약', '재계약', '건당 매출'] // 건당 매출도 같은 계약 집합(설계 261125): 건당 매출 × 공헌이익률 = 안건당 공헌이익. 안건 세 칸도 입금 기준(인혁 261125): 안건 수 × 안건당 공헌이익 = 공헌이익
 
@@ -218,7 +219,7 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
         {t && <>{' '}<Goal t={t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음) */}
       </p>
       <p className="text-xs text-neutral-500">{t ? tail || ' ' : pre ? ' ' : '목표 없음(참고 값)'}</p>
-      {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">지급 덜 붙음, 높게 나옴</p>}
+      {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">{PARTIAL}</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
       <p className="flex items-center gap-1.5 text-xs text-neutral-600">
         <span className="truncate">{pre ? ' ' : tag}</span>
@@ -482,6 +483,7 @@ function Summary({ rows, tree, only }: { rows: Row[]; tree: Row[]; only: string[
                 <span className="text-neutral-400">{r.label.replace('(계약 단위)', '')}</span>
                 <span className="font-medium text-neutral-50">{split(r.value)[0]}</span>
                 {r.target && <Goal t={r.target} />}
+                {r.partial_cost && <span className="text-xs text-neutral-500">{PARTIAL}</span>}
               </dd>
             ))}
             <span className="text-xs text-neutral-500">{basis}</span>
