@@ -1064,7 +1064,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
           <td className={td}>{gaps.reduce((a, g) => a + g.goal.n, 0).toFixed(1)}건</td>
           <td className={td} />
           <td className={td}>{eok(gaps.reduce((a, g) => a + g.goal.supply, 0))}</td>
-          <td className={td}>{won2(gaps.reduce((a, g) => a + g.goal.cm, 0))}</td>
+          <td className={td}>{eok(gaps.reduce((a, g) => a + g.goal.cm, 0))}</td>
         </tr>
       </Table>,
       <p key="p" className="text-xs text-neutral-500">건당 공급가, 공헌이익: 최근 {MONTHS}개월 계약 {cnt(n)}건 실적, 지급이 붙은 계약만</p>,
