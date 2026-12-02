@@ -957,7 +957,10 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
     if (s == null) { unbanded++; continue }
     live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
   }
-  const liveMax = Math.max(0, ...live.map((xs) => { const h = xs.reduce((a, { x }) => a + dealHeads(x), 0); return h ? xs.reduce((a, { s }) => a + s, 0) / h : 0 }))
+  // 1명당 공급가: 인원 미상(계약 인원 빈칸이라 1명으로 센) 안건은 1명당 값을 부풀려 뺌(261202 3,000만 이상 1,346만원)
+  const known = live.map((xs) => xs.filter(({ x }) => !x.unknown && x.heads > 0))
+  const perHead = known.map((xs) => { const h = xs.reduce((a, { x }) => a + dealHeads(x), 0); return { h, v: h ? xs.reduce((a, { s }) => a + s, 0) / h : 0 } })
+  const liveMax = Math.max(0, ...perHead.map((p) => p.v))
   const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
   const n = sum('n')
   const actual = sum('supply') / MONTHS // 최근 9개월 월평균 계약 공급가(지급 연결 계약)
@@ -1155,15 +1158,15 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
         <div className="space-y-3">
           <p className="text-sm text-neutral-300">크리에이터 1명당 공급가 <span className="text-neutral-500">지금 진행 중, 회색은 최근 {MONTHS}개월 실적</span></p>
           {bands.map((b, i) => {
-            const heads = live[i].reduce((a, { x }) => a + dealHeads(x), 0)
-            const v = heads ? live[i].reduce((a, { s }) => a + s, 0) / heads : 0
+            const { h: heads, v } = perHead[i]
+            const skip = live[i].length - known[i].length
             return (
               <div key={b.lo} className="grid grid-cols-[7rem_1fr_9rem] items-center gap-3 text-xs">
                 <span className="text-neutral-400">{label(b)}</span>
                 <span className="h-3 rounded-r bg-neutral-800/60">
                   <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: `${liveMax ? Math.max(1, (100 * v) / liveMax) : 0}%` }} />
                 </span>
-                <span className="text-right tabular-nums text-neutral-200" title={`진행 중 ${live[i].length}건, 크리에이터 ${heads}명`}>
+                <span className="text-right tabular-nums text-neutral-200" title={`진행 중 ${known[i].length}건, 크리에이터 ${heads}명${skip ? `, 인원 미상 ${skip}건 제외` : ''}`}>
                   {heads ? won2(v) : '-'} <span className="text-neutral-500">{b.heads ? won2(b.supply / b.heads) : '-'}</span>
                 </span>
               </div>
