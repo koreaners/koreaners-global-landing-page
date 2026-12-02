@@ -525,13 +525,13 @@ export function reverseCap(bands: Band[], cap: number, min = 0) {
   return { perHead: supply / heads, cmPerHead: cm / heads, sales: (perMonth * supply) / heads, cm: (perMonth * cm) / heads, deals: (perMonth * n) / heads, n }
 }
 
-/** 구간별 월 건수, 공급가, 공헌이익: now = 실적 ÷ months, goal = atMix(bands, mix) 를 한 달 cap ÷ ROTATE_MONTHS 명에 맞춰 늘린 값(합이 reverseCap 의 sales, deals 와 같음) */
+/** 구간별 월 건수, 크리에이터(리소스), 공급가, 공헌이익: now = 실적 ÷ months, goal = atMix(bands, mix) 를 한 달 cap ÷ ROTATE_MONTHS 명에 맞춰 늘린 값(합이 reverseCap 의 sales, deals 와 같음) */
 export function bandGaps(bands: Band[], mix: number[], cap: number, months: number) {
   const goal = atMix(bands, mix)
   const heads = goal.reduce((a, b) => a + b.heads, 0)
   if (!heads) return null
   const k = cap / ROTATE_MONTHS / heads
-  const pick = (b: Band, f: number) => ({ n: b.n * f, supply: b.supply * f, cm: b.cm * f })
+  const pick = (b: Band, f: number) => ({ n: b.n * f, heads: b.heads * f, supply: b.supply * f, cm: b.cm * f })
   return bands.map((b, i) => ({ now: pick(b, 1 / months), goal: pick(goal[i], k) }))
 }
 
