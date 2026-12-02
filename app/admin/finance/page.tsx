@@ -972,14 +972,15 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
   // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
   const seats = cnt(pool / ROTATE_MONTHS)
   const gh = goal.reduce((a, b) => a + b.heads, 0)
+  const man1 = (x: number) => `${(x / 1e4).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}만원` // 곱한 값이 카드 값과 맞게 소수 한 자리
   const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
   const tiles: [string, string, string, React.ReactNode][] = [
     ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}명 기준`, [
       ...steps([
         `운영팀 ${team.length}명 × 1인 상한 ${cap}명 = 동시 ${pool}명`,
         `안건 운영 기간 ${ROTATE_MONTHS}개월이라 한 달에 비는 자리 ${seats}명`,
-        `크리에이터 1명당 공급가 ${won2(max.perHead)}: 구간별 1명당 공급가를 수주 기준 비중(${mixText})으로 가중`,
-        <>{seats}명 × {won2(max.perHead)} = <b className="font-semibold text-neutral-50">{eok(max.sales)}</b></>,
+        `크리에이터 1명당 공급가 ${man1(max.perHead)}: 구간별 1명당 공급가를 인원 몫으로 가중(인원 몫은 수주 기준 비중 ${mixText}에서 나옴)`,
+        <>{seats}명 × {man1(max.perHead)} = <b className="font-semibold text-neutral-50">{eok(max.sales)}</b></>,
       ]),
       <Table key="t" head={['구간', '수주 비중', '건당 인원', '1명당 공급가', '인원 몫']}>
         {bands.map((b, i) => (
@@ -996,7 +997,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
     ]],
     ['운영 담당 1인 월 최대 매출', won2(one.sales), `1명당 공급가 ${won2(max.perHead)}`, steps([
       `1인 상한 ${cap}명 ÷ ${ROTATE_MONTHS}개월 = 월 ${cnt(cap / ROTATE_MONTHS)}명`,
-      <>× 1명당 공급가 {won2(one.perHead)} = <b className="font-semibold text-neutral-50">{won2(one.sales)}</b></>,
+      <>× 1명당 공급가 {man1(one.perHead)} = <b className="font-semibold text-neutral-50">{won2(one.sales)}</b></>,
     ])],
     ['운영팀 월 최대 공헌이익', eok(max.cm), `1명당 ${won2(max.cmPerHead)}`, steps([
       `한 달에 비는 자리 ${seats}명`,
@@ -1004,7 +1005,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
     ])],
     ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(n / MONTHS)}건`, steps([
       `한 달에 비는 자리 ${seats}명`,
-      <>÷ 건당 평균 인원 {(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(1)}명(수주 기준 비중) = <b className="font-semibold text-neutral-50">{Math.round(max.deals)}건</b></>,
+      <>÷ 건당 평균 인원 {(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(2)}명(수주 기준 비중) = <b className="font-semibold text-neutral-50">{Math.round(max.deals)}건</b></>,
       `최근 월평균 ${Math.round(n / MONTHS)}건과 비교`,
     ])],
   ]
