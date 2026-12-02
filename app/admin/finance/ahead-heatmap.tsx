@@ -4,7 +4,7 @@
 // 지난 주 칸(인혁 261129): 주간 잡이 쌓은 기록이 「지금」 왼쪽에 붙고, 처음엔 「지금」이 고정 열 바로 오른쪽에 오게 스크롤. 마우스로 끌어 좌우로 넘김
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowDownUp, ChevronRight } from 'lucide-react'
-import { loadTone } from './colors'
+import { LOAD_EMOJI, LOAD_LABEL, loadTone } from './colors'
 import { Info } from './ui'
 
 // b: 반올림한 지금 부담(미배정, 인계 미지정은 null). free: 지난 주 + 지금 + 주별 여유, 주별 칸이 없는 줄(미배정, 옛 파일)은 null
@@ -67,8 +67,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   // 연도: 기준(지금 칸)과 해가 다른 날짜에만 「27년」을 붙임
   const yy = (i: number) => ds[i].slice(2, 4)
   const td = 'py-1 pl-3 text-right tabular-nums'
-  // 고정 칸: 담당 w-32(「와타나베 히로코」까지 말줄임 없이), 지금 부담 w-59(인원 | 막대 120px | %, 261130 막대 크게)
-  const fix = ['sticky left-0 z-10 w-32 min-w-32 max-w-32', 'sticky left-32 z-10 w-59 min-w-59 max-w-59']
+  // 고정 칸: 담당 w-38(등급 이모지 + 가장 긴 이름까지 말줄임 없이, 261202 w-32에서 넓힘), 지금 부담 w-59(인원 | 막대 120px | %, 261130 막대 크게)
+  const fix = ['sticky left-0 z-10 w-38 min-w-38 max-w-38', 'sticky left-38 z-10 w-59 min-w-59 max-w-59']
   const span = fix.length + cols.length + 1
   // 묶음 머리글(261129: 작아서 구분이 약함). 끌어도 이름이 보이게 글자만 왼쪽에 붙임
   const sub = (t: string) => (
@@ -90,6 +90,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
     const bg = `${on ? TINT : 'bg-neutral-900'} ${can ? 'cursor-pointer' : ''}`
     // 그 밖 담당 흐림은 칸 안 내용에만(261130): 줄(tr)에 걸면 끌 때 「지금」 실선, 60일 점선이 고정 칸 위로 비침(collapse 경계선이 줄 묶음 밖에서 그려짐)
     const dim = muted ? 'opacity-80' : ''
+    const emo = r.b != null && <span className="shrink-0" title={LOAD_LABEL[loadTone(r.b, cap)]}>{LOAD_EMOJI[loadTone(r.b, cap)]}</span>
     return (
       <Fragment key={r.name}>
         <tr className={on ? TINT : ''}>
@@ -97,9 +98,10 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
             {can ? (
               <button type="button" aria-expanded={on} className={`${dim} flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500`}>
                 <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
+                {emo}
                 <span className="truncate" title={r.name}>{r.name}</span>
               </button>
-            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span></span>}
+            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" />{emo}<span className="truncate" title={r.name}>{r.name}</span></span>}
           </td>
           <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className={`${dim} flex items-center gap-2`}>{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
@@ -145,15 +147,15 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
       <td />
     </tr>
   )
-  // 요약: 상한을 넘은 사람(초과분), 80% 이상(상한 이하), 운영팀 여유, 손볼 것 버튼. 사람만(미배정, 인계 미지정 제외), 부담 큰 순
+  // 요약: 100% 이상(초과분), 80% 이상(loadTone과 같은 경계), 운영팀 여유, 손볼 것 버튼. 사람만(미배정, 인계 미지정 제외), 부담 큰 순
   const ppl = [...ops, ...tb, ...rest].filter((r) => r.b != null).sort((x, y) => y.b! - x.b!)
-  const hi = ppl.filter((r) => r.b! > cap)
-  const warm = ppl.filter((r) => r.b! <= cap && r.b! >= cap * 0.8)
+  const hi = ppl.filter((r) => loadTone(r.b!, cap) === 'red')
+  const warm = ppl.filter((r) => loadTone(r.b!, cap) === 'yellow')
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        {hi.length > 0 && <span className="text-red-400">{`초과 ${hi.length}명: ${hi.map((r) => `${r.name} +${r.b! - cap}`).join(', ')}`}</span>}
-        {warm.length > 0 && <span className="text-amber-300">{`80% 이상 ${warm.length}명: ${warm.map((r) => r.name).join(', ')}`}</span>}
+        {hi.length > 0 && <span className="text-red-400">{`🔴 100% 이상 ${hi.length}명: ${hi.map((r) => r.b! > cap ? `${r.name} +${r.b! - cap}` : r.name).join(', ')}`}</span>}
+        {warm.length > 0 && <span className="text-amber-300">{`🟠 80% 이상 ${warm.length}명: ${warm.map((r) => r.name).join(', ')}`}</span>}
         {cols.length > 0 && <span className="text-neutral-500">{`운영팀 여유 ${total}명`}</span>}
         {fixes.map((x) => <button key={x.id} type="button" onClick={() => jump(x.id)} className="text-neutral-400 underline hover:text-neutral-200">{x.label}</button>)}
         {cols.length > 0 && wide && (
@@ -190,8 +192,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
               {/* z-30: 말풍선이 아래 고정 칸(z-10)과 둘째 머리글 줄 고정 칸(z-20)에 가리지 않게 */}
               {/* 주별 칸 ⓘ는 월 눈금 줄, 지금 부담 칸 오른쪽 끝(「지금」 ⓘ와 다른 줄이라 붙어 보이지 않게). 말풍선은 왼쪽으로(고정 열이 넓어 900px 창에서 오른쪽으로 펼치면 상자 밖으로 잘림) */}
               {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-30')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} align="right" /></span>}</th>)}
-              {/* 한 달 = 한 칸(colSpan), 글자는 묶음 안에서 고정 열 오른쪽 끝(left-91 = w-32 + w-59)에 붙어 보이는 구간 왼쪽 끝에 옴. pr-2: 밀려 나가는 글자와 다음 달 글자 사이 8px */}
-              {months.map((m, i) => m && <th key={i} colSpan={months.slice(i + 1).findIndex(Boolean) + 1 || months.length - i} className="text-left font-normal"><span className="sticky left-91 pr-2">{m}</span></th>)}
+              {/* 한 달 = 한 칸(colSpan), 글자는 묶음 안에서 고정 열 오른쪽 끝(left-97 = w-38 + w-59)에 붙어 보이는 구간 왼쪽 끝에 옴. pr-2: 밀려 나가는 글자와 다음 달 글자 사이 8px */}
+              {months.map((m, i) => m && <th key={i} colSpan={months.slice(i + 1).findIndex(Boolean) + 1 || months.length - i} className="text-left font-normal"><span className="sticky left-97 pr-2">{m}</span></th>)}
               <th />
             </tr>
             <tr className="whitespace-nowrap text-xs text-neutral-500">
