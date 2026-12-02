@@ -5,6 +5,7 @@ import { refreshFinance } from './actions'
 import { RefreshButton } from './refresh-button'
 import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
+import { ReverseTiles } from './reverse-tiles'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
@@ -953,11 +954,12 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
   const label = (b: Band) => (b.hi == null ? `${man(b.lo)} 이상` : b.lo === 0 ? `${man(b.hi)} 미만` : `${man(b.lo)}~${man(b.hi)}`)
   // 지금 빈 자리: 운영팀마다 상한 − 지금 부담(운영 리소스 「지금」 칸과 같은 반올림), 초과는 0
   const free = team.reduce((a, r) => a + Math.max(0, cap - Math.round((r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0))), 0)
+  const mixText = TARGET_MIX.map((m, i) => `${label(bands[i])} ${Math.round(m * 100)}%`).join(', ')
   const tip = `구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.\n`
     + `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.\n`
     + '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.\n'
     + `월 최대 매출: 동시 상한 ${cap}명이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${cap / ROTATE_MONTHS}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
-    + `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${TARGET_MIX.map((m, i) => `${label(bands[i])} ${Math.round(m * 100)}%`).join(', ')}). 구간마다 1명당 값은 실적 그대로입니다.\n`
+    + `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${mixText}). 구간마다 1명당 값은 실적 그대로입니다.\n`
     + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.\n`
     + '구간 목표 건수: 수주 기준 비중으로 상한까지 채웠을 때 한 달 건수입니다.'
   // ① 실적 막대 축: 0 ~ 최대(더 크면 실적)
@@ -967,11 +969,44 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
   // ③ 100% 막대 세 줄: 같은 구간이 안건, 크리에이터, 공헌이익에서 차지하는 몫
   const mix: [string, 'n' | 'heads' | 'cm'][] = [['안건 수', 'n'], ['크리에이터', 'heads'], ['공헌이익', 'cm']]
   const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
-  const tiles: [string, string, string][] = [
-    ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}명 기준`],
-    ['운영 담당 1인 월 최대 매출', won2(one.sales), `1명당 공급가 ${won2(max.perHead)}`],
-    ['운영팀 월 최대 공헌이익', eok(max.cm), `1명당 ${won2(max.cmPerHead)}`],
-    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(n / MONTHS)}건`],
+  // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
+  const seats = cnt(pool / ROTATE_MONTHS)
+  const gh = goal.reduce((a, b) => a + b.heads, 0)
+  const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
+  const tiles: [string, string, string, React.ReactNode][] = [
+    ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}명 기준`, [
+      ...steps([
+        `운영팀 ${team.length}명 × 1인 상한 ${cap}명 = 동시 ${pool}명`,
+        `안건 운영 기간 ${ROTATE_MONTHS}개월이라 한 달에 비는 자리 ${seats}명`,
+        `크리에이터 1명당 공급가 ${won2(max.perHead)}: 구간별 1명당 공급가를 수주 기준 비중(${mixText})으로 가중`,
+        <>{seats}명 × {won2(max.perHead)} = <b className="font-semibold text-neutral-50">{eok(max.sales)}</b></>,
+      ]),
+      <Table key="t" head={['구간', '수주 비중', '건당 인원', '1명당 공급가', '인원 몫']}>
+        {bands.map((b, i) => (
+          <tr key={b.lo}>
+            <td className={tdl}>{label(b)}</td>
+            <td className={td}>{Math.round(TARGET_MIX[i] * 100)}%</td>
+            <td className={td}>{b.n ? (b.heads / b.n).toFixed(1) : '-'}명</td>
+            <td className={td}>{b.heads ? won2(b.supply / b.heads) : '-'}</td>
+            <td className={td}>{pct(gh ? goal[i].heads / gh : 0)}</td>
+          </tr>
+        ))}
+      </Table>,
+      <p key="p" className="text-xs text-neutral-500">구간 실적: 최근 {MONTHS}개월 계약 {cnt(n)}건, 지급이 붙은 계약만</p>,
+    ]],
+    ['운영 담당 1인 월 최대 매출', won2(one.sales), `1명당 공급가 ${won2(max.perHead)}`, steps([
+      `1인 상한 ${cap}명 ÷ ${ROTATE_MONTHS}개월 = 월 ${cnt(cap / ROTATE_MONTHS)}명`,
+      <>× 1명당 공급가 {won2(one.perHead)} = <b className="font-semibold text-neutral-50">{won2(one.sales)}</b></>,
+    ])],
+    ['운영팀 월 최대 공헌이익', eok(max.cm), `1명당 ${won2(max.cmPerHead)}`, steps([
+      `한 달에 비는 자리 ${seats}명`,
+      <>× 1명당 공헌이익 {won2(max.cmPerHead)} (공급가 − 크리에이터 지급, 구간 비중 가중) = <b className="font-semibold text-neutral-50">{eok(max.cm)}</b></>,
+    ])],
+    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(n / MONTHS)}건`, steps([
+      `한 달에 비는 자리 ${seats}명`,
+      <>÷ 건당 평균 인원 {(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(1)}명(수주 기준 비중) = <b className="font-semibold text-neutral-50">{Math.round(max.deals)}건</b></>,
+      `최근 월평균 ${Math.round(n / MONTHS)}건과 비교`,
+    ])],
   ]
   const gapAxis = Math.max(...gaps.flatMap((g) => [g.now.n, g.goal.n])) * 1.08
   const gapAt = (x: number) => `${(100 * x) / gapAxis}%`
@@ -1005,15 +1040,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
       </div>
 
       {/* ② 수주 기준(소액 35%) 최대치 */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {tiles.map(([k, v, note]) => (
-          <div key={k} className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
-            <p className="text-xs text-neutral-400">{k}</p>
-            <p className="text-2xl font-semibold tabular-nums text-neutral-50">{v}</p>
-            <p className="mt-auto text-xs text-neutral-500">{note}</p>
-          </div>
-        ))}
-      </div>
+      <ReverseTiles tiles={tiles} />
 
       {/* ⑤ 구간별 지금 월 건수(막대)와 목표 월 건수(눈금), 모자라는 몫과 공헌이익 차이가 가장 큰 구간 「먼저」 */}
       <div className="space-y-3">
