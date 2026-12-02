@@ -17,6 +17,3 @@ export const COLOR = {
 
 // 리소스 부담 색(261129): 게이지와 예측 표(주별 칸 포함)가 같이 씀. 반올림한 크리에이터 수(여유 = 상한 − 이 값)가 상한의 80% 이상 노랑, 100% 이상 빨강
 export const loadTone = (shown: number, cap: number) => (shown >= cap ? 'red' : shown >= cap * 0.8 ? 'yellow' : 'green')
-// 부담 등급 이모지(261202): 색과 같은 loadTone 기준. 초록 = 수용 가능, 주황 = 주의, 빨강 = 수정 필요
-export const LOAD_EMOJI = { green: '🟢', yellow: '🟠', red: '🔴' } as const
-export const LOAD_LABEL = { green: '수용 가능', yellow: '주의', red: '수정 필요' } as const

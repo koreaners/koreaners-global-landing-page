@@ -1288,7 +1288,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       <Panel title={(
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           운영 리소스
-          <Info text={`비율: 크리에이터 수 ÷ ${cap}명입니다. 80% 미만은 🟢 수용 가능, 80% 이상은 🟠 주의, 100% 이상은 🔴 수정 필요이고 막대와 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 부담이 큰 순입니다. 「지금 부담」 머리글 버튼을 누르면 지금 여유가 큰 순(같으면 지금 부담이 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
+          <Info text={`비율: 크리에이터 수 ÷ ${cap}명입니다. 80% 이상이면 노랑, 100% 이상이면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 부담이 큰 순입니다. 「지금 부담」 머리글 버튼을 누르면 지금 여유가 큰 순(같으면 지금 부담이 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
           <AsOf t={gen} />
         </span>
       )} sub={`담당자마다 지금 맡은 크리에이터 수(${cap}명 대비)와 주별로 새로 받을 수 있는 수${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
