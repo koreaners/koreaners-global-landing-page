@@ -1019,6 +1019,10 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
       <div className="space-y-3">
         <p className="text-sm text-neutral-300">
           구간별 지금과 목표 <span className="text-neutral-500">월 건수, 목표는 소액 {Math.round(TARGET_MIX[0] * 100)}% 비중으로 상한까지 채웠을 때</span>
+          <span className="ml-3 inline-flex items-center gap-1.5 align-middle text-xs text-neutral-500">
+            <i className={`h-2.5 w-4 rounded-sm ${BAND_TONE[1]}`} />지금
+            <i className="ml-2 h-3 w-1 rounded-full bg-blue-300 light:bg-blue-700" />목표
+          </span>
         </p>
         {short(0) > 0 && (
           <p className="text-sm text-neutral-300">
