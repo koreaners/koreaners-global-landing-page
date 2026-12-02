@@ -1043,7 +1043,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
                 <span className="tabular-nums text-neutral-200">{Math.round(g.now.n)}건 / 목표 {Math.round(g.goal.n)}건</span>
                 <span className="tabular-nums text-neutral-400">
-                  {Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건, 매출 +${sale >= 5e6 ? `${(sale / 1e8).toFixed(1)}억` : won2(sale)},공헌이익 +${won2(cmGap[i])}` : `목표보다 ${Math.round(-d)}건 많음`}
+                  {Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건, 매출 +${sale >= 5e6 ? `${(sale / 1e8).toFixed(1)}억` : won2(sale)}, 공헌이익 +${won2(cmGap[i])}` : `목표보다 ${Math.round(-d)}건 많음`}
                 </span>
               </span>
             </div>
