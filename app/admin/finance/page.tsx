@@ -931,7 +931,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
 }
 
 /** 리소스 역산(인혁 261130, 261130 시각화): 운영팀 동시 상한을 월 매출로 바꾼 값. 최근 9개월 계약의 공급가 구간 실적(resourceBands)으로
- *  ① 지금 실적과 월 최대 매출 막대 ② 수주 기준(300만 미만 35%, 인혁 261130 결정) 타일. 비포·애프터 비교는 인혁 261130 삭제 ③ 구간이 쓰는 몫과 남기는 몫(100% 막대) ④ 1명당 공헌이익 막대, 숫자 표는 접음 */
+ *  ① 지금 실적과 월 최대 매출 막대 ② 수주 기준(300만 미만 35%, 인혁 261130 결정) 타일. 비포·애프터 비교는 인혁 261130 삭제 ③ 구간이 쓰는 몫과 남기는 몫(100% 막대) ④ 진행 중 1명당 공급가 막대(261202), 숫자 표는 접음 */
 // 구간 색: 크기 순서라 한 색의 진하기 단계(dataviz 순차). 어두운 테마는 큰 구간이 밝게, 밝은 테마는 큰 구간이 진하게
 const BAND_TONE = ['bg-blue-700 light:bg-blue-200', 'bg-blue-500 light:bg-blue-400', 'bg-blue-300 light:bg-blue-600', 'bg-blue-100 light:bg-blue-800']
 // 칸 안 % 글자: 밝은 테마가 neutral 을 뒤집어 흰색과 blue-950 으로 고정
@@ -957,6 +957,7 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
     if (s == null) { unbanded++; continue }
     live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
   }
+  const liveMax = Math.max(0, ...live.map((xs) => { const h = xs.reduce((a, { x }) => a + dealHeads(x), 0); return h ? xs.reduce((a, { s }) => a + s, 0) / h : 0 }))
   const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
   const n = sum('n')
   const actual = sum('supply') / MONTHS // 최근 9개월 월평균 계약 공급가(지급 연결 계약)
@@ -978,7 +979,6 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
   const marks: [string, number][] = [['최대', max.sales]]
   // ③ 100% 막대 세 줄: 같은 구간이 안건, 크리에이터, 공헌이익에서 차지하는 몫
   const mix: [string, 'n' | 'heads' | 'cm'][] = [['안건 수', 'n'], ['크리에이터', 'heads'], ['공헌이익', 'cm']]
-  const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
   // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
   const seats = cnt(pool / ROTATE_MONTHS)
   const gh = goal.reduce((a, b) => a + b.heads, 0)
@@ -1151,18 +1151,21 @@ function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData
           </div>
         </div>
 
-        {/* ④ 크리에이터 한 명이 남기는 돈 */}
+        {/* ④ 지금 진행 중 안건의 크리에이터 1명당 공급가(인혁 261202: 지금 기준으로). 공헌이익은 진행 중엔 지급이 덜 붙어 높게 나와 공급가로, 9개월 실적 1명당 공헌이익은 아래 숫자 표 */}
         <div className="space-y-3">
-          <p className="text-sm text-neutral-300">크리에이터 1명당 공헌이익</p>
+          <p className="text-sm text-neutral-300">크리에이터 1명당 공급가 <span className="text-neutral-500">지금 진행 중, 회색은 최근 {MONTHS}개월 실적</span></p>
           {bands.map((b, i) => {
-            const v = b.heads ? b.cm / b.heads : 0
+            const heads = live[i].reduce((a, { x }) => a + dealHeads(x), 0)
+            const v = heads ? live[i].reduce((a, { s }) => a + s, 0) / heads : 0
             return (
-              <div key={b.lo} className="grid grid-cols-[7rem_1fr_4.5rem] items-center gap-3 text-xs">
+              <div key={b.lo} className="grid grid-cols-[7rem_1fr_9rem] items-center gap-3 text-xs">
                 <span className="text-neutral-400">{label(b)}</span>
                 <span className="h-3 rounded-r bg-neutral-800/60">
-                  <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: `${cmMax ? Math.max(1, (100 * v) / cmMax) : 0}%` }} />
+                  <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: `${liveMax ? Math.max(1, (100 * v) / liveMax) : 0}%` }} />
                 </span>
-                <span className="text-right tabular-nums text-neutral-200">{b.heads ? won2(v) : '-'}</span>
+                <span className="text-right tabular-nums text-neutral-200" title={`진행 중 ${live[i].length}건, 크리에이터 ${heads}명`}>
+                  {heads ? won2(v) : '-'} <span className="text-neutral-500">{b.heads ? won2(b.supply / b.heads) : '-'}</span>
+                </span>
               </div>
             )
           })}
