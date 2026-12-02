@@ -1040,24 +1040,34 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
   const tiles: [string, string, string, React.ReactNode][] = [
     ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}명 기준`, [
+      // 구간별로 쪼갠 추산(인혁 261202): 아래 「구간별 지금과 목표」의 목표 건수 ÷ 운영 기간 = 월 신규 건수, × 건당 공급가 = 구간 월 매출. 합 = 카드 값
       ...steps([
-        `운영팀 ${team.length}명 × 1인 상한 ${cap}명 = 동시 ${pool}명`,
-        `안건 운영 기간 ${ROTATE_MONTHS}개월이라 한 달에 비는 자리 ${seats}명`,
-        `크리에이터 1명당 공급가 ${man1(max.perHead)}: 구간별 1명당 공급가를 인원 몫으로 가중(인원 몫은 수주 기준 비중 ${mixText}에서 나옴)`,
-        <>{seats}명 × {man1(max.perHead)} = <b className="font-semibold text-neutral-50">{eok(max.sales)}</b></>,
+        `운영팀 ${team.length}명 × 1인 상한 ${cap}명 = 동시 ${pool}명, 소액 ${Math.round(TARGET_MIX[0] * 100)}% 비중으로 채운 구간별 동시 목표 건수(아래 「구간별 지금과 목표」의 목표)`,
+        `안건 운영 기간 ${ROTATE_MONTHS}개월이라 구간별 월 신규 건수 = 목표 건수 ÷ ${ROTATE_MONTHS}`,
+        '구간 월 매출 = 월 신규 건수 × 건당 공급가(최근 9개월 실적), 공헌이익도 같은 방식',
+        <>네 구간 합 = <b className="font-semibold text-neutral-50">{eok(max.sales)}</b></>,
       ]),
-      <Table key="t" head={['구간', '수주 비중', '건당 인원', '1명당 공급가', '인원 몫']}>
-        {bands.map((b, i) => (
-          <tr key={b.lo}>
-            <td className={tdl}>{label(b)}</td>
-            <td className={td}>{Math.round(TARGET_MIX[i] * 100)}%</td>
-            <td className={td}>{b.n ? (b.heads / b.n).toFixed(1) : '-'}명</td>
-            <td className={td}>{b.heads ? won2(b.supply / b.heads) : '-'}</td>
-            <td className={td}>{pct(gh ? goal[i].heads / gh : 0)}</td>
+      <Table key="t" head={['구간', '목표 건수', '월 신규', '건당 공급가', '월 매출', '월 공헌이익']}>
+        {gaps.map((g, i) => (
+          <tr key={bands[i].lo}>
+            <td className={tdl}>{label(bands[i])}</td>
+            <td className={td}>{Math.round(g.goal.n * ROTATE_MONTHS)}건</td>
+            <td className={td}>{g.goal.n.toFixed(1)}건</td>
+            <td className={td}>{bands[i].n ? won2(bands[i].supply / bands[i].n) : '-'}</td>
+            <td className={td}>{eok(g.goal.supply)}</td>
+            <td className={td}>{won2(g.goal.cm)}</td>
           </tr>
         ))}
+        <tr className="font-semibold">
+          <td className={tdl}>합계</td>
+          <td className={td}>{Math.round(gaps.reduce((a, g) => a + g.goal.n, 0) * ROTATE_MONTHS)}건</td>
+          <td className={td}>{gaps.reduce((a, g) => a + g.goal.n, 0).toFixed(1)}건</td>
+          <td className={td} />
+          <td className={td}>{eok(gaps.reduce((a, g) => a + g.goal.supply, 0))}</td>
+          <td className={td}>{won2(gaps.reduce((a, g) => a + g.goal.cm, 0))}</td>
+        </tr>
       </Table>,
-      <p key="p" className="text-xs text-neutral-500">구간 실적: 최근 {MONTHS}개월 계약 {cnt(n)}건, 지급이 붙은 계약만</p>,
+      <p key="p" className="text-xs text-neutral-500">건당 공급가, 공헌이익: 최근 {MONTHS}개월 계약 {cnt(n)}건 실적, 지급이 붙은 계약만</p>,
     ]],
     ['운영 담당 1인 월 최대 매출', won2(one.sales), `1명당 공급가 ${won2(max.perHead)}`, steps([
       `1인 상한 ${cap}명 ÷ ${ROTATE_MONTHS}개월 = 월 ${cnt(cap / ROTATE_MONTHS)}명`,
