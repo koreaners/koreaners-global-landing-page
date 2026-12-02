@@ -1022,7 +1022,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
-          지금 월 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
+          최근 월평균 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
         </p>
         {/* 눈금(인혁 261130 「눈금이 좀 보이면」): 막대 위아래로 넘는 4px 기둥 + 패널색 테두리, 아래에 이름과 금액 두 줄. 지금 실적 끝에도 같은 꼴 라벨 */}
         <div className="relative h-9">
@@ -1034,7 +1034,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
         </div>
         <div className="relative h-8 text-[11px] leading-tight">
           <span className="absolute left-0 text-neutral-500">0</span>
-          {([['지금', actual, false], ...marks.map(([k, v]) => [k, v, true])] as [string, number, boolean][]).map(([k, v, tick]) => (
+          {([['월평균', actual, false], ...marks.map(([k, v]) => [k, v, true])] as [string, number, boolean][]).map(([k, v, tick]) => (
             <span key={k} className="absolute -translate-x-1/2 whitespace-nowrap text-center" style={{ left: at(v) }}>
               <span className={`block ${tick ? 'text-blue-300 light:text-blue-700' : 'text-neutral-400'}`}>{k}</span>
               <span className="block text-xs font-semibold tabular-nums text-neutral-50">{eok(v)}</span>
@@ -1049,9 +1049,9 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
       {/* ⑤ 구간별 목표 대비 지금 월 건수(막대, 눈금 = 목표 100%), 모자라는 몫과 공헌이익 차이가 가장 큰 구간 「먼저」 */}
       <div className="space-y-3">
         <p className="text-sm text-neutral-300">
-          구간별 지금과 목표 <span className="text-neutral-500">목표 대비 월 건수, 목표는 소액 {Math.round(TARGET_MIX[0] * 100)}% 비중으로 상한까지 채웠을 때</span>
+          구간별 실적과 목표 <span className="text-neutral-500">목표 대비 최근 월평균 건수, 목표는 소액 {Math.round(TARGET_MIX[0] * 100)}% 비중으로 상한까지 채웠을 때</span>
           <span className="ml-3 inline-flex items-center gap-1.5 align-middle text-xs text-neutral-500">
-            <i className={`h-2.5 w-4 rounded-sm ${BAND_TONE[1]}`} />지금
+            <i className={`h-2.5 w-4 rounded-sm ${BAND_TONE[1]}`} />실적
             <i className="ml-2 h-3 w-1 rounded-full bg-blue-300 light:bg-blue-700" />목표
           </span>
         </p>
@@ -1072,7 +1072,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
               </span>
               <span className="relative h-5">
                 <span className="absolute inset-x-0 top-1 h-3 rounded-r bg-neutral-800/60" />
-                <span className={`absolute left-0 top-1 h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: gapAt(ratio(g)) }} title={`지금 월 ${g.now.n.toFixed(1)}건, 목표의 ${Math.round(ratio(g) * 100)}%`} />
+                <span className={`absolute left-0 top-1 h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: gapAt(ratio(g)) }} title={`최근 월평균 ${g.now.n.toFixed(1)}건, 목표의 ${Math.round(ratio(g) * 100)}%`} />
                 <span className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: gapAt(1) }} title={`목표 월 ${g.goal.n.toFixed(1)}건`} />
               </span>
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
@@ -1154,7 +1154,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
       </details>
       <Notes items={[
         `지금 빈 자리 ${cnt(free)}명을 한 번에 채우는 계약 총액은 ${eok(free * max.perHead)}입니다. 한 번만 생기는 여유라 월 매출이 아닙니다.`,
-        `「지금 월」은 최근 ${MONTHS}개월 월평균 계약 공급가(지급이 붙은 계약만)라 실제보다 조금 낮습니다.`,
+        `「최근 월평균」은 최근 ${MONTHS}개월 월평균 계약 공급가(지급이 붙은 계약만)라 실제보다 조금 낮습니다.`,
       ]} />
     </Panel>
   )
