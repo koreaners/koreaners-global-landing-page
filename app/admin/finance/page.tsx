@@ -5,11 +5,12 @@ import { refreshFinance } from './actions'
 import { RefreshButton } from './refresh-button'
 import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
+import { ReverseTiles } from './reverse-tiles'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE_MONTHS, TARGET_MIX, bandGaps, resourceBands, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE_MONTHS, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -1003,12 +1004,75 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const cap = people?.load_cap
   const team = (people?.rows ?? []).filter(opsOn)
   if (!cap || !team.length || !ongoing) return null
-  const { bands } = resourceBands(src.contracts, src.payouts, rates, today)
+  const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
   const pool = cap * team.length
   const gaps = bandGaps(bands, TARGET_MIX, pool, 9)
   if (!gaps) return null
   const man = (x: number) => `${(x / 1e4).toLocaleString('ko-KR')}만`
   const label = (b: Band) => (b.hi == null ? `${man(b.lo)} 이상` : b.lo === 0 ? `${man(b.hi)} 미만` : `${man(b.lo)}~${man(b.hi)}`)
+  // 운영 상한 → 월 최대 매출(카드 4개, 최근 월평균 막대). 261202 실수로 지웠다 되돌림(#272 아래로 옮김 → #274 삭제)
+  const goal = atMix(bands, TARGET_MIX)
+  const [max, one] = [reverseCap(goal, pool), reverseCap(goal, cap)]
+  const MONTHS = 9
+  if (!max || !one) return null
+  const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
+  const n = sum('n')
+  const actual = sum('supply') / MONTHS // 최근 9개월 월평균 계약 공급가(지급 연결 계약)
+  // 지금 빈 자리: 운영팀마다 상한 − 지금 부담(운영 리소스 「지금」 칸과 같은 반올림), 초과는 0
+  const free = team.reduce((a, r) => a + Math.max(0, cap - Math.round((r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0))), 0)
+  const mixText = TARGET_MIX.map((m, i) => `${label(bands[i])} ${Math.round(m * 100)}%`).join(', ')
+  const capTip = `구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.\n`
+    + `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.\n`
+    + '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.\n'
+    + `월 최대 매출: 동시 상한 ${cap}명이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${cap / ROTATE_MONTHS}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
+    + `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${mixText}). 구간마다 1명당 값은 실적 그대로입니다.\n`
+    + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.\n`
+    + '구간 목표 건수: 수주 기준 비중으로 상한까지 채웠을 때 한 달 건수입니다.'
+  // ① 실적 막대 축: 0 ~ 최대(더 크면 실적)
+  const axis = Math.max(max.sales, actual) * 1.08 // 오른쪽 끝 라벨이 패널 밖으로 안 나가게 여백
+  const at = (x: number) => `${(100 * x) / axis}%`
+  const marks: [string, number][] = [['최대', max.sales]]
+  const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
+  // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
+  const seats = cnt(pool / ROTATE_MONTHS)
+  const gh = goal.reduce((a, b) => a + b.heads, 0)
+  const man1 = (x: number) => `${(x / 1e4).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}만원` // 곱한 값이 카드 값과 맞게 소수 한 자리
+  const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
+  const tiles: [string, string, string, React.ReactNode][] = [
+    ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}명 기준`, [
+      ...steps([
+        `운영팀 ${team.length}명 × 1인 상한 ${cap}명 = 동시 ${pool}명`,
+        `안건 운영 기간 ${ROTATE_MONTHS}개월이라 한 달에 비는 자리 ${seats}명`,
+        `크리에이터 1명당 공급가 ${man1(max.perHead)}: 구간별 1명당 공급가를 인원 몫으로 가중(인원 몫은 수주 기준 비중 ${mixText}에서 나옴)`,
+        <>{seats}명 × {man1(max.perHead)} = <b className="font-semibold text-neutral-50">{eok(max.sales)}</b></>,
+      ]),
+      <Table key="t" head={['구간', '수주 비중', '건당 인원', '1명당 공급가', '인원 몫']}>
+        {bands.map((b, i) => (
+          <tr key={b.lo}>
+            <td className={tdl}>{label(b)}</td>
+            <td className={td}>{Math.round(TARGET_MIX[i] * 100)}%</td>
+            <td className={td}>{b.n ? (b.heads / b.n).toFixed(1) : '-'}명</td>
+            <td className={td}>{b.heads ? won2(b.supply / b.heads) : '-'}</td>
+            <td className={td}>{pct(gh ? goal[i].heads / gh : 0)}</td>
+          </tr>
+        ))}
+      </Table>,
+      <p key="p" className="text-xs text-neutral-500">구간 실적: 최근 {MONTHS}개월 계약 {cnt(n)}건, 지급이 붙은 계약만</p>,
+    ]],
+    ['운영 담당 1인 월 최대 매출', won2(one.sales), `1명당 공급가 ${won2(max.perHead)}`, steps([
+      `1인 상한 ${cap}명 ÷ ${ROTATE_MONTHS}개월 = 월 ${cnt(cap / ROTATE_MONTHS)}명`,
+      <>× 1명당 공급가 {man1(one.perHead)} = <b className="font-semibold text-neutral-50">{won2(one.sales)}</b></>,
+    ])],
+    ['운영팀 월 최대 공헌이익', eok(max.cm), `1명당 ${won2(max.cmPerHead)}`, steps([
+      `한 달에 비는 자리 ${seats}명`,
+      <>× 1명당 공헌이익 {won2(max.cmPerHead)} (공급가 − 크리에이터 지급, 구간 비중 가중) = <b className="font-semibold text-neutral-50">{eok(max.cm)}</b></>,
+    ])],
+    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(n / MONTHS)}건`, steps([
+      `한 달에 비는 자리 ${seats}명`,
+      <>÷ 건당 평균 인원 {(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(2)}명(수주 기준 비중) = <b className="font-semibold text-neutral-50">{Math.round(max.deals)}건</b></>,
+      `최근 월평균 ${Math.round(n / MONTHS)}건과 비교`,
+    ])],
+  ]
   // 구간 넣기: 유니크코드로 계약 공급가를 찾음. 코드가 없거나 계약에 공급가가 없는 안건은 「구간 모름」
   const supplyOf = new Map<string, number>()
   for (const c of src.contracts) { const s = supplyKrw(c, rates); if (c.code && !c.isExpense && s != null && !supplyOf.has(c.code)) supplyOf.set(c.code, s) }
@@ -1045,9 +1109,36 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다.\n'
     + `목표: 소액 ${Math.round(TARGET_MIX[0] * 100)}% 비중으로 운영 상한 ${pool}명을 채웠을 때 동시에 돌아가는 건수(월 목표 × 운영 ${ROTATE_MONTHS}개월)입니다.\n`
     + '모자라는 월 매출, 공헌이익: 상한까지 채웠을 때 월 값 × 빈 몫(1 − 지금 ÷ 목표)입니다. 건당 값은 최근 9개월 실적입니다.\n'
-    + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.'
+    + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n\n' + capTip
   return (
-    <Panel id="reverse-live" title={<span className="flex items-center gap-1.5">리소스 역산 · 지금 운영 중 <Info text={tip} /></span>} sub={`운영보드 진행 중 안건 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''} 기준`}>
+    <Panel id="reverse" title={<span className="flex items-center gap-1.5">리소스 역산 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 ${ROTATE_MONTHS}개월 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
+      {/* ① 지금 실적이 최대치의 어디쯤인가 */}
+      <div className="space-y-2">
+        <p className="text-sm text-neutral-300">
+          최근 월평균 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
+        </p>
+        {/* 눈금(인혁 261130 「눈금이 좀 보이면」): 막대 위아래로 넘는 4px 기둥 + 패널색 테두리, 아래에 이름과 금액 두 줄. 지금 실적 끝에도 같은 꼴 라벨 */}
+        <div className="relative h-9">
+          <div className="absolute inset-x-0 top-3 h-3 rounded-full bg-neutral-800" />
+          <div className="absolute left-0 top-3 h-3 rounded-full bg-neutral-300" style={{ width: at(actual) }} title={`최근 ${MONTHS}개월 월평균 계약 공급가 ${won(actual)}`} />
+          {marks.map(([k, v]) => (
+            <span key={k} className="absolute top-0 h-9 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: at(v) }} title={`${k} ${won(v)}`} />
+          ))}
+        </div>
+        <div className="relative h-8 text-[11px] leading-tight">
+          <span className="absolute left-0 text-neutral-500">0</span>
+          {([['월평균', actual, false], ...marks.map(([k, v]) => [k, v, true])] as [string, number, boolean][]).map(([k, v, tick]) => (
+            <span key={k} className="absolute -translate-x-1/2 whitespace-nowrap text-center" style={{ left: at(v) }}>
+              <span className={`block ${tick ? 'text-blue-300 light:text-blue-700' : 'text-neutral-400'}`}>{k}</span>
+              <span className="block text-xs font-semibold tabular-nums text-neutral-50">{eok(v)}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* ② 수주 기준(소액 35%) 최대치 */}
+      <ReverseTiles tiles={tiles} />
+
       <div className="space-y-3">
         <p className="text-sm text-neutral-300">
           구간별 지금과 목표 <span className="text-neutral-500">진행 중 건수, 목표는 상한까지 채웠을 때 동시에 돌아가는 건수</span>
@@ -1160,6 +1251,30 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
           })}
         </div>
       </div>
+
+      <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
+        <summary className="cursor-pointer text-xs text-neutral-400">구간별 숫자 표로 보기</summary>
+        <div className="mt-3">
+          <Table head={['구간(공급가)', '안건 수', '건당 인원', '단독 비율', '건당 공급가', '1명당 공급가', '1명당 공헌이익', '공헌이익 몫']}>
+            {bands.map((b) => (
+              <tr key={b.lo}>
+                <td className={tdl}>{label(b)}</td>
+                <td className={td}>{cnt(b.n)}</td>
+                <td className={td}>{b.n ? `${(b.heads / b.n).toFixed(1)}명` : '-'}</td>
+                <td className={td}>{b.n ? pct(b.solo / b.n) : '-'}</td>
+                <td className={td}>{b.n ? won2(b.supply / b.n) : '-'}</td>
+                <td className={td}>{b.heads ? won2(b.supply / b.heads) : '-'}</td>
+                <td className={td}>{b.heads ? won2(b.cm / b.heads) : '-'}</td>
+                <td className={td}>{sum('cm') ? pct(b.cm / sum('cm')) : '-'}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      </details>
+      <Notes items={[
+        `지금 빈 자리 ${cnt(free)}명을 한 번에 채우는 계약 총액은 ${eok(free * max.perHead)}입니다. 한 번만 생기는 여유라 월 매출이 아닙니다.`,
+        `「최근 월평균」은 최근 ${MONTHS}개월 월평균 계약 공급가(지급이 붙은 계약만)라 실제보다 조금 낮습니다.`,
+      ]} />
     </Panel>
   )
 }
