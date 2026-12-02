@@ -10,7 +10,7 @@ import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE_MONTHS, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE_MONTHS, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -897,7 +897,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
   return (
     <div className="space-y-2">
       <Load people={people} gen={trend?.generated_at} today={trend?.today} />
-      <Reverse src={src} rates={rates} today={today} people={people} />
+      <Reverse src={src} rates={rates} today={today} people={people} ongoing={ongoingDeals(trend)} />
       <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']}
         sort={{ keys: ['owner', 'count', 'supply', 'received', 'cost', 'margin', 'rate'], cur: s, href: (k) => q({ s: k, sel }) }}>
         {rows.map((o) => (
@@ -936,17 +936,27 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
 const BAND_TONE = ['bg-blue-700 light:bg-blue-200', 'bg-blue-500 light:bg-blue-400', 'bg-blue-300 light:bg-blue-600', 'bg-blue-100 light:bg-blue-800']
 // 칸 안 % 글자: 밝은 테마가 neutral 을 뒤집어 흰색과 blue-950 으로 고정
 const BAND_TEXT = ['text-white light:text-blue-950', 'text-white light:text-blue-950', 'text-blue-950 light:text-white', 'text-blue-950 light:text-white']
-function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; people: NonNullable<FunnelTrend['people']> | null }) {
+function Reverse({ src, rates, today, people, ongoing }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; people: NonNullable<FunnelTrend['people']> | null; ongoing: Deal[] | null }) {
   const cap = people?.load_cap
   const team = (people?.rows ?? []).filter(opsOn)
   if (!cap || !team.length) return null
-  const { from, to, bands, rows } = resourceBands(src.contracts, src.payouts, rates, today)
+  const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
   const pool = cap * team.length
   const goal = atMix(bands, TARGET_MIX)
   const [max, one] = [reverseCap(goal, pool), reverseCap(goal, cap)]
   const MONTHS = 9
   const gaps = bandGaps(bands, TARGET_MIX, pool, MONTHS)
   if (!max || !one || !gaps) return null
+  // 구간별 지금 진행 중 안건(인혁 261202): 유니크코드로 계약 공급가를 찾아 구간에 넣음. 코드가 없거나 계약에 없는 안건은 「구간 모름」
+  const supplyOf = new Map<string, number>()
+  for (const c of src.contracts) { const s = supplyKrw(c, rates); if (c.code && !c.isExpense && s != null && !supplyOf.has(c.code)) supplyOf.set(c.code, s) }
+  const live: { x: Deal; s: number }[][] = bands.map(() => [])
+  let unbanded = 0
+  for (const x of ongoing ?? []) {
+    const s = supplyOf.get(x.code)
+    if (s == null) { unbanded++; continue }
+    live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
+  }
   const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
   const n = sum('n')
   const actual = sum('supply') / MONTHS // 최근 9개월 월평균 계약 공급가(지급 연결 계약)
@@ -1063,7 +1073,6 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
         {gaps.map((g, i) => {
           const d = g.goal.n - g.now.n
           const sale = g.goal.supply - g.now.supply
-          const list = rows.filter((x) => x.band === i)
           return (
             <details key={bands[i].lo} className="group">
             <summary className="grid cursor-pointer list-none grid-cols-[9rem_1fr] items-center gap-x-3 gap-y-1 rounded text-xs hover:bg-neutral-800/40 lg:grid-cols-[9rem_1fr_minmax(0,28rem)] [&::-webkit-details-marker]:hidden">
@@ -1079,34 +1088,38 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
               </span>
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
                 <span className="tabular-nums text-neutral-200">{Math.round(g.now.n)}건 / 목표 {Math.round(g.goal.n)}건</span>
+                {ongoing && <span className="tabular-nums text-neutral-400">진행 중 {live[i].length}건</span>}
                 <span className="tabular-nums text-neutral-400">
                   {Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건, 매출 +${sale >= 5e6 ? `${(sale / 1e8).toFixed(1)}억` : won2(sale)}, 공헌이익 +${won2(cmGap[i])}` : `목표보다 ${Math.round(-d)}건 많음`}
                 </span>
               </span>
             </summary>
-            {/* 펼침: 그 구간에 든 최근 9개월 계약(지금 막대의 바탕), 계약일 최근 순 */}
+            {/* 펼침: 그 구간 공급가의 지금 진행 중, 곧 시작 안건(운영 리소스 표 펼침과 같은 ongoingDeals, 유니크코드로 계약 공급가를 찾음) */}
             <div className="mb-2 ml-4 mt-1 max-h-72 overflow-y-auto border-l-2 border-neutral-600 pl-2 text-xs">
-              <table className="w-full tabular-nums">
-                <thead className="sticky top-0 bg-neutral-900 text-neutral-500">
-                  <tr><th className="py-0.5 pr-3 text-left font-normal">계약일</th><th className="pr-3 text-left font-normal">코드</th><th className="pr-3 text-left font-normal">브랜드</th><th className="pr-3 text-right font-normal">공급가</th><th className="pr-3 text-right font-normal">크리에이터</th><th className="text-right font-normal">공헌이익</th></tr>
-                </thead>
-                <tbody className="text-neutral-300">
-                  {list.sort((a, b) => (b.c.contractDate ?? '').localeCompare(a.c.contractDate ?? '')).map((x) => (
-                    <tr key={x.c.id}>
-                      <td className="whitespace-nowrap py-0.5 pr-3">{x.c.contractDate}</td>
-                      <td className="whitespace-nowrap pr-3">{x.c.code}</td>
-                      <td className="pr-3">{x.c.brand || '-'}</td>
-                      <td className="whitespace-nowrap pr-3 text-right">{won2(x.supply)}</td>
-                      <td className="whitespace-nowrap pr-3 text-right">{x.heads}명</td>
-                      <td className="whitespace-nowrap text-right">{won2(x.cm)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {live[i].length ? (
+                <table className="w-full tabular-nums">
+                  <thead className="sticky top-0 bg-neutral-900 text-neutral-500">
+                    <tr><th className="py-0.5 pr-3 text-left font-normal">안건</th><th className="pr-3 text-left font-normal">상태</th><th className="pr-3 text-left font-normal">담당</th><th className="pr-3 text-right font-normal">공급가</th><th className="pr-3 text-right font-normal">크리에이터</th><th className="text-right font-normal">종료일</th></tr>
+                  </thead>
+                  <tbody className="text-neutral-300">
+                    {live[i].map(({ x, s }) => (
+                      <tr key={x.page_id || x.code}>
+                        <td className="max-w-[24rem] truncate py-0.5 pr-3" title={x.name}>{x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={LINK}>{x.name || x.code}</a> : x.name || x.code}</td>
+                        <td className="whitespace-nowrap pr-3">{x.status}</td>
+                        <td className="whitespace-nowrap pr-3">{x.who.join(', ')}</td>
+                        <td className="whitespace-nowrap pr-3 text-right">{won2(s)}</td>
+                        <td className="whitespace-nowrap pr-3 text-right">{dealHeads(x)}명</td>
+                        <td className="whitespace-nowrap text-right">{x.end || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : <p className="py-1 text-neutral-500">{ongoing ? '이 구간에 진행 중인 안건이 없습니다' : '진행 중 안건 목록은 다음 주간 잡 뒤에 표시됩니다'}</p>}
             </div>
             </details>
           )
         })}
+        {unbanded > 0 && <p className="text-xs text-neutral-500">진행 중 안건 {unbanded}건은 유니크코드가 없거나 계약 DB에 공급가가 없어 구간에 넣지 못했습니다.</p>}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

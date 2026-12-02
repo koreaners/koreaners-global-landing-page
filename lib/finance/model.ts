@@ -489,7 +489,6 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
   const by = new Map<string, Payout[]>()
   for (const p of payouts) if (p.contractId && !isDead(p)) by.set(p.contractId, [...(by.get(p.contractId) ?? []), p])
   const bands: Band[] = BANDS.map((lo, i) => ({ lo, hi: BANDS[i + 1] ?? null, n: 0, heads: 0, solo: 0, supply: 0, cm: 0 }))
-  const rows: { band: number; c: Contract; heads: number; supply: number; cm: number }[] = [] // 구간 펼침 목록(인혁 261202)
   for (const c of contracts) {
     const m = c.contractDate?.slice(0, 7)
     const ps = by.get(c.id)
@@ -500,12 +499,10 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
     b.n++
     b.heads += h
     b.solo += h === 1 ? 1 : 0
-    const cm = s - ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
     b.supply += s
-    b.cm += cm
-    rows.push({ band: bands.indexOf(b), c, heads: h, supply: s, cm })
+    b.cm += s - ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
   }
-  return { from, to, bands, rows }
+  return { from, to, bands }
 }
 
 /** 월 최대 매출 역산: 동시 상한 cap 명이 ROTATE_MONTHS 마다 한 번 비니 월 cap ÷ ROTATE_MONTHS 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
