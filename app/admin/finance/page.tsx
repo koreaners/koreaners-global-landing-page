@@ -1581,7 +1581,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
     ['원가 누락 의심 계약', g.highMargin.missing, `${g.highMargin.missing}건`, `고른 기간에서 마진율 ${HIGH_MARGIN * 100}% 이상(체험단 ${HIGH_MARGIN_TRIAL * 100}% 이상)인 계약입니다.\n예상 원가(원)가 있으면 지급 합계가 그 90% 미만인 계약입니다.`, q({ tab: 'contracts', st: 'cost' })],
     ['해제 금지, 종결 지급', g.dead.count, `${g.dead.count}행, ${won(g.dead.krw)}`, '종결이거나 비고 맨 윗줄에 해제 금지가 적힌 지급입니다.\n마진과 매출 몫에서 뺍니다.'],
     ['입금일이 하나도 없는 수입 계약', g.noDeposit, `${g.noDeposit}건`, '현금 기준 매출에 아직 들어가지 않습니다.'],
-    ['트위커 공급 계약', twc.length, `${twc.length}건, ${won(twSupply)}`, '대금이 트위커 계좌로 가 입금일이 비어 현금 기준 매출에 아직 없습니다.\n발생 기준에는 계약일로 들어갑니다.'],
+    ['트위커 공급 계약', twc.length, `${twc.length}건, ${won(twSupply)}`, '입금 전 회차가 남은 트위커 공급 계약입니다.\n현금 기준 매출: 입금일이나 은행 원장 연결이 있는 회차만 들어갑니다.\n발생 기준 매출: 계약일로 들어갑니다.\n매출채권: 빠지고 미수 탭에 따로 보입니다.'],
     ['서명 전 계약', g.unsigned, `${g.unsigned}건`, '유니크코드가 없어 모든 집계에서 빠집니다.'],
     ['원가 미확정 계약', g.highMargin.pending, `${g.highMargin.pending}건`, '원가 누락 의심과 같은 조건입니다.\n고객 입금 전이거나 마지막 입금분 송금 회차 전이라 송금 신청 전일 수 있습니다.'],
     ['송금일 없이 신청일로 센 송금 완료', g.doneByReq.count, `${g.doneByReq.count}행, ${won(g.doneByReq.krw)}`, '정산을 신청한 달로 어림합니다.'],
@@ -1646,7 +1646,8 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
           <li>선금+잔금 계약은 금액 비율로 나눕니다.</li>
           <li>P- 지출 계약은 빠집니다.</li>
           <li>노션 계약 DB 계약만 셉니다. 운영 대시보드 시트 계약은 노션과 겹쳐 매출채권이 두 번 잡혀서 합치지 않습니다.</li>
-          <li>트위커 공급 계약은 대금이 트위커 계좌로 가 입금일이 비어 현금 기준 매출에 없고, 발생 기준에는 계약일로 들어갑니다.</li>
+          <li>트위커 공급 계약 매출도 일반 계약과 같게 셉니다. 현금 기준은 입금일이나 은행 원장 연결이 있는 회차만, 발생 기준은 계약일로 들어갑니다.</li>
+          <li>트위커 공급 계약은 매출채권에서 빠지고 미수 탭에 따로 보입니다.</li>
         </Rule>
 
         <Rule title="정산">
