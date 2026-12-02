@@ -218,6 +218,7 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
         {t && <>{' '}<Goal t={t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음) */}
       </p>
       <p className="text-xs text-neutral-500">{t ? tail || ' ' : pre ? ' ' : '목표 없음(참고 값)'}</p>
+      {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">지급 덜 붙음, 높게 나옴</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
       <p className="flex items-center gap-1.5 text-xs text-neutral-600">
         <span className="truncate">{pre ? ' ' : tag}</span>
@@ -233,7 +234,7 @@ export type MapMonth = { month: string; rows: Row[]; tree: Row[] }
 
 function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapMonth; next?: MapMonth; months: string[]; missing?: string; actions: Act[]; meta?: FunnelTrend['tree_meta'] }) {
   const upto = meta?.[sel.month]?.upto // 진행 중인 달: 월 목표와 비교하지 않으니 색을 끔
-  const by = new Map([...sel.rows, ...sel.tree].map((r) => [r.label, upto ? { ...r, light: null } : r]))
+  const by = new Map([...sel.rows, ...sel.tree].map((r) => [r.label, upto || r.partial_cost ? { ...r, light: null } : r])) // partial_cost: 지급 덜 붙은 달의 계약 단위 칸도 색 끔
   // 정본 칸의 다음 달 값은 그 달 정본(tree)에서만. 보고서 줄의 정본 값은 그보다 앞선 달이라 섞지 않음
   const nx = next && new Map(next.rows.map((r) => [r.label, r]))
   const nxBook = next && new Map(next.tree.map((r) => [r.label, r]))

@@ -38,7 +38,7 @@ export type WeeklyReport = {
     // 10/29 이후 회차부터: 그 달 주차(월요일마다, 첫 월요일 앞은 1주). 있으면 줄의 mtd 는 지난달 같은 기간 비교(펼친 칸)
     weeks?: { label: string; span: string }[]
     // define, imply 는 10/28 이후 회차부터(카드를 누르면 펼침). week 는 이번 주차 값, weeks 는 주차별 값(weeks 와 같은 순서)
-    rows: { group: string; label: string; value: string; target: string; mtd: string; note: string; rate: number | null; light: 'green' | 'yellow' | 'red' | null; define?: string; imply?: string; week?: string; weeks?: string[] }[]
+    rows: { group: string; label: string; value: string; target: string; mtd: string; note: string; rate: number | null; light: 'green' | 'yellow' | 'red' | null; define?: string; imply?: string; week?: string; weeks?: string[]; partial_cost?: boolean }[] // partial_cost: 지급이 덜 붙어 높게 나오는 계약 단위 칸(추이 파일 tree)
     lines: string[]
   }
 }
