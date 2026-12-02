@@ -9,7 +9,7 @@ import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE_MONTHS, TARGET_MIX, atMix, resourceBands, reverseCap, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE_MONTHS, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -943,8 +943,9 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
   const pool = cap * team.length
   const goal = atMix(bands, TARGET_MIX)
   const [max, one] = [reverseCap(goal, pool), reverseCap(goal, cap)]
-  if (!max || !one) return null
   const MONTHS = 9
+  const gaps = bandGaps(bands, TARGET_MIX, pool, MONTHS)
+  if (!max || !one || !gaps) return null
   const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
   const n = sum('n')
   const actual = sum('supply') / MONTHS // 최근 9개월 월평균 계약 공급가(지급 연결 계약)
@@ -957,7 +958,8 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
     + '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.\n'
     + `월 최대 매출: 동시 상한 ${cap}명이 ${ROTATE_MONTHS}개월마다 한 번 비니 한 달에 ${cap / ROTATE_MONTHS}명 × 1명당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
     + `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${TARGET_MIX.map((m, i) => `${label(bands[i])} ${Math.round(m * 100)}%`).join(', ')}). 구간마다 1명당 값은 실적 그대로입니다.\n`
-    + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.`
+    + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.\n`
+    + '구간 목표 건수: 수주 기준 비중으로 상한까지 채웠을 때 한 달 건수입니다.'
   // ① 실적 막대 축: 0 ~ 최대(더 크면 실적)
   const axis = Math.max(max.sales, actual) * 1.08 // 오른쪽 끝 라벨이 패널 밖으로 안 나가게 여백
   const at = (x: number) => `${(100 * x) / axis}%`
@@ -971,6 +973,11 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
     ['운영팀 월 최대 공헌이익', eok(max.cm), `1명당 ${won2(max.cmPerHead)}`],
     ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(n / MONTHS)}건`],
   ]
+  const gapAxis = Math.max(...gaps.flatMap((g) => [g.now.n, g.goal.n])) * 1.08
+  const gapAt = (x: number) => `${(100 * x) / gapAxis}%`
+  const short = (i: number) => gaps.slice(i).reduce((a, g) => a + g.goal.supply - g.now.supply, 0)
+  const cmGap = gaps.map((g) => g.goal.cm - g.now.cm)
+  const first = cmGap.some((d) => d > 0) ? cmGap.indexOf(Math.max(...cmGap)) : -1
   return (
     <Panel id="reverse" title={<span className="flex items-center gap-1.5">리소스 역산 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 ${ROTATE_MONTHS}개월 기준`}>
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
@@ -1006,6 +1013,42 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
             <p className="mt-auto text-xs text-neutral-500">{note}</p>
           </div>
         ))}
+      </div>
+
+      {/* ⑤ 구간별 지금 월 건수(막대)와 목표 월 건수(눈금), 모자라는 몫과 공헌이익 차이가 가장 큰 구간 「먼저」 */}
+      <div className="space-y-3">
+        <p className="text-sm text-neutral-300">
+          구간별 지금과 목표 <span className="text-neutral-500">월 건수, 목표는 소액 {Math.round(TARGET_MIX[0] * 100)}% 비중으로 상한까지 채웠을 때</span>
+        </p>
+        {short(0) > 0 && (
+          <p className="text-sm text-neutral-300">
+            모자라는 월 <b className="font-semibold text-neutral-50">{eok(short(0))}</b>
+            {short(2) > 0 ? <> 중 <b className="font-semibold text-neutral-50">{eok(short(2))}</b>이 {man(bands[2].lo)} 원 이상입니다</> : '입니다'}
+          </p>
+        )}
+        {gaps.map((g, i) => {
+          const d = g.goal.n - g.now.n
+          const sale = g.goal.supply - g.now.supply
+          return (
+            <div key={bands[i].lo} className="grid grid-cols-[9rem_1fr] items-center gap-x-3 gap-y-1 text-xs lg:grid-cols-[9rem_1fr_minmax(0,28rem)]">
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-neutral-400">
+                {label(bands[i])}
+                {i === first && <span className="rounded-full border border-neutral-700 bg-neutral-800 px-1.5 text-[10px] text-neutral-100">먼저</span>}
+              </span>
+              <span className="relative h-5">
+                <span className="absolute inset-x-0 top-1 h-3 rounded-r bg-neutral-800/60" />
+                <span className={`absolute left-0 top-1 h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: gapAt(g.now.n) }} title={`지금 월 ${g.now.n.toFixed(1)}건`} />
+                <span className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: gapAt(g.goal.n) }} title={`목표 월 ${g.goal.n.toFixed(1)}건`} />
+              </span>
+              <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
+                <span className="tabular-nums text-neutral-200">{Math.round(g.now.n)}건 / 목표 {Math.round(g.goal.n)}건</span>
+                <span className="tabular-nums text-neutral-400">
+                  {Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건, 매출 +${sale >= 5e6 ? `${(sale / 1e8).toFixed(1)}억` : won2(sale)},공헌이익 +${won2(cmGap[i])}` : `목표보다 ${Math.round(-d)}건 많음`}
+                </span>
+              </span>
+            </div>
+          )
+        })}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
