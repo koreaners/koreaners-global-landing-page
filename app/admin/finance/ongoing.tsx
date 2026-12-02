@@ -40,7 +40,6 @@ export const needsFix = (x: Deal) => x.stale || x.nodate || x.unknown || !x.head
 
 export function OngoingTab({ t }: { t: FunnelTrend | null }) {
   const deals = ongoingDeals(t)
-  const settle = t?.people?.settle ?? null
   if (!deals) {
     return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">진행 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
   }
@@ -79,30 +78,45 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
           </tr>
         ))}
       </Table>
-      {settle && (
-        <div className="space-y-2 pt-4">
-          <p className="text-sm font-semibold text-neutral-100">
-            정산 중 안건 {settle.length}건
-            <span className="ml-2 text-xs font-normal text-neutral-500">{SETTLE.map((s) => `${s.replace(' 정산 중', '')} ${settle.filter((x) => x.status === s).length}건`).join(', ')}, 위 진행 중 건수와 따로 셉니다</span>
-          </p>
-          <Table head={['안건', '상태', '담당', '크리에이터', '종료']} left={3} tall
-            tips={[undefined, '클라이언트 정산 중: 업로드가 끝났고 고객 입금을 기다리는 안건입니다.\n인플루언서 정산 중: 고객 입금은 끝났고 크리에이터 송금이 남은 안건입니다.', '운영보드 「정:」에 적힌 사람입니다. 비어 있으면 미배정입니다.', '계약 인원, 확보 인원, 지급 받는 사람 수 중 큰 값입니다. 셋 다 없으면 「-」입니다.', '운영보드 종료일, 없으면 계약 종료일입니다. 기본 순서는 오래된 순입니다.']}>
-            {settle.map((x) => (
-              <tr key={x.page_id || x.code || x.name}>
-                {dealCell(x)}
-                <td className={`${tdl} whitespace-nowrap`}>{x.status}</td>
-                <td className={`${tdl} whitespace-nowrap`}>{x.owners.join(', ')}</td>
-                <td className={td} data-sort={x.heads}>{x.heads ? `${Math.round(x.heads)}명` : '-'}</td>
-                <td className={td}>{x.end || '-'}</td>
-              </tr>
-            ))}
-          </Table>
-        </div>
-      )}
       <Notes items={[
-        `운영보드 상태가 「진행 중」, 「진행 전」, 「섭외 중」인 안건입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 첫 표에서 빠지고 ${settle ? '「정산 중 안건」 표에 따로 나옵니다' : '이 화면에 나오지 않습니다'}.`,
+        `운영보드 상태가 「진행 중」, 「진행 전」, 「섭외 중」인 안건입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 빠집니다${t?.people?.settle ? '(「정산 중 안건」 보기에 따로 있습니다)' : ''}.`,
         `매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다${t?.generated_at ? `. 기준 ${stamp(t.generated_at)}` : ''}.`,
-        '머리글을 누르면 그 칸으로 정렬합니다. 진행 중 표 기본은 상태, 그 안에서 종료일이 가까운 순이고, 정산 중 표 기본은 종료일이 오래된 순입니다.',
+        '머리글을 누르면 그 칸으로 정렬합니다. 기본은 상태, 그 안에서 종료일이 가까운 순입니다.',
+      ]} />
+    </div>
+  )
+}
+
+/** 정산 중 안건 보기(인혁 261201 「정산 중은 따로 셈」): brain people.settle(261202 이후). 진행 중 안건과 따로 세고 리소스 게이지에도 넣지 않음 */
+export function SettleTab({ t }: { t: FunnelTrend | null }) {
+  const settle = t?.people?.settle
+  if (!settle) {
+    return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">정산 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
+  }
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {SETTLE.map((s) => {
+          const xs = settle.filter((x) => x.status === s)
+          return <Card key={s} label={s} value={`${xs.length}건`} note={s === SETTLE[0] ? '고객 입금 대기' : '크리에이터 송금 남음'} />
+        })}
+      </div>
+      <Table head={['안건', '상태', '담당', '크리에이터', '종료']} left={3} tall
+        tips={[undefined, '클라이언트 정산 중: 업로드가 끝났고 고객 입금을 기다리는 안건입니다.\n인플루언서 정산 중: 고객 입금은 끝났고 크리에이터 송금이 남은 안건입니다.', '운영보드 「정:」에 적힌 사람입니다. 비어 있으면 미배정입니다.', '계약 인원, 확보 인원, 지급 받는 사람 수 중 큰 값입니다. 셋 다 없으면 「-」입니다.', '운영보드 종료일, 없으면 계약 종료일입니다. 기본 순서는 오래된 순입니다.']}>
+        {settle.map((x) => (
+          <tr key={x.page_id || x.code || x.name}>
+            {dealCell(x)}
+            <td className={`${tdl} whitespace-nowrap`}>{x.status}</td>
+            <td className={`${tdl} whitespace-nowrap`}>{x.owners.join(', ')}</td>
+            <td className={td} data-sort={x.heads}>{x.heads ? `${Math.round(x.heads)}명` : '-'}</td>
+            <td className={td}>{x.end || '-'}</td>
+          </tr>
+        ))}
+      </Table>
+      <Notes items={[
+        '운영보드 상태가 「클라이언트 정산 중」, 「인플루언서 정산 중」인 안건입니다. 같은 유니크코드 여러 행은 한 번 셉니다.',
+        `매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다${t?.generated_at ? `. 기준 ${stamp(t.generated_at)}` : ''}.`,
+        '머리글을 누르면 그 칸으로 정렬합니다. 기본은 종료일이 오래된 순입니다.',
       ]} />
     </div>
   )

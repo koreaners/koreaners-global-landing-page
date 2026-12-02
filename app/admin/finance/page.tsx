@@ -13,7 +13,7 @@ import { ROTATE_MONTHS, TARGET_MIX, atMix, resourceBands, reverseCap, type Band,
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
-import { dealHeads, needsFix, ongoingDeals, OngoingTab, SETTLE, type Deal } from './ongoing'
+import { dealHeads, needsFix, ongoingDeals, OngoingTab, SETTLE, SettleTab, type Deal } from './ongoing'
 import type { FunnelTrend, LoadDeal, SettleDeal } from '@/lib/reports'
 import { COLOR, loadTone } from './colors'
 import { at as stamp, Card, CUR_NAME, eok, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
@@ -51,8 +51,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     return (
       <div className="space-y-6">
         <h1 className="text-xl font-semibold text-neutral-50">안건</h1>
-        <Views cur="ongoing" n={ongoingDeals(t)?.length ?? null} all="/admin/finance?tab=contracts" voucher="/admin/finance?tab=contracts&st=voucher" />
-        <OngoingTab t={t} />
+        <Views cur={sp.st === 'settle' ? 'settle' : 'ongoing'} n={ongoingDeals(t)?.length ?? null} ns={t?.people?.settle?.length ?? null} all="/admin/finance?tab=contracts" voucher="/admin/finance?tab=contracts&st=voucher" />
+        {sp.st === 'settle' ? <SettleTab t={t} /> : <OngoingTab t={t} />}
       </div>
     )
   }
@@ -141,7 +141,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
       {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
       {tab === 'calendar' && <CashTrend />}
-      {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} n={ongoingDeals(trend)?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} />}
+      {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} n={ongoingDeals(trend)?.length ?? null} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} />}
       {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} />}
@@ -244,12 +244,13 @@ function Legend({ items }: { items: [string, string][] }) {
 }
 
 /** 안건 탭 보기 전환(인혁 261130 「진행 중 안건이랑 안건 합칠 수 있지 않나」): 노션 계약 전체 | 운영보드 진행 중 안건. 출처가 달라 표는 따로, 메뉴만 하나 */
-function Views({ cur, n, all, voucher }: { cur: 'all' | 'ongoing' | 'voucher'; n: number | null; all: string; voucher: string }) {
+function Views({ cur, n, ns, all, voucher }: { cur: 'all' | 'ongoing' | 'settle' | 'voucher'; n: number | null; ns?: number | null; all: string; voucher: string }) {
   const it = (on: boolean) => `rounded-md px-3 py-1.5 text-sm ${on ? 'bg-neutral-800 text-neutral-50' : 'text-neutral-400 hover:text-neutral-200'}`
   return (
     <div className="inline-flex gap-1 rounded-lg border border-neutral-800 bg-neutral-900 p-1">
       <Link href={all} className={it(cur === 'all')}>전체 계약</Link>
       <Link href="/admin/finance?tab=ongoing" className={it(cur === 'ongoing')}>진행 중 안건{n != null ? ` ${n}건` : ''}</Link>
+      {ns != null && <Link href="/admin/finance?tab=ongoing&st=settle" className={it(cur === 'settle')}>정산 중 안건 {ns}건</Link>}
       <Link href={voucher} className={it(cur === 'voucher')}>수출바우처</Link>
     </div>
   )
@@ -359,7 +360,7 @@ function Overview({ model, prior, all, labels, year, month, today, rates, q, bas
 
       {/* 진행 중 안건(인혁 261130): 운영보드 기준, 기간과 무관. 안건 탭 「진행 중 안건」 보기와 같은 집계(ongoingDeals) */}
       {ongoing && (
-        <Link href="/admin/finance?tab=ongoing" className="flex flex-wrap items-center gap-x-10 gap-y-3 rounded-xl border border-neutral-800 bg-neutral-900 px-5 py-4 hover:bg-neutral-800/60">
+        <Link href="/admin/finance?tab=ongoing" className="relative flex flex-wrap items-center gap-x-10 gap-y-3 rounded-xl border border-neutral-800 bg-neutral-900 py-4 pl-5 pr-12 hover:bg-neutral-800/60">
           <p className="text-sm font-semibold text-neutral-100">
             진행 중 안건
             <span className="block text-xs font-normal text-neutral-500">운영보드 기준, 기간과 무관{ongoingAt ? `, ${stamp(ongoingAt)}` : ''}</span>
@@ -379,14 +380,14 @@ function Overview({ model, prior, all, labels, year, month, today, rates, q, bas
               <span className="block text-xl font-semibold tabular-nums">{ongoing.filter(needsFix).length}건</span>
             </p>
           )}
-          {/* 정산 중(인혁 261201 「정산 중은 따로 셈」): 진행 중 셈과 섞지 않게 세로줄로 나눔 */}
+          {/* 정산 중(인혁 261201 「정산 중은 따로 셈」): 진행 중 셈과 따로. 화살표는 줄바꿈과 무관하게 오른쪽 가운데 고정 */}
           {settle && (
-            <p className="border-l border-neutral-800 pl-10 text-xs text-neutral-400">
+            <p className="text-xs text-neutral-400">
               정산 중
               <span className="block text-xl font-semibold tabular-nums text-neutral-50">{settle.length}건 <span className="text-xs font-normal text-neutral-500">{SETTLE.map((s) => `${s.replace(' 정산 중', '')} ${settle.filter((x) => x.status === s).length}`).join(', ')}</span></span>
             </p>
           )}
-          <span className="ml-auto text-neutral-500"><Arrow /></span>
+          <span className="absolute right-5 top-1/2 -translate-y-1/2 text-neutral-500"><Arrow /></span>
         </Link>
       )}
 
