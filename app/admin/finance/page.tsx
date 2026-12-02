@@ -940,7 +940,7 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
   const cap = people?.load_cap
   const team = (people?.rows ?? []).filter(opsOn)
   if (!cap || !team.length) return null
-  const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
+  const { from, to, bands, rows } = resourceBands(src.contracts, src.payouts, rates, today)
   const pool = cap * team.length
   const goal = atMix(bands, TARGET_MIX)
   const [max, one] = [reverseCap(goal, pool), reverseCap(goal, cap)]
@@ -1063,9 +1063,12 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
         {gaps.map((g, i) => {
           const d = g.goal.n - g.now.n
           const sale = g.goal.supply - g.now.supply
+          const list = rows.filter((x) => x.band === i)
           return (
-            <div key={bands[i].lo} className="grid grid-cols-[9rem_1fr] items-center gap-x-3 gap-y-1 text-xs lg:grid-cols-[9rem_1fr_minmax(0,28rem)]">
-              <span className="flex items-center gap-1.5 whitespace-nowrap text-neutral-400">
+            <details key={bands[i].lo} className="group">
+            <summary className="grid cursor-pointer list-none grid-cols-[9rem_1fr] items-center gap-x-3 gap-y-1 rounded text-xs hover:bg-neutral-800/40 lg:grid-cols-[9rem_1fr_minmax(0,28rem)] [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-1 whitespace-nowrap text-neutral-400">
+                <ChevronRight aria-hidden className="size-3 shrink-0 text-neutral-500 transition-transform group-open:rotate-90" />
                 {label(bands[i])}
                 {i === first && <span className="rounded-full border border-neutral-700 bg-neutral-800 px-1.5 text-[10px] text-neutral-100">먼저</span>}
               </span>
@@ -1080,7 +1083,28 @@ function Reverse({ src, rates, today, people }: { src: Pick<FinanceData, 'contra
                   {Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건, 매출 +${sale >= 5e6 ? `${(sale / 1e8).toFixed(1)}억` : won2(sale)}, 공헌이익 +${won2(cmGap[i])}` : `목표보다 ${Math.round(-d)}건 많음`}
                 </span>
               </span>
+            </summary>
+            {/* 펼침: 그 구간에 든 최근 9개월 계약(지금 막대의 바탕), 계약일 최근 순 */}
+            <div className="mb-2 ml-4 mt-1 max-h-72 overflow-y-auto border-l-2 border-neutral-600 pl-2 text-xs">
+              <table className="w-full tabular-nums">
+                <thead className="sticky top-0 bg-neutral-900 text-neutral-500">
+                  <tr><th className="py-0.5 pr-3 text-left font-normal">계약일</th><th className="pr-3 text-left font-normal">코드</th><th className="pr-3 text-left font-normal">브랜드</th><th className="pr-3 text-right font-normal">공급가</th><th className="pr-3 text-right font-normal">크리에이터</th><th className="text-right font-normal">공헌이익</th></tr>
+                </thead>
+                <tbody className="text-neutral-300">
+                  {list.sort((a, b) => (b.c.contractDate ?? '').localeCompare(a.c.contractDate ?? '')).map((x) => (
+                    <tr key={x.c.id}>
+                      <td className="whitespace-nowrap py-0.5 pr-3">{x.c.contractDate}</td>
+                      <td className="whitespace-nowrap pr-3">{x.c.code}</td>
+                      <td className="pr-3">{x.c.brand || '-'}</td>
+                      <td className="whitespace-nowrap pr-3 text-right">{won2(x.supply)}</td>
+                      <td className="whitespace-nowrap pr-3 text-right">{x.heads}명</td>
+                      <td className="whitespace-nowrap text-right">{won2(x.cm)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+            </details>
           )
         })}
       </div>
