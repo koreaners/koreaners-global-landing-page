@@ -341,8 +341,8 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
                 </div>
               ) : b.label === '공헌이익' && real(b) !== b && (link || !none(by.get('공헌이익')) || !none(sales)) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
-                  {sales && !none(sales) && <p className="flex items-center gap-1.5"><Dot light={sales.light} />매출 <span className="text-neutral-200">{split(sales.value)[0]}</span>{sales.target && <span>/ 목표 {sales.target.replace(' 이상', '')}</span>}
-                    <Info align="right" up text={cbTip(sales)} />
+                  {sales && !none(sales) && <p className="flex items-center gap-1.5"><Dot light={sales.light} />매출 <span className="text-neutral-200">{split(sales.value)[0]}</span>
+                    <Info align="right" up text={[sales.target && `목표: ${sales.target}`, cbTip(sales)].filter(Boolean).join('\n')} />
                   </p>}
                   {link && <p className="flex items-center gap-1">지급 연결 <span className="text-neutral-200">{link[2]}/{link[1]}건</span>
                     <Info align="right" up text={'그 달 입금 계약 가운데 크리에이터 지급이 붙은 계약 수.\n읽는 법: 덜 붙었을수록 아직 안 잡힌 원가가 남아 계약 단위 값이 실제보다 좋게 나옵니다. 지급이 붙은 공급가가 90% 아래인 달은 지도 색을 끕니다.'} />
