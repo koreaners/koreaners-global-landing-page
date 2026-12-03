@@ -29,7 +29,7 @@ function Stats({ rows, title }: { rows: Row[]; title: string }) {
             {!one && (
               <p className="flex items-center gap-1.5 text-xs text-neutral-400">
                 <Dot light={r.light} hollow={plain(r)} />
-                <span className="truncate">{r.label.replace(/^(신규 리드|견적 발송률|수주율): /, '')}</span>
+                <span className="truncate">{r.label.replace(/^(신규 리드|견적 발송률|수주율): /, '').replace('(계약 단위)', '(잔금 입금 기준)')}</span>
               </p>
             )}
             <p className={`flex items-baseline gap-1.5 font-semibold tabular-nums text-neutral-50 ${one ? 'text-2xl' : 'mt-0.5 text-lg'}`}>
@@ -131,10 +131,10 @@ const TEAM_BOX: [number, string, [string, string[]][]][] = [
   [5, '전략실', [['인건비 ÷ 공헌이익', ['인건비 ÷ 공헌이익']]]],
   [6, '전략실', [['고정비 대항목별 추이는 아래 차트', []]]],
 ]
-// 팀 상자 색: 노션 구조도와 같게 Sales 파랑, Ops 주황, 전략실 초록. [상자, 팀 이름]
+// 팀 상자 색: Sales 파랑, Ops 보라, 전략실 분홍(노션 구조도의 주황·초록은 신호등과 헷갈려 바꿈). [상자, 팀 이름]
 const TONE: Record<string, [string, string]> = {
   공동: ['border-neutral-700', 'text-neutral-400'], // 공동 결과는 어느 팀 색도 아님
-  'Sales/PM': ['border-sky-800', 'text-sky-300'], Ops: ['border-amber-800 bg-amber-950/30', 'text-amber-300'], 전략실: ['border-emerald-800 bg-emerald-950/30', 'text-emerald-300'],
+  'Sales/PM': ['border-sky-800', 'text-sky-300'], Ops: ['border-violet-800 bg-violet-950/30', 'text-violet-300'], 전략실: ['border-pink-800 bg-pink-950/30', 'text-pink-300'], // 인혁 261203: 신호등 노랑·초록과 안 겹치게 파랑·보라·분홍
 }
 // 옛 팀 이름(노션 「하이라키 액션」 팀 칸 등에 남은 값) -> 지금 묶음 이름
 const TEAM_ALIAS: Record<string, string> = { 영업팀: 'Sales/PM', 운영팀: 'Ops', '영업팀, 운영팀 공동': '공동' }
@@ -160,12 +160,12 @@ type MapBox = { label: string; col: number; cy: number; book?: boolean; basis?: 
 const BOXES: MapBox[] = [
   { label: '신규 고객 첫 계약', col: 1, cy: CY[0], basis: '계약 기준' },
   { label: '재계약', col: 1, cy: CY[1], basis: '계약 기준' },
-  { label: '건당 매출', col: 1, cy: CY[2], book: true, basis: '입금 기준' },
+  { label: '건당 매출', col: 1, cy: CY[2], book: true, basis: '잔금 입금 기준' },
   { label: '공헌이익률', col: 1, cy: CY[3], book: true },
   { label: '인원', col: 1, cy: CY[4], book: true },
   { label: '인당 인건비', col: 1, cy: CY[5], book: true },
   { label: '안건 수', col: 2, cy: Y2.deals, basis: '계약 기준' },
-  { label: '안건당 공헌이익', col: 2, cy: Y2.per, book: true, basis: '입금 기준' },
+  { label: '안건당 공헌이익', col: 2, cy: Y2.per, book: true, basis: '잔금 입금 기준' },
   { label: '인건비', col: 2, cy: Y2.labor, book: true },
   { label: '기타 고정비', col: 2, cy: Y2.other, book: true },
   { label: '공헌이익', col: 3, cy: Y3.cm, book: true },
@@ -272,7 +272,7 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-neutral-800 px-5 py-3.5">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-200">
           하이라키 지도
-          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라 왼쪽 팀 지표(이번 달 값은 팀별 관리지표 탭)로 가면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약 단위(그 달 입금 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 마감 달 한 달 값입니다. +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
+          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라 왼쪽 팀 지표(이번 달 값은 팀별 관리지표 탭)로 가면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 잔금 입금 기준(그 달 잔금, 없으면 선금이 들어온 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 마감 달 한 달 값입니다. +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
         </h2>
         <p className="text-sm text-neutral-300">{red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
         <SignalLegend className="sm:ml-auto" />
@@ -329,7 +329,7 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
           })}
           {BOXES.map((b) => (
             <MapCard key={b.label} b={b} r={by.get(real(b).label)} cur={cur} cmp={cmp(real(b))} acts={actions.filter((a) => a.box === b.label)}
-              tag={real(b) !== b ? `${/^(\d+)월/.exec(by.get(real(b).label)!.note)?.[1] ?? '-'}월 ${b.label === '영업이익' ? '실제 손익' : DEAL3.includes(b.label) ? '입금 기준' : '계약 단위'}` : undefined}
+              tag={real(b) !== b ? `${/^(\d+)월/.exec(by.get(real(b).label)!.note)?.[1] ?? '-'}월 잔금 입금 기준` : undefined}
               foot={b.label === '영업이익' && cbOp && !none(cbOp) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   {cbFr && !none(cbFr) && <p className="flex items-center gap-1.5"><Dot light={cbFr.light} /><span className="text-neutral-200">{cbFr.value}</span>고정비 ÷ 공헌이익<Info align="right" up text={cbTip(cbFr)} /></p>}
@@ -345,16 +345,16 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
                     <Info align="right" up text={[sales.target && `목표: ${sales.target}`, cbTip(sales)].filter(Boolean).join('\n')} />
                   </p>}
                   {link && <p className="flex items-center gap-1">지급 연결 <span className="text-neutral-200">{link[2]}/{link[1]}건</span>
-                    <Info align="right" up text={'그 달 입금 계약 가운데 크리에이터 지급이 붙은 계약 수.\n읽는 법: 덜 붙었을수록 아직 안 잡힌 원가가 남아 계약 단위 값이 실제보다 좋게 나옵니다. 지급이 붙은 공급가가 90% 아래인 달은 지도 색을 끕니다.'} />
+                    <Info align="right" up text={'그 달 입금 계약 가운데 크리에이터 지급이 붙은 계약 수.\n읽는 법: 덜 붙었을수록 아직 안 잡힌 원가가 남아 잔금 입금 기준 값이 실제보다 좋게 나옵니다. 지급이 붙은 공급가가 90% 아래인 달은 지도 색을 끕니다.'} />
                   </p>}
                   {!none(by.get('공헌이익')) && <p className="flex items-center gap-1">참고: 통장 기준 <span className="text-neutral-200">{split(by.get('공헌이익')!.value)[0]}</span>
-                    <Info align="right" up text={'통장 기준: 그 달 입금 − 그 달 실제로 보낸 크리에이터비(월간파이낸스 정본, 현금 기준).\n읽는 법: 위 계약 단위 값보다 크면 그 달 입금 계약에 붙은 크리에이터비가 아직 덜 나간 것이라, 대체로 그 차이만큼 앞으로 나갈 돈입니다. 손익 판단은 위 계약 단위 값으로.'} />
+                    <Info align="right" up text={'통장 기준: 그 달 입금 − 그 달 실제로 보낸 크리에이터비(월간파이낸스 정본, 현금 기준).\n읽는 법: 위 잔금 입금 기준 값보다 크면 그 달 입금 계약에 붙은 크리에이터비가 아직 덜 나간 것이라, 대체로 그 차이만큼 앞으로 나갈 돈입니다. 손익 판단은 위 잔금 입금 기준 값으로.'} />
                   </p>}
                 </div>
               ) : b.label === '안건 수' && be ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   <p className="flex items-center gap-1">손익분기 <span className="text-neutral-200">월 {be}건</span>
-                    <Info align="left" up text={'한 달에 이만큼 계약해야 흑자가 되는 건수(목표와 같음).\n계산: 고정비 ÷ 공헌이익이 100%가 되는 안건 수, 계약 단위.'} />
+                    <Info align="left" up text={'한 달에 이만큼 계약해야 흑자가 되는 건수(목표와 같음).\n계산: 고정비 ÷ 공헌이익이 100%가 되는 안건 수, 잔금 입금 기준.'} />
                   </p>
                 </div>
               ) : b.label === '영업이익' && ratio && !none(ratio) ? (
@@ -370,7 +370,7 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
   )
 }
 
-const CB_TIMING = '공헌이익은 계약 단위: 그 달에 입금된 계약마다 붙은 크리에이터 지급을 송금 시점과 관계없이 모두 원가로 잡음(보류 제외, 아마네님 통과 매출 제외). 최근 달은 지급이 덜 붙어 실제보다 좋게 나올 수 있음. 주황 선은 그 달까지 3개월을 합쳐 낸 값'
+const CB_TIMING = '공헌이익은 잔금 입금 기준: 그 달에 입금된 계약마다 붙은 크리에이터 지급을 송금 시점과 관계없이 모두 원가로 잡음(보류 제외, 아마네님 통과 매출 제외). 최근 달은 지급이 덜 붙어 실제보다 좋게 나올 수 있음. 주황 선은 그 달까지 3개월을 합쳐 낸 값'
 
 /** 주간 잡이 올린 추이 파일(version 1만). 없거나 못 읽으면 null. 재무 담당자 탭도 이 파일의 deal_owner, people, actions 를 읽음 */
 export async function readTrend(): Promise<FunnelTrend | null> {
@@ -489,7 +489,7 @@ function Verdict({ tree, month }: { tree: Row[]; month?: string }) {
   const link = /입금 계약 (\d+)건 중 지급 연결 (\d+)건/.exec(op?.note ?? by.get('공헌이익(계약 단위)')?.note ?? '')
   const has = (r?: Row) => r && r.value && r.value !== '미상'
   const parts = [
-    has(op) ? `${mo}월 영업이익 ${op!.value}, ${op!.value!.startsWith('-') ? '적자' : '흑자'}입니다.` : `${mo}월은 고정비 정본 전이라 영업이익이 아직 없습니다.`,
+    has(op) ? `${mo}월 영업이익(잔금 입금 기준) ${op!.value}, ${op!.value!.startsWith('-') ? '적자' : '흑자'}입니다.` : `${mo}월은 고정비 정본 전이라 영업이익이 아직 없습니다.`,
     has(sales) && `매출 ${sales!.value}${sales!.rate != null ? `(목표의 ${sales!.rate}%)` : ''}${has(deals) ? `, 안건 ${deals!.value}${deals!.target ? `(목표 ${deals!.target.replace(' 이상', '')})` : ''}` : ''}.`,
     has(op) && op!.partial_cost && link && `크리에이터 지급이 ${link[1]}건 중 ${link[2]}건만 붙어 이익은 실제보다 높게 나올 수 있습니다.`,
   ].filter(Boolean)
@@ -511,7 +511,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
   const leads = t.leads ? Object.entries(t.leads) : null
   // 건전성 차트 한 장(지도 순서대로 골라 씀)
   const hp = (h: NonNullable<FunnelTrend['health']>[number]) => (
-    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? (t.tree ?? []).filter((r) => r.label === '매출(계약 단위)') : pick(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '그 달 입금 계약(잔금, 없으면 선금 입금 달)의 공급가 합, 통과 매출 뺌. 지도 매출 줄과 같은 값' : h.label === '안건당 공헌이익' ? '계약 단위, 그 달 입금 계약' : '공헌이익은 계약 단위, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? CB_TIMING : undefined}>
+    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? (t.tree ?? []).filter((r) => r.label === '매출(계약 단위)') : pick(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '그 달 입금 계약(잔금, 없으면 선금 입금 달)의 공급가 합, 통과 매출 뺌. 지도 매출 줄과 같은 값' : h.label === '안건당 공헌이익' ? '잔금 입금 기준' : '공헌이익은 잔금 입금 기준, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? CB_TIMING : undefined}>
       <TrendChart
         unit={h.unit}
         goal={h.unit === '%' ? h.goal * 100 : h.goal}
@@ -533,7 +533,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
           {teams ? '팀별 관리지표' : '하이라키'}
           <Info text={teams
             ? `주간 잡(brain-weekly)이 신호등과 같은 계산으로 만든 값입니다. 팀별 관리지표와 안건은 이번 달 누적이고 건수 목표는 경과일 비례${period ? `(신호등: ${period} 주간 집계)` : ''}. 마감 달 손익은 하이라키 탭`
-            : '주간 잡(brain-weekly)이 신호등과 같은 계산으로 만든 월별 값입니다. 지도와 손익은 마감 달(월간파이낸스 정본이 있는 달) 기준이고, 공헌이익은 계약 단위. 고정비, 인건비, 인원은 정본(손으로 매달 갱신)이라 정본이 없는 달은 비움. 이번 달 진도는 팀별 관리지표 탭'} />
+            : '주간 잡(brain-weekly)이 신호등과 같은 계산으로 만든 월별 값입니다. 지도와 손익은 마감 달(월간파이낸스 정본이 있는 달) 기준이고, 공헌이익은 잔금 입금 기준. 고정비, 인건비, 인원은 정본(손으로 매달 갱신)이라 정본이 없는 달은 비움. 이번 달 진도는 팀별 관리지표 탭'} />
         </h1>
         {/* 갱신 정보는 다른 탭처럼 흐린 평문 한 줄(261116 감사: 테두리 알약 3개) */}
         <p className="flex flex-wrap gap-x-3 text-xs text-neutral-500 sm:ml-auto">
