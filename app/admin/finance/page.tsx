@@ -7,6 +7,7 @@ import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
 import { ReverseTiles } from './reverse-tiles'
 import { ReverseLadder, ReverseSteps } from './reverse-steps'
+import { BAND_TEXT, BAND_TONE, ladderSets } from './reverse-sets'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
@@ -934,10 +935,6 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
 
 /** 리소스 역산(인혁 261130, 261130 시각화): 운영팀 동시 상한을 월 매출로 바꾼 값. 최근 9개월 계약의 공급가 구간 실적(resourceBands)으로
  *  ① 지금 실적과 월 최대 매출 막대 ② 수주 기준(300만 미만 35%, 인혁 261130 결정) 타일. 비포·애프터 비교는 인혁 261130 삭제 ③ 구간이 쓰는 몫과 남기는 몫(100% 막대) ④ 1명당 공헌이익 막대, 숫자 표는 접음. 261202: 이 패널은 지우고 ③④는 개요 탭 BandShare, 리소스와 담당 탭은 ReverseLive만 */
-// 구간 색: 크기 순서라 한 색의 진하기 단계(dataviz 순차). 어두운 테마는 큰 구간이 밝게, 밝은 테마는 큰 구간이 진하게
-const BAND_TONE = ['bg-blue-700 light:bg-blue-200', 'bg-blue-500 light:bg-blue-400', 'bg-blue-300 light:bg-blue-600', 'bg-blue-100 light:bg-blue-800']
-// 칸 안 % 글자: 밝은 테마가 neutral 을 뒤집어 흰색과 blue-950 으로 고정
-const BAND_TEXT = ['text-white light:text-blue-950', 'text-white light:text-blue-950', 'text-blue-950 light:text-white', 'text-blue-950 light:text-white']
 // 공급가 구간별 쓰는 몫과 남기는 몫, 1명당 공헌이익(최근 9개월 실적). 261202 리소스 역산에서 떼어 개요 탭으로(인혁 「과거 그 파트만 개요로」)
 function BandShare({ src, rates, today }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string }) {
   const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
@@ -1031,7 +1028,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     + `운영 기간: 구간별로 운영보드 시작일(섭외 시작) ~ 종료일을 크리에이터 수로 가중한 평균입니다(3월 이후 계약, ${bands.map((b, i) => `${label(b)} ${ROTATE[i]}개월`).join(', ')}). 수주 기준 비중으로 가중하면 ${rm}개월입니다. 업로드 완료 날짜가 없어 보드 종료일로 잽니다.\n`
     + `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${mixText}). 구간마다 1명당 값은 실적 그대로입니다.\n`
     + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.\n`
-    + '구간 목표 건수: 수주 기준 비중으로 상한까지 채웠을 때 한 달 건수입니다.'
+    + '구간 목표 건수: 수주 기준 비중으로 적정(상한의 75%)까지 채웠을 때 한 달 건수입니다. 「상한」 줄은 상한까지 채웠을 때입니다.'
   const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
   // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
   const seats = cnt(pool / R)
@@ -1109,31 +1106,32 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const soon = live.map((xs, i) => xs.length - running[i].length)
   // 구간 월 매출 목표(인혁 261202 「구간별 바텀업 매출타겟」) = 구간 월 리소스 ÷ 건당 크리에이터 × 건당 공급가(bandGaps). 지금 = 진행 중 공급가 합 ÷ 구간 운영 기간(같은 월 단위)
   // 모자라는 월 매출 = 목표 − 지금, 공헌이익은 진행 중엔 지급이 덜 붙어 목표 공헌이익 × 모자라는 몫
-  const stock = gaps.map((g, i) => {
+  // 목표는 적정(1인 loadOk(cap)명, 한눈에 보기 ladderSets 적정과 같은 bandGaps), 상한은 보조 줄(인혁 261203 「아래 패널도 75%」)
+  const okPool = loadOk(cap) * team.length
+  const okGaps = bandGaps(bands, TARGET_MIX, okPool, 9)
+  if (!okGaps) return null // gaps 와 같은 조건이라 여기서 빠지지 않음
+  const stock = okGaps.map((g, i) => {
     const nowN = running[i].length
     const nowSale = running[i].reduce((a, { s }) => a + s, 0) / ROTATE[i]
     const sale = Math.max(0, g.goal.supply - nowSale)
+    const hiN = gaps[i].goal.n, hiSale = Math.max(0, gaps[i].goal.supply - nowSale)
     const empty = g.goal.supply ? sale / g.goal.supply : 0
     // 줄 표시는 안건 수(인혁 261202 「금액 말고 안건 수로, 대략 우선순위 파악용」). 지금 = 지금 잡힌 건수(진행 중 + 곧 시작, 「÷ 2개월」은 인혁 261202 「진행·섭외 5건인데 왜 월 1건」로 뺌)
     // 목표 = 동시에 돌아가는 건수(월 건수 × 운영 기간), 막대 = 지금 ÷ 목표
     const held = live[i].length, goalN = g.goal.n * ROTATE[i]
-    return { nowN, held, goalN, goal: g.goal, ratio: goalN ? held / goalN : 0, sale, cm: g.goal.cm * empty }
+    return { nowN, held, goalN, goal: g.goal, ratio: goalN ? held / goalN : 0, sale, cm: g.goal.cm * empty, hiN, hiSale }
   })
   // 줄마다 목표 = 1(눈금이 한 세로줄), 막대 = 지금 ÷ 목표. 목표를 넘는 구간이 있으면 축을 그만큼 늘림
   const gapAxis = Math.max(1, ...stock.map((x) => x.ratio)) * 1.08
   const gapAt = (x: number) => `${(100 * x) / gapAxis}%`
   const short = (i: number) => stock.slice(i).reduce((a, x) => a + x.sale, 0)
+  const hiShort = stock.reduce((a, x) => a + x.hiSale, 0)
   // 역산 과정 넘김에 넘길 값: 구간 지금 월 매출(진행 중 공급가 ÷ 구간 운영 기간), 목표 합과 최대
   const nowSales = running.map((xs, i) => xs.reduce((a, { s }) => a + s, 0) / ROTATE[i])
-  const nowSum = nowSales.reduce((a, b) => a + b, 0), goalSum = gaps.reduce((a, g) => a + g.goal.supply, 0), goalMax = Math.max(...gaps.map((g) => g.goal.supply))
-  const stepBands = gaps.map((g, i) => {
-    const hpd = bands[i].n ? bands[i].heads / bands[i].n : 0
-    return {
-      label: label(bands[i]), tone: BAND_TONE[i], text: BAND_TEXT[i], heads: g.goal.heads, hpd, rot: ROTATE[i], mix: TARGET_MIX[i], slots: hpd * ROTATE[i], seats: g.goal.heads * ROTATE[i], deals: g.goal.n,
-      perDeal: bands[i].n ? won2(bands[i].supply / bands[i].n) : '-', sales: eok(g.goal.supply), salesPct: goalMax ? (100 * g.goal.supply) / goalMax : 0,
-      now: eok(nowSales[i]), nowPct: goalMax ? Math.min(100, (100 * nowSales[i]) / goalMax) : 0, nowRatio: g.goal.supply ? nowSales[i] / g.goal.supply : 0, gap: eok(stock[i].sale), gapV: stock[i].sale,
-    }
-  })
+  const nowSum = nowSales.reduce((a, b) => a + b, 0)
+  // 한눈에 보기, 단계별 보기 값(인혁 261203 「75%로 병기」): 적정 한 벌이 목표, 상한 한 벌은 보조 줄(reverse-sets.ts)
+  const sets = ladderSets(bands, nowSales, cap, team.length, label)
+  if (!sets) return null // gaps, max 와 같은 조건이라 여기서 빠지지 않음
   const first = stock.some((x) => x.cm > 0) ? stock.findIndex((x) => x.cm === Math.max(...stock.map((y) => y.cm))) : -1
   // 지금 쓰는 몫: 안건 수, 크리에이터(진행 중, 인원 미상은 1명) / 남기는 몫: 공헌이익(최근 9개월)
   const headsOf = (xs: { x: Deal }[]) => xs.reduce((a, { x }) => a + dealHeads(x), 0)
@@ -1154,7 +1152,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const total = running.reduce((a, xs) => a + xs.length, 0)
   const tip = '지금: 운영보드 상태 「진행 중」 안건입니다(운영 리소스 표 펼침과 같은 목록). 곧 시작(진행 전, 섭외 중)은 따로 셉니다.\n'
     + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다.\n'
-    + `목표: 운영 상한 ${pool}명이 운영 기간 ${rm}개월마다 비니 월 리소스 ${seats}명. 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나누고, 구간 월 리소스 ÷ 건당 크리에이터 = 월 건수, × 건당 공급가 = 월 매출 목표입니다. 건당 값은 최근 9개월 실적입니다.\n`
+    + `목표: 운영 적정 ${okPool}명(1인 ${loadOk(cap)}명, 상한 ${pool}명의 75%)이 운영 기간 ${rm}개월마다 비니 월 리소스 ${cnt(okPool / R)}명. 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나누고, 구간 월 리소스 ÷ 건당 크리에이터 = 월 건수, × 건당 공급가 = 월 매출 목표입니다. 건당 값은 최근 9개월 실적입니다.\n`
     + `구간 줄: 지금 잡힌 건수(진행 중 + 곧 시작)와 동시 목표(월 수주 목표 × 구간 운영 기간)를 안건 수로 대략 비교합니다.\n`
     + `이번 달 수주: 계약일이 이번 달인 서명된 계약(유니크코드 있음, 서명 전 계약은 빠짐)을 공급가 구간별로 센 건수이고, 월 목표는 위 월 수주 목표입니다.\n`
     + `모자라는 월 매출(위 한 줄): 구간마다 목표 월 매출 − 진행 중 공급가 합 ÷ 구간 운영 기간을 더한 값입니다.\n`
@@ -1191,7 +1189,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
       <ReverseTiles tiles={tiles} />
 
       {/* 한눈에 보기(인혁 261203 「이 화면이 관건」): 자리 → 구간 배분 → 월 리소스 → 월 수주 → 월 매출 목표 → 지금 → 부족분 */}
-      <ReverseLadder team={team.length} cap={cap} pool={pool} deals={max.deals} total={eok(goalSum)} nowTotal={eok(nowSum)} short={eok(short(0))} bands={stepBands} />
+      <ReverseLadder team={team.length} nowTotal={eok(nowSum)} ok={sets.ok} hi={sets.hi} />
 
       <div className="space-y-3">
         <p className="text-sm text-neutral-300">
@@ -1203,11 +1201,11 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
         </p>
         {short(0) > 0 && (
           <p className="text-sm text-neutral-300">
-            모자라는 월 <b className="font-semibold text-neutral-50">{eok(short(0))}</b>
+            모자라는 월 <b className="font-semibold text-neutral-50">{eok(short(0))}</b><span className="text-neutral-500">(상한 기준 {eok(hiShort)})</span>
             {short(2) > 0 ? <> 중 <b className="font-semibold text-neutral-50">{eok(short(2))}</b>이 {man(bands[2].lo)} 원 이상입니다</> : '입니다'}
           </p>
         )}
-        {stock.map(({ nowN, held, goalN, goal: g, ratio }, i) => {
+        {stock.map(({ nowN, held, goalN, goal: g, ratio, hiN }, i) => {
           const per = bands[i].n ? bands[i].supply / bands[i].n : 0
           const d = goalN - held
           return (
@@ -1224,9 +1222,9 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
                 <span className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: gapAt(1) }} title={`목표 월 ${won2(g.supply)} = 월 ${g.n.toFixed(1)}건 × 건당 ${won2(per)}, 크리에이터 월 ${cnt(g.heads)}명`} />
               </span>
               <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
-                <span className="tabular-nums text-neutral-200">지금 {held}건 / 목표 {Math.round(goalN)}건 <span className="text-neutral-500">(진행 중 {nowN}{soon[i] > 0 ? `, 곧 시작 ${soon[i]}` : ''})</span></span>
+                <span className="tabular-nums text-neutral-200">지금 {held}건 / 목표 {Math.round(goalN)}건 <span className="text-neutral-500">(진행 중 {nowN}{soon[i] > 0 ? `, 곧 시작 ${soon[i]}` : ''}, 상한 {Math.round(hiN * ROTATE[i])}건)</span></span>
                 <span className="tabular-nums text-neutral-400">{Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건` : `목표보다 ${Math.round(-d)}건 많음`}</span>
-                <span className="basis-full tabular-nums text-neutral-300" title={`계약일이 ${ym}인 서명된 계약(유니크코드 있음)`}>이번 달 수주 {signed[i]}건 / 월 목표 {Math.round(g.n)}건</span>
+                <span className="basis-full tabular-nums text-neutral-300" title={`계약일이 ${ym}인 서명된 계약(유니크코드 있음)`}>이번 달 수주 {signed[i]}건 / 월 목표 {Math.round(g.n)}건 <span className="text-neutral-500">(상한 {Math.round(hiN)}건)</span></span>
                 <span className="basis-full tabular-nums text-neutral-500">목표 = 월 {Math.round(g.n)}건 수주 × 운영 {ROTATE[i]}개월, 건당 {won2(per)}, 월 {eok(g.supply)}, 크리에이터 월 {Math.round(g.heads)}명</span>
               </span>
             </summary>
@@ -1310,8 +1308,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
       <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
         <summary className="cursor-pointer text-xs text-neutral-400">역산 과정 단계별로 보기</summary>
         <div className="mt-3">
-          <ReverseSteps team={team.length} cap={cap} pool={pool} avg={pool / max.deals} deals={max.deals} total={eok(goalSum)} nowTotal={eok(nowSum)} short={eok(short(0))}
-            bands={stepBands} />
+          <ReverseSteps team={team.length} avg={pool / max.deals} nowTotal={eok(nowSum)} ok={sets.ok} hi={sets.hi} />
         </div>
       </details>
       <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
