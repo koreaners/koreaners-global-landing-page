@@ -134,7 +134,7 @@ const TEAM_BOX: [number, string, [string, string[]][]][] = [
 // 팀 상자 색: Sales 파랑, Ops 보라, 전략실 분홍(노션 구조도의 주황·초록은 신호등과 헷갈려 바꿈). [상자, 팀 이름]
 const TONE: Record<string, [string, string]> = {
   공동: ['border-neutral-700', 'text-neutral-400'], // 공동 결과는 어느 팀 색도 아님
-  'Sales/PM': ['border-sky-800', 'text-sky-300'], Ops: ['border-violet-800 bg-violet-950/30', 'text-violet-300'], 전략실: ['border-pink-800 bg-pink-950/30', 'text-pink-300'], // 인혁 261203: 신호등 노랑·초록과 안 겹치게 파랑·보라·분홍
+  'Sales/PM': ['border-sky-800', 'text-sky-300'], Ops: ['border-violet-800', 'text-violet-300'], 전략실: ['border-pink-800', 'text-pink-300'], // 인혁 261203: 신호등 노랑·초록과 안 겹치게 파랑·보라·분홍
 }
 // 옛 팀 이름(노션 「하이라키 액션」 팀 칸 등에 남은 값) -> 지금 묶음 이름
 const TEAM_ALIAS: Record<string, string> = { 영업팀: 'Sales/PM', 운영팀: 'Ops', '영업팀, 운영팀 공동': '공동' }
