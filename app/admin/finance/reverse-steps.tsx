@@ -70,26 +70,26 @@ export function ReverseLadder({ team, nowTotal, ok, hi }: { team: number; nowTot
   ))
   return (
     <div className="space-y-3 overflow-x-auto rounded-xl border border-neutral-800 p-4">
-      <p className="text-sm text-neutral-300">한눈에 보기 <span className="text-neutral-500">운영 자리 적정 {ok.pool}명(1인 {ok.cap}명), 상한 {hi.pool}명(1인 {hi.cap}명)이 구간별 월 매출이 되기까지, 위에서 아래로</span></p>
+      <p className="text-sm text-neutral-300">한눈에 보기 <span className="text-neutral-500">캐파 {ok.pool}석(1인 {ok.cap}석), 상한 {hi.pool}석(1인 {hi.cap}석)이 구간별 월 매출이 되기까지, 위에서 아래로</span></p>
       <div className="min-w-[52rem]">
         <div className={`${row} pb-1`}><span />{bands.map((b) => <span key={b.label} className="text-center text-xs font-semibold text-neutral-300">{b.label}</span>)}<span className="text-right text-xs text-neutral-500">합계</span></div>
 
-        <div className={row}>{stage(1, '동시 자리', `운영 ${team}명 × 1인 적정 ${ok.cap}명`)}
-          <span className="col-span-4 flex h-10 items-center justify-center self-center rounded-lg bg-neutral-700/70 text-sm font-semibold text-neutral-50 ring-1 ring-neutral-600">동시에 맡을 수 있는 크리에이터 적정 {ok.pool}명(1인 {ok.cap}명), 상한 {hi.pool}명(1인 {hi.cap}명)</span>{tot(`${nf(ok.pool)}명`, `${nf(hi.pool)}명`)}</div>
+        <div className={row}>{stage(1, '캐파', `운영 ${team}명 × 1인 ${ok.cap}석`)}
+          <span className="col-span-4 flex h-10 items-center justify-center self-center rounded-lg bg-neutral-700/70 text-sm font-semibold text-neutral-50 ring-1 ring-neutral-600">동시에 맡을 수 있는 크리에이터 캐파 {ok.pool}석(1인 {ok.cap}석), 상한 {hi.pool}석(1인 {hi.cap}석)</span>{tot(`${nf(ok.pool)}석`, `${nf(hi.pool)}석`)}</div>
         {/* 갈라짐: 한 상자에서 네 구간 줄기로 */}
-        <div className={row}>{via(`안건 비중 ${bands.map((b) => Math.round(b.mix * 100)).join('·')}%로 나눔, 큰 구간은 인원이 많고 오래 걸려 자리를 더 씀`)}
+        <div className={row}>{via(`안건 비중 ${bands.map((b) => Math.round(b.mix * 100)).join('·')}%로 나눔, 큰 구간은 인원이 많고 오래 걸려 석을 더 씀`)}
           <span className="relative col-span-4 h-12">
             <svg aria-hidden className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 400 48">
               {bands.map((_, i) => <path key={i} d={`M200 0 C200 26, ${50 + i * 100} 22, ${50 + i * 100} 48`} className={STROKE[i]} strokeWidth="2.5" fill="none" vectorEffect="non-scaling-stroke" />)}
             </svg>
           </span><span /></div>
-        <div className={row}>{stage(2, '구간별 자리', '구간 안건이 동시에 차지하는 자리')}{boxes(bands.map((b) => b.seats), (i) => `${n1(bands[i].seats)}명`, (i) => `${nf(hi.bands[i].seats)}명`, (i) => `안건 ${Math.round(bands[i].mix * 100)}%`)}{tot(`${nf(ok.pool)}명`, `${nf(hi.pool)}명`)}</div>
-        <div className={row}>{via('÷ 운영 기간(안건 하나가 자리를 잡는 기간)')}{pipes((b) => `÷ ${b.rot}개월`)}<span /></div>
-        <div className={row}>{stage(3, '월 리소스', '한 달에 새로 비는 자리')}{boxes(bands.map((b) => b.heads), (i) => `${n1(bands[i].heads)}명`, (i) => `${nf(hi.bands[i].heads)}명`)}{tot(`${n1(okH)}명`, `${nf(hiH)}명`)}</div>
+        <div className={row}>{stage(2, '구간별 캐파', '구간 안건이 동시에 차지하는 석')}{boxes(bands.map((b) => b.seats), (i) => `${n1(bands[i].seats)}석`, (i) => `${nf(hi.bands[i].seats)}석`, (i) => `안건 ${Math.round(bands[i].mix * 100)}%`)}{tot(`${nf(ok.pool)}석`, `${nf(hi.pool)}석`)}</div>
+        <div className={row}>{via('÷ 운영 기간(안건 하나가 석을 잡는 기간)')}{pipes((b) => `÷ ${b.rot}개월`)}<span /></div>
+        <div className={row}>{stage(3, '월 빈 석', '한 달에 새로 비는 석')}{boxes(bands.map((b) => b.heads), (i) => `${n1(bands[i].heads)}석`, (i) => `${nf(hi.bands[i].heads)}석`)}{tot(`${n1(okH)}석`, `${nf(hiH)}석`)}</div>
         <div className={row}>{via('÷ 건당 크리에이터(최근 9개월 실적)')}{pipes((b) => `÷ ${b.hpd.toFixed(1)}명`)}<span /></div>
         <div className={row}>{stage(4, '월 수주 목표', '매달 새로 따야 하는 계약')}{boxes(bands.map((b) => b.deals), (i) => `${nf(bands[i].deals)}건`, (i) => `${nf(hi.bands[i].deals)}건`, (i) => `주 ${nf(bands[i].deals / 4.3)}건`)}{tot(`${nf(ok.deals)}건`, `${nf(hi.deals)}건`)}</div>
         <div className={row}>{via('× 건당 공급가(최근 9개월 실적)')}{pipes((b) => `× ${b.perDeal}`)}<span /></div>
-        <div className={row}>{stage(5, '월 매출 목표', `운영팀이 적정(상한의 ${Math.round((100 * ok.cap) / hi.cap)}%)만큼 찼을 때`)}{boxes(bands.map((b) => b.salesPct), (i) => bands[i].sales, (i) => hi.bands[i].sales)}{tot(ok.total, hi.total, true)}</div>
+        <div className={row}>{stage(5, '월 매출 목표', `운영팀이 캐파(상한의 ${Math.round((100 * ok.cap) / hi.cap)}%)만큼 찼을 때`)}{boxes(bands.map((b) => b.salesPct), (i) => bands[i].sales, (i) => hi.bands[i].sales)}{tot(ok.total, hi.total, true)}</div>
         <div className={row}>{via('지금 진행 중 안건과 비교(공급가 ÷ 운영 기간)')}{pipes(() => '지금은?')}<span /></div>
         {/* ⑥ 목표 = 상자 전체, 초록 = 지금 채운 몫, 오른쪽 = 모자라는 금액 */}
         <div className={row}>{stage(6, '지금과 부족분', '초록 = 지금 채운 몫')}
@@ -104,7 +104,7 @@ export function ReverseLadder({ team, nowTotal, ok, hi }: { team: number; nowTot
           ))}
           <span className="self-center text-right tabular-nums"><span className="block text-[11px] text-neutral-400">지금 {nowTotal}</span><b className="block text-lg font-semibold text-blue-300 light:text-blue-700">+{ok.short}</b><span className="block text-[11px] text-neutral-400">상한 +{hi.short}</span></span></div>
       </div>
-      <p className="text-xs text-neutral-500">큰 숫자는 적정(1인 {ok.cap}명) 목표, 작은 「상한」 줄은 1인 {hi.cap}명일 때 값입니다. 막대는 같은 단계 안 비교, ⑥ 상자 하나가 그 구간 적정 월 매출 목표이고 초록이 지금 채운 몫입니다.</p>
+      <p className="text-xs text-neutral-500">큰 숫자는 캐파(1인 {ok.cap}석) 목표, 작은 「상한」 줄은 1인 {hi.cap}석일 때 값입니다. 막대는 같은 단계 안 비교, ⑥ 상자 하나가 그 구간 캐파 월 매출 목표이고 초록이 지금 채운 몫입니다.</p>
     </div>
   )
 }
@@ -117,11 +117,11 @@ export function ReverseSteps({ team, avg, nowTotal, ok, hi }: { team: number; av
   const top = bands.reduce((a, b, i) => (b.gapV > bands[a].gapV ? i : a), 0)
   const f1 = (x: number) => x.toFixed(1)
   const T: [string, ReactNode][] = [
-    ['운영팀이 동시에 맡을 수 있는 자리', <>운영 {team}명 × 1인 적정 {cap}명 = <b>{pool}칸</b>(상한 1인 {hi.cap}명이면 {hi.pool}칸). 점 하나가 크리에이터 1명을 맡는 자리이고 한 줄이 운영 1명입니다. 목표는 적정 자리로 잡고, 상한이 운영팀이 낼 수 있는 매출의 한계입니다.</>],
-    ['계약 1건은 자리를 몇 칸 쓰나', <>계약 1건은 <b>건당 크리에이터 × 운영 기간</b>만큼 자리를 씁니다(칸·월). {bands[0].label}은 {f1(bands[0].slots)}칸, {bands[3].label}은 <b>{f1(bands[3].slots)}칸</b>입니다. 건당 인원은 최근 9개월 실적, 기간은 운영보드 시작~종료일입니다.</>],
-    ['그래서 한 달에 몇 건 받을 수 있나', <>수주 비중({bands.map((b) => `${Math.round(b.mix * 100)}%`).join(' · ')})대로 섞으면 계약 1건이 평균 <b>{f1(avg)}칸</b>을 씁니다. {pool}칸 ÷ {f1(avg)}칸 = <b>월 {Math.round(deals)}건</b>, 이게 월 수주 목표입니다(상한 {hi.pool}칸이면 월 {Math.round(hi.deals)}건). 덜 받으면 자리가 남고, 더 받으면 넘칩니다.</>],
-    ['구간으로 쪼개기', <>{Math.round(deals)}건을 같은 비중으로 나누면 <b>{bands.map((b) => Math.round(b.deals)).join(' · ')}건</b>(주 약 {bands.map((b) => Math.round(b.deals / 4.3)).join(' · ')}건, 상한이면 {hi.bands.map((b) => Math.round(b.deals)).join(', ')}건). 점 색은 그 건들이 차지하는 자리이고, {bands[3].label}은 {Math.round(bands[3].deals)}건인데 {Math.round(bands[3].seats)}칸을 씁니다.</>],
-    ['건수 × 건당 공급가 = 월 매출 목표', <>구간마다 월 수주 × 건당 공급가(최근 실적)를 곱하면 <b>월 {total}</b>입니다(상한 {hi.total}). 같은 자리로 큰 돈을 내는 구간이 큰 몫을 가져갑니다.</>],
+    ['운영팀 캐파', <>운영 {team}명 × 1인 {cap}석 = <b>캐파 {pool}석</b>(상한 1인 {hi.cap}석이면 {hi.pool}석). 점 하나가 크리에이터 1명이 차지하는 1석이고 한 줄이 운영 1명입니다. 목표는 캐파로 잡고, 상한이 운영팀이 낼 수 있는 매출의 한계입니다.</>],
+    ['계약 1건은 몇 석을 쓰나', <>계약 1건은 <b>건당 크리에이터 × 운영 기간</b>만큼 석을 씁니다(석·월). {bands[0].label}은 {f1(bands[0].slots)}석, {bands[3].label}은 <b>{f1(bands[3].slots)}석</b>입니다. 건당 인원은 최근 9개월 실적, 기간은 운영보드 시작~종료일입니다.</>],
+    ['그래서 한 달에 몇 건 받을 수 있나', <>수주 비중({bands.map((b) => `${Math.round(b.mix * 100)}%`).join(' · ')})대로 섞으면 계약 1건이 평균 <b>{f1(avg)}석</b>을 씁니다. {pool}석 ÷ {f1(avg)}석 = <b>월 {Math.round(deals)}건</b>, 이게 월 수주 목표입니다(상한 {hi.pool}석이면 월 {Math.round(hi.deals)}건). 덜 받으면 석이 남고, 더 받으면 넘칩니다.</>],
+    ['구간으로 쪼개기', <>{Math.round(deals)}건을 같은 비중으로 나누면 <b>{bands.map((b) => Math.round(b.deals)).join(' · ')}건</b>(주 약 {bands.map((b) => Math.round(b.deals / 4.3)).join(' · ')}건, 상한이면 {hi.bands.map((b) => Math.round(b.deals)).join(', ')}건). 점 색은 그 건들이 차지하는 석이고, {bands[3].label}은 {Math.round(bands[3].deals)}건인데 {Math.round(bands[3].seats)}석을 씁니다.</>],
+    ['건수 × 건당 공급가 = 월 매출 목표', <>구간마다 월 수주 × 건당 공급가(최근 실적)를 곱하면 <b>월 {total}</b>입니다(상한 {hi.total}). 같은 석으로 큰 돈을 내는 구간이 큰 몫을 가져갑니다.</>],
     ['지금과 비교하면', <>초록은 지금 진행 중 안건의 월 매출(공급가 ÷ 운영 기간)이고 합은 <b>{nowTotal}</b>, 모자라는 금액은 <b>{short}</b>입니다(상한 기준 {hi.short}). 가장 큰 구멍은 <b>{bands[top].label} {bands[top].gap}</b>, 월 {Math.round(bands[top].deals)}건(주 약 {Math.round(bands[top].deals / 4.3)}건)이 목표입니다.</>],
   ]
   // 점 주인: 구간 자리 수를 반올림하고 끝 구간에서 합을 pool 에 맞춤
@@ -154,7 +154,7 @@ export function ReverseSteps({ team, avg, nowTotal, ok, hi }: { team: number; av
                   <i className={`rounded ${b.tone}`} style={{ width: `${Math.max(12, b.rot * 36)}px`, height: `${Math.max(8, (b.hpd / Math.max(...bands.map((x) => x.hpd))) * 100)}px` }} />
                   <span className="mt-1 text-neutral-300">{b.label}</span>
                   <span className="text-neutral-500">{f1(b.hpd)}명 × {b.rot}개월</span>
-                  <b className="text-base tabular-nums text-neutral-50">{f1(b.slots)}칸</b>
+                  <b className="text-base tabular-nums text-neutral-50">{f1(b.slots)}석</b>
                 </div>
               ))}
             </div>
@@ -168,7 +168,7 @@ export function ReverseSteps({ team, avg, nowTotal, ok, hi }: { team: number; av
                   <span className="tabular-nums text-neutral-500">{Math.round(b.mix * 100)}% × {f1(b.slots)} = {(b.mix * b.slots).toFixed(2)}</span>
                 </div>
               ))}
-              <p className="border-t border-neutral-800 pt-2 text-sm text-neutral-300">계약 1건 평균 <b className="text-neutral-50">{f1(avg)}칸</b> · {pool}칸 ÷ {f1(avg)}칸 = <b className="text-neutral-50">월 {Math.round(deals)}건</b> <span className="text-neutral-500">(상한 {hi.pool}칸이면 월 {Math.round(hi.deals)}건)</span></p>
+              <p className="border-t border-neutral-800 pt-2 text-sm text-neutral-300">계약 1건 평균 <b className="text-neutral-50">{f1(avg)}석</b> · {pool}석 ÷ {f1(avg)}석 = <b className="text-neutral-50">월 {Math.round(deals)}건</b> <span className="text-neutral-500">(상한 {hi.pool}석이면 월 {Math.round(hi.deals)}건)</span></p>
               <div className="flex flex-wrap gap-1 pt-1">{chips.map((b, i) => <i key={i} className={`size-3 rounded-sm ${bands[b].tone}`} />)}</div>
             </div>
           )}
