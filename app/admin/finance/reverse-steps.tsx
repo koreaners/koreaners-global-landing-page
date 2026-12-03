@@ -17,8 +17,8 @@ export function ReverseLadder({ team, nowTotal, ok, hi }: { team: number; nowTot
   const bands = ok.bands
   const top = bands.reduce((a, b, i) => (b.gapV > bands[a].gapV ? i : a), 0)
   const nf = (x: number) => Math.round(x).toLocaleString('ko-KR')
-  // 적정 자리, 크리에이터 수는 상한 값이 100 미만이면 소수 한 자리(상한 × 0.75라 정수로 안 떨어짐)
-  const n1 = (x: number, ref: number) => (ref < 100 ? x.toFixed(1) : nf(x))
+  // 적정 자리, 크리에이터 수는 100 미만이면 소수 한 자리(상한 × 0.75라 정수로 안 떨어짐)
+  const n1 = (x: number) => (x < 100 ? x.toFixed(1) : nf(x))
   const [okH, hiH] = [ok, hi].map((s) => s.bands.reduce((a, b) => a + b.heads, 0))
   const row = 'grid grid-cols-[11rem_repeat(4,minmax(0,1fr))_5.5rem] gap-x-3'
   // 왼쪽 세로 줄: 단계 번호 원을 세로선이 잇는다(연결 줄에서도 선이 끊기지 않게 같은 왼쪽 여백)
@@ -74,7 +74,7 @@ export function ReverseLadder({ team, nowTotal, ok, hi }: { team: number; nowTot
       <div className="min-w-[52rem]">
         <div className={`${row} pb-1`}><span />{bands.map((b) => <span key={b.label} className="text-center text-xs font-semibold text-neutral-300">{b.label}</span>)}<span className="text-right text-xs text-neutral-500">합계</span></div>
 
-        <div className={row}>{stage(1, '동시 자리', `운영 ${team}명 × 1인 적정 ${ok.cap}명(상한 ${hi.cap}명)`)}
+        <div className={row}>{stage(1, '동시 자리', `운영 ${team}명 × 1인 적정 ${ok.cap}명`)}
           <span className="col-span-4 flex h-10 items-center justify-center self-center rounded-lg bg-neutral-700/70 text-sm font-semibold text-neutral-50 ring-1 ring-neutral-600">동시에 맡을 수 있는 크리에이터 적정 {ok.pool}명(1인 {ok.cap}명), 상한 {hi.pool}명(1인 {hi.cap}명)</span>{tot(`${nf(ok.pool)}명`, `${nf(hi.pool)}명`)}</div>
         {/* 갈라짐: 한 상자에서 네 구간 줄기로 */}
         <div className={row}>{via(`안건 비중 ${bands.map((b) => Math.round(b.mix * 100)).join('·')}%로 나눔, 큰 구간은 인원이 많고 오래 걸려 자리를 더 씀`)}
@@ -83,9 +83,9 @@ export function ReverseLadder({ team, nowTotal, ok, hi }: { team: number; nowTot
               {bands.map((_, i) => <path key={i} d={`M200 0 C200 26, ${50 + i * 100} 22, ${50 + i * 100} 48`} className={STROKE[i]} strokeWidth="2.5" fill="none" vectorEffect="non-scaling-stroke" />)}
             </svg>
           </span><span /></div>
-        <div className={row}>{stage(2, '구간별 자리', '구간 안건이 동시에 차지하는 자리')}{boxes(bands.map((b) => b.seats), (i) => `${n1(bands[i].seats, hi.bands[i].seats)}명`, (i) => `${nf(hi.bands[i].seats)}명`, (i) => `안건 ${Math.round(bands[i].mix * 100)}%`)}{tot(`${nf(ok.pool)}명`, `${nf(hi.pool)}명`)}</div>
+        <div className={row}>{stage(2, '구간별 자리', '구간 안건이 동시에 차지하는 자리')}{boxes(bands.map((b) => b.seats), (i) => `${n1(bands[i].seats)}명`, (i) => `${nf(hi.bands[i].seats)}명`, (i) => `안건 ${Math.round(bands[i].mix * 100)}%`)}{tot(`${nf(ok.pool)}명`, `${nf(hi.pool)}명`)}</div>
         <div className={row}>{via('÷ 운영 기간(안건 하나가 자리를 잡는 기간)')}{pipes((b) => `÷ ${b.rot}개월`)}<span /></div>
-        <div className={row}>{stage(3, '월 리소스', '한 달에 새로 비는 자리')}{boxes(bands.map((b) => b.heads), (i) => `${n1(bands[i].heads, hi.bands[i].heads)}명`, (i) => `${nf(hi.bands[i].heads)}명`)}{tot(`${n1(okH, hiH)}명`, `${nf(hiH)}명`)}</div>
+        <div className={row}>{stage(3, '월 리소스', '한 달에 새로 비는 자리')}{boxes(bands.map((b) => b.heads), (i) => `${n1(bands[i].heads)}명`, (i) => `${nf(hi.bands[i].heads)}명`)}{tot(`${n1(okH)}명`, `${nf(hiH)}명`)}</div>
         <div className={row}>{via('÷ 건당 크리에이터(최근 9개월 실적)')}{pipes((b) => `÷ ${b.hpd.toFixed(1)}명`)}<span /></div>
         <div className={row}>{stage(4, '월 수주 목표', '매달 새로 따야 하는 계약')}{boxes(bands.map((b) => b.deals), (i) => `${nf(bands[i].deals)}건`, (i) => `${nf(hi.bands[i].deals)}건`, (i) => `주 ${nf(bands[i].deals / 4.3)}건`)}{tot(`${nf(ok.deals)}건`, `${nf(hi.deals)}건`)}</div>
         <div className={row}>{via('× 건당 공급가(최근 9개월 실적)')}{pipes((b) => `× ${b.perDeal}`)}<span /></div>
