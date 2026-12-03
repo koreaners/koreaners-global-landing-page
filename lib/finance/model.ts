@@ -478,7 +478,8 @@ export const isDead = (p: Payout) => {
 
 // 리소스 역산(인혁 261130): 계약 공급가 구간 하한(원화, 하한 포함 상한 미포함)과 안건 운영 기간(월). 저가 = 첫 구간
 export const BANDS = [0, 3_000_000, 10_000_000, 30_000_000]
-export const ROTATE_MONTHS = 2
+// 운영 기간 1.2개월(인혁 261203): 3월 이후 계약 운영보드 시작일(섭외 시작) ~ 종료일 평균 36일(143건). 자리 회전이라 중앙값(27일) 아닌 평균. 업로드 완료 신호가 없어 보드 종료일 기준
+export const ROTATE_MONTHS = 1.2
 export type Band = { lo: number; hi: number | null; n: number; heads: number; solo: number; supply: number; cm: number }
 
 /** 리소스 역산 구간 표: 계약일이 이번 달 − 10 ~ 이번 달 − 2(9개월, 지급이 덜 붙은 최근 두 달 제외)이고 살아 있는 지급이 1건 이상 붙은 매출 계약을
