@@ -31,7 +31,7 @@ const TABS = [
   ['calendar', '자금 캘린더'],
   ['contracts', '안건'],
   ['creators', '크리에이터'],
-  ['owners', '캐파와 담당'], // 운영 캐파, 캐파 역산, 담당자별 계약(인혁 261130 이름 변경, 키 유지)
+  ['owners', '캐파와 담당'], // 운영 캐파, 매출 바텀업, 담당자별 계약(인혁 261130 이름 변경, 키 유지)
   ['basis', '기준'],
   ['funnel', '하이라키'], // 경영진용 마감 달 지도(구 지표 모니터링, 키 유지)
   ['teams', '팀별 관리지표'], // 팀장용 이번 달 진도(261130 분리)
@@ -1159,7 +1159,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n'
     + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 상한 ${pool}석. 지금 받은 안건의 1명당 공급가로 꽉 채웠을 때 월 매출입니다.\n\n` + capTip
   return (
-    <Panel id="reverse" title={<span className="flex items-center gap-1.5">캐파 역산 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
+    <Panel id="reverse" title={<span className="flex items-center gap-1.5">매출 바텀업 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
