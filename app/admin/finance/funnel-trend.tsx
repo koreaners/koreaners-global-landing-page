@@ -254,6 +254,7 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
   const ratio = by.get('고정비 ÷ 공헌이익')
   // 계약 단위(현금 기준의 송금 시차를 뺀 값): 같은 달 입금 계약에 붙은 지급 전부를 원가로
   const [cbOp, cbFr] = [by.get('영업이익(계약 단위)'), by.get('고정비 ÷ 공헌이익(계약 단위)')]
+  const sales = by.get('매출(계약 단위)') // 공헌이익 칸 아래 한 줄(인혁 261203 「매출도 있어야」), 칸은 노션 구조도 그대로
   // 공헌이익 쪽 금액 칸은 전부 계약 단위가 큰 숫자(인혁 261123: 현금 공헌이익 − 고정비가 영업이익과 안 맞아 노이즈), 통장 기준은 영업이익 칸 참고 한 줄
   const real = (b: MapBox) => {
     const k = `${b.label}(계약 단위)`
@@ -338,8 +339,11 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
                     </p>
                   )}
                 </div>
-              ) : b.label === '공헌이익' && real(b) !== b && (link || !none(by.get('공헌이익'))) ? (
+              ) : b.label === '공헌이익' && real(b) !== b && (link || !none(by.get('공헌이익')) || !none(sales)) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
+                  {sales && !none(sales) && <p className="flex items-center gap-1.5"><Dot light={sales.light} />매출 <span className="text-neutral-200">{split(sales.value)[0]}</span>{sales.target && <span>/ 목표 {sales.target.replace(' 이상', '')}</span>}
+                    <Info align="right" up text={cbTip(sales)} />
+                  </p>}
                   {link && <p className="flex items-center gap-1">지급 연결 <span className="text-neutral-200">{link[2]}/{link[1]}건</span>
                     <Info align="right" up text={'그 달 입금 계약 가운데 크리에이터 지급이 붙은 계약 수.\n읽는 법: 덜 붙었을수록 아직 안 잡힌 원가가 남아 계약 단위 값이 실제보다 좋게 나옵니다. 지급이 붙은 공급가가 90% 아래인 달은 지도 색을 끕니다.'} />
                   </p>}
@@ -461,7 +465,7 @@ function Summary({ rows, tree, only }: { rows: Row[]; tree: Row[]; only: string[
   const mon = (r?: Row) => /^(\d+)월/.exec(r?.note ?? '')?.[1]
   const op = tr.get('영업이익(계약 단위)')
   const lines: [string, string, (Row | undefined)[]][] = [
-    ['손익', `${mon(op) ?? '-'}월 입금 계약, 계약 단위`, [op, tr.get('고정비 ÷ 공헌이익(계약 단위)'), tr.get('안건당 공헌이익(계약 단위)')]],
+    ['손익', `${mon(op) ?? '-'}월 입금 계약, 계약 단위`, [tr.get('매출(계약 단위)'), op, tr.get('고정비 ÷ 공헌이익(계약 단위)'), tr.get('안건당 공헌이익(계약 단위)')]],
     ['안건', '이번 달 누적, 목표는 경과일 비례', [rw.get('안건 수'), rw.get('신규 고객 첫 계약'), rw.get('재계약'), rw.get('재계약 금액')]],
     ['인원', `${mon(rw.get('인당 매출')) ?? '-'}월, 월간파이낸스 정본`, [rw.get('인당 매출'), tr.get('인원')]],
   ]
