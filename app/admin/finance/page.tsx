@@ -6,6 +6,7 @@ import { RefreshButton } from './refresh-button'
 import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
 import { ReverseTiles } from './reverse-tiles'
+import { ReverseSteps } from './reverse-steps'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
@@ -1119,6 +1120,9 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const gapAxis = Math.max(1, ...stock.map((x) => x.ratio)) * 1.08
   const gapAt = (x: number) => `${(100 * x) / gapAxis}%`
   const short = (i: number) => stock.slice(i).reduce((a, x) => a + x.sale, 0)
+  // 역산 과정 넘김에 넘길 값: 구간 지금 월 매출(진행 중 공급가 ÷ 구간 운영 기간), 목표 합과 최대
+  const nowSales = running.map((xs, i) => xs.reduce((a, { s }) => a + s, 0) / ROTATE[i])
+  const nowSum = nowSales.reduce((a, b) => a + b, 0), goalSum = gaps.reduce((a, g) => a + g.goal.supply, 0), goalMax = Math.max(...gaps.map((g) => g.goal.supply))
   const first = stock.some((x) => x.cm > 0) ? stock.findIndex((x) => x.cm === Math.max(...stock.map((y) => y.cm))) : -1
   // 지금 쓰는 몫: 안건 수, 크리에이터(진행 중, 인원 미상은 1명) / 남기는 몫: 공헌이익(최근 9개월)
   const headsOf = (xs: { x: Deal }[]) => xs.reduce((a, { x }) => a + dealHeads(x), 0)
@@ -1288,6 +1292,21 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
         </div>
       </div>
 
+      {/* 역산 과정 넘김(인혁 261203): 자리 → 1건당 칸 → 월 수주 → 구간 → 월 매출 → 지금과 부족분. 패널 안 접힘(인혁 「기존 패널에 접어서」) */}
+      <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
+        <summary className="cursor-pointer text-xs text-neutral-400">역산 과정 단계별로 보기</summary>
+        <div className="mt-3">
+          <ReverseSteps team={team.length} cap={cap} pool={pool} avg={pool / max.deals} deals={max.deals} total={eok(goalSum)} nowTotal={eok(nowSum)} short={eok(short(0))}
+            bands={gaps.map((g, i) => {
+              const hpd = bands[i].n ? bands[i].heads / bands[i].n : 0
+              return {
+                label: label(bands[i]), tone: BAND_TONE[i], hpd, rot: ROTATE[i], mix: TARGET_MIX[i], slots: hpd * ROTATE[i], seats: g.goal.heads * ROTATE[i], deals: g.goal.n,
+                perDeal: bands[i].n ? won2(bands[i].supply / bands[i].n) : '-', sales: eok(g.goal.supply), salesPct: goalMax ? (100 * g.goal.supply) / goalMax : 0,
+                now: eok(nowSales[i]), nowPct: goalMax ? Math.min(100, (100 * nowSales[i]) / goalMax) : 0, gap: eok(stock[i].sale), gapV: stock[i].sale,
+              }
+            })} />
+        </div>
+      </details>
       <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
         <summary className="cursor-pointer text-xs text-neutral-400">구간별 숫자 표로 보기</summary>
         <div className="mt-3">
