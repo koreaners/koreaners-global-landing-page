@@ -4,8 +4,65 @@
 import { useState, type ReactNode } from 'react'
 
 export type StepBand = {
-  label: string; tone: string; hpd: number; rot: number; mix: number; slots: number; seats: number; deals: number
-  perDeal: string; sales: string; salesPct: number; now: string; nowPct: number; gap: string; gapV: number
+  label: string; tone: string; text: string; heads: number; hpd: number; rot: number; mix: number; slots: number; seats: number; deals: number
+  perDeal: string; sales: string; salesPct: number; now: string; nowPct: number; nowRatio: number; gap: string; gapV: number
+}
+
+/** 한눈에 보기(인혁 261203 「이 화면이 관건」): 줄마다 구간 네 칸 + 합계. 막대는 같은 줄 안 최대값 대비, ⑥은 ⑤ 최대값 기준 */
+export function ReverseLadder({ team, cap, pool, deals, total, nowTotal, short, bands }: {
+  team: number; cap: number; pool: number; deals: number; total: string; nowTotal: string; short: string; bands: StepBand[]
+}) {
+  const top = bands.reduce((a, b, i) => (b.gapV > bands[a].gapV ? i : a), 0)
+  const row = 'grid grid-cols-[10rem_repeat(4,minmax(0,1fr))_4.5rem] items-center gap-x-2.5'
+  const head = (t: string, sub: string) => (
+    <span><b className="block text-sm font-semibold text-neutral-100">{t}</b><span className="block text-[11px] leading-snug text-neutral-500">{sub}</span></span>
+  )
+  const bar = (vals: number[], txt: (i: number) => string, side?: (i: number) => string) => {
+    const m = Math.max(...vals) || 1
+    return bands.map((b, i) => (
+      <span key={b.label} className="relative h-7 overflow-hidden rounded-md bg-neutral-800/60">
+        <i className={`absolute inset-y-0 left-0 rounded-md ${b.tone}`} style={{ width: `${(100 * vals[i]) / m}%` }} />
+        {/* 막대가 짧으면 값을 막대 끝 오른쪽 어두운 바탕에 */}
+        <b className={`absolute top-1 text-sm font-semibold tabular-nums ${vals[i] / m >= 0.3 ? `left-2 ${b.text}` : 'text-neutral-50'}`} style={vals[i] / m >= 0.3 ? undefined : { left: `calc(${(100 * vals[i]) / m}% + 0.4rem)` }}>{txt(i)}</b>
+        {side && <span className={`absolute right-2 top-1.5 text-[11px] tabular-nums ${vals[i] / m >= 0.85 ? b.text : 'text-neutral-300'}`}>{side(i)}</span>}
+      </span>
+    ))
+  }
+  const op = (f: (b: StepBand) => string) => bands.map((b) => <span key={b.label} className="text-center text-xs font-medium tabular-nums text-blue-300 light:text-blue-700">{f(b)}</span>)
+  const tot = (t: string, hl = false) => <span className={`text-right font-semibold tabular-nums ${hl ? 'text-base text-blue-300 light:text-blue-700' : 'text-sm text-neutral-100'}`}>{t}</span>
+  const nf = (x: number) => Math.round(x).toLocaleString('ko-KR')
+  return (
+    <div className="space-y-2 overflow-x-auto rounded-xl border border-neutral-800 p-4">
+      <p className="text-sm text-neutral-300">한눈에 보기 <span className="text-neutral-500">운영 자리 {pool}명이 구간별 월 매출이 되기까지</span></p>
+      <div className="min-w-[46rem] space-y-2">
+        <div className={row}><span />{bands.map((b) => <span key={b.label} className="text-center text-xs font-semibold text-neutral-300">{b.label}</span>)}<span className="text-right text-xs text-neutral-500">합계</span></div>
+        <div className={row}>{head('① 동시 자리', `운영 ${team}명 × 1인 상한 ${cap}명`)}<span className="col-span-4 rounded-md bg-neutral-800 py-1.5 text-center text-sm font-medium text-neutral-100">동시에 맡을 수 있는 크리에이터 {pool}명</span>{tot(`${pool}명`)}</div>
+        <div className={row}>{head('② 구간에 자리 나누기', '안건 비중 × 건당 인원 × 운영 기간')}{bar(bands.map((b) => b.seats), (i) => `${nf(bands[i].seats)}명`, (i) => `안건 ${Math.round(bands[i].mix * 100)}%`)}{tot(`${pool}명`)}</div>
+        <div className={row}>{head('③ ÷ 운영 기간', '운영보드 시작~종료, 인원 가중')}{op((b) => `÷ ${b.rot}개월`)}<span /></div>
+        <div className={row}>{head('= 월 리소스', '한 달에 새로 비는 자리')}{bar(bands.map((b) => b.heads), (i) => `${nf(bands[i].heads)}명`)}{tot(`${nf(bands.reduce((a, b) => a + b.heads, 0))}명`)}</div>
+        <div className={row}>{head('④ ÷ 건당 크리에이터', '최근 9개월 실적')}{op((b) => `÷ ${b.hpd.toFixed(1)}명`)}<span /></div>
+        <div className={row}>{head('= 월 수주 목표', '매달 새로 따야 하는 계약')}{bar(bands.map((b) => b.deals), (i) => `${nf(bands[i].deals)}건`, (i) => `주 ${nf(bands[i].deals / 4.3)}`)}{tot(`${nf(deals)}건`)}</div>
+        <div className={row}>{head('⑤ × 건당 공급가', '최근 9개월 실적')}{op((b) => `× ${b.perDeal}`)}<span /></div>
+        <div className={row}>{head('= 월 매출 목표', '운영팀이 꽉 찼을 때')}{bar(bands.map((b) => b.salesPct), (i) => bands[i].sales)}{tot(total, true)}</div>
+        <div className={row}>{head('⑥ 지금 월 매출', '진행 중 공급가 ÷ 운영 기간')}
+          {bands.map((b) => (
+            <span key={b.label} className="relative h-7 overflow-hidden rounded-md bg-neutral-800/60">
+              <i className="absolute inset-y-0 left-0 rounded-md bg-emerald-500/80" style={{ width: `${b.nowPct}%` }} />
+              <b className="absolute left-2 top-1 text-sm font-semibold tabular-nums text-neutral-50">{b.now}</b>
+              <span className="absolute right-2 top-1.5 text-[11px] tabular-nums text-neutral-300">{Math.round(b.nowRatio * 100)}%</span>
+            </span>
+          ))}{tot(nowTotal)}</div>
+        <div className={row}>{head('= 부족분', '목표 − 지금')}
+          {bands.map((b, i) => (
+            <span key={b.label} className="flex h-7 items-center justify-between rounded-md bg-neutral-800/60 px-2">
+              <b className="text-sm font-semibold tabular-nums text-neutral-50">{b.gapV > 0 ? `+${b.gap}` : '채움'}</b>
+              {i === top && b.gapV > 0 && <span className="rounded-full bg-blue-300 px-1.5 text-[10px] font-semibold text-neutral-950">1순위</span>}
+            </span>
+          ))}{tot(`+${short}`, true)}</div>
+      </div>
+      <p className="text-xs text-neutral-500">② 큰 구간은 건당 인원이 많고 운영 기간이 길어 같은 안건 비중이어도 자리를 오래 차지합니다. 막대는 같은 줄 안 비교이고 ⑥은 ⑤ 최대값 기준, %는 구간 목표 대비입니다.</p>
+    </div>
+  )
 }
 
 export function ReverseSteps({ team, cap, pool, avg, deals, total, nowTotal, short, bands }: {
