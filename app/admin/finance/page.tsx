@@ -6,7 +6,7 @@ import { RefreshButton } from './refresh-button'
 import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
 import { ReverseTiles } from './reverse-tiles'
-import { ReverseLadder, ReverseSteps } from './reverse-steps'
+import { ReverseLadder, ReverseSteps, type StepSet } from './reverse-steps'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
@@ -1125,15 +1125,25 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const short = (i: number) => stock.slice(i).reduce((a, x) => a + x.sale, 0)
   // 역산 과정 넘김에 넘길 값: 구간 지금 월 매출(진행 중 공급가 ÷ 구간 운영 기간), 목표 합과 최대
   const nowSales = running.map((xs, i) => xs.reduce((a, { s }) => a + s, 0) / ROTATE[i])
-  const nowSum = nowSales.reduce((a, b) => a + b, 0), goalSum = gaps.reduce((a, g) => a + g.goal.supply, 0), goalMax = Math.max(...gaps.map((g) => g.goal.supply))
-  const stepBands = gaps.map((g, i) => {
-    const hpd = bands[i].n ? bands[i].heads / bands[i].n : 0
-    return {
-      label: label(bands[i]), tone: BAND_TONE[i], text: BAND_TEXT[i], heads: g.goal.heads, hpd, rot: ROTATE[i], mix: TARGET_MIX[i], slots: hpd * ROTATE[i], seats: g.goal.heads * ROTATE[i], deals: g.goal.n,
-      perDeal: bands[i].n ? won2(bands[i].supply / bands[i].n) : '-', sales: eok(g.goal.supply), salesPct: goalMax ? (100 * g.goal.supply) / goalMax : 0,
-      now: eok(nowSales[i]), nowPct: goalMax ? Math.min(100, (100 * nowSales[i]) / goalMax) : 0, nowRatio: g.goal.supply ? nowSales[i] / g.goal.supply : 0, gap: eok(stock[i].sale), gapV: stock[i].sale,
-    }
-  })
+  const nowSum = nowSales.reduce((a, b) => a + b, 0)
+  // 한눈에 보기, 단계별 보기 값(인혁 261203 「75%로 병기」): 적정(1인 loadOk(cap)명) 한 벌이 목표, 상한(1인 cap명) 한 벌은 보조 줄. 부족분은 벌마다 목표 − 지금
+  const stepSet = (gs: NonNullable<typeof gaps>, c: number, p: number, deals: number): StepSet => {
+    const goalMax = Math.max(...gs.map((g) => g.goal.supply))
+    const sb = gs.map((g, i) => {
+      const hpd = bands[i].n ? bands[i].heads / bands[i].n : 0
+      const gapV = Math.max(0, g.goal.supply - nowSales[i])
+      return {
+        label: label(bands[i]), tone: BAND_TONE[i], text: BAND_TEXT[i], heads: g.goal.heads, hpd, rot: ROTATE[i], mix: TARGET_MIX[i], slots: hpd * ROTATE[i], seats: g.goal.heads * ROTATE[i], deals: g.goal.n,
+        perDeal: bands[i].n ? won2(bands[i].supply / bands[i].n) : '-', sales: eok(g.goal.supply), salesPct: goalMax ? (100 * g.goal.supply) / goalMax : 0,
+        now: eok(nowSales[i]), nowPct: goalMax ? Math.min(100, (100 * nowSales[i]) / goalMax) : 0, nowRatio: g.goal.supply ? nowSales[i] / g.goal.supply : 0, gap: eok(gapV), gapV,
+      }
+    })
+    return { cap: c, pool: p, deals, total: eok(gs.reduce((a, g) => a + g.goal.supply, 0)), short: eok(sb.reduce((a, b) => a + b.gapV, 0)), bands: sb }
+  }
+  const okCap = loadOk(cap), okPool = okCap * team.length
+  const okGaps = bandGaps(bands, TARGET_MIX, okPool, 9), okMax = reverseCap(goal, okPool)
+  if (!okGaps || !okMax) return null // gaps, max 와 같은 조건이라 여기서 빠지지 않음
+  const okSet = stepSet(okGaps, okCap, okPool, okMax.deals), hiSet = stepSet(gaps, cap, pool, max.deals)
   const first = stock.some((x) => x.cm > 0) ? stock.findIndex((x) => x.cm === Math.max(...stock.map((y) => y.cm))) : -1
   // 지금 쓰는 몫: 안건 수, 크리에이터(진행 중, 인원 미상은 1명) / 남기는 몫: 공헌이익(최근 9개월)
   const headsOf = (xs: { x: Deal }[]) => xs.reduce((a, { x }) => a + dealHeads(x), 0)
@@ -1191,7 +1201,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
       <ReverseTiles tiles={tiles} />
 
       {/* 한눈에 보기(인혁 261203 「이 화면이 관건」): 자리 → 구간 배분 → 월 리소스 → 월 수주 → 월 매출 목표 → 지금 → 부족분 */}
-      <ReverseLadder team={team.length} cap={cap} pool={pool} deals={max.deals} total={eok(goalSum)} nowTotal={eok(nowSum)} short={eok(short(0))} bands={stepBands} />
+      <ReverseLadder team={team.length} nowTotal={eok(nowSum)} ok={okSet} hi={hiSet} />
 
       <div className="space-y-3">
         <p className="text-sm text-neutral-300">
@@ -1310,8 +1320,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
       <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
         <summary className="cursor-pointer text-xs text-neutral-400">역산 과정 단계별로 보기</summary>
         <div className="mt-3">
-          <ReverseSteps team={team.length} cap={cap} pool={pool} avg={pool / max.deals} deals={max.deals} total={eok(goalSum)} nowTotal={eok(nowSum)} short={eok(short(0))}
-            bands={stepBands} />
+          <ReverseSteps team={team.length} avg={pool / max.deals} nowTotal={eok(nowSum)} ok={okSet} hi={hiSet} />
         </div>
       </details>
       <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
