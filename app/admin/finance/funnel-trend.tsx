@@ -458,37 +458,25 @@ export async function FunnelTrendTab({ y, m, view = 'funnel' }: { y?: string; m?
 }
 
 // 맨 위 요약 줄(경영진 보고서 폐지 261126, 그 보고서의 결론만 옮김). 지도·팀별 관리지표와 같은 줄에서 값만 꺼내고 새 계산은 하지 않음.
-// 팀별 관리지표 탭의 안건 줄(최신 주간 집계). 하이라키 탭은 결론 한 문장(Verdict)
-function Summary({ rows, only }: { rows: Row[]; only: string[] }) {
-  const rw = new Map(rows.map((r) => [r.label, r]))
-  const lines: [string, string, (Row | undefined)[]][] = [
-    ['안건', '이번 달 누적, 목표는 경과일 비례', [rw.get('안건 수'), rw.get('신규 고객 첫 계약'), rw.get('재계약'), rw.get('재계약 금액')]],
-  ]
-  const shown = lines.filter(([h]) => only.includes(h)).map(([h, basis, rs]) => [h, basis, rs.filter((r): r is Row => !!r && !!r.value && r.value !== '미상')] as const).filter(([, , rs]) => rs.length)
-  if (!shown.length) return null
+// 팀별 관리지표 맨 위 결론(인혁 261203 「뭘 말하려는지도 모르겠고」): 최신 주간 집계 안건 줄을 경과일 목표 대비 몇 건 모자라나 한 문장으로
+function Pace({ rows, upto }: { rows: Row[]; upto?: string }) {
+  const by = new Map(rows.map((r) => [r.label, r]))
+  const n = (x?: string) => parseFloat(/[\d.]+/.exec(x ?? '')?.[0] ?? 'NaN')
+  const gap = (r?: Row) => (r && r.value && r.target ? Math.round(n(r.target) - n(r.value)) : NaN)
+  const deals = by.get('안건 수'), amt = by.get('재계약 금액')
+  if (!deals?.value || !deals.target) return null
+  const short = ['신규 고객 첫 계약', '재계약'].map((k) => [k, gap(by.get(k))] as const).filter(([, g]) => g > 0).map(([k, g]) => `${k} ${g}건`)
+  const g = gap(deals), goal = deals.target.split(' ')[0]
+  const parts = [
+    `${upto ? `${+upto.slice(5, 7)}/${+upto.slice(8)}까지 ` : ''}안건 ${deals.value}, ${g > 0 ? `경과일 목표 ${goal}보다 ${g}건 모자랍니다` : `경과일 목표 ${goal}을 채웠습니다`}${short.length ? `(${short.join(', ')} 부족)` : ''}.`,
+    amt?.value && amt.target && `재계약 금액 ${amt.value}은 목표 ${amt.target.split(' ')[0]}${(amt.rate ?? 0) >= 100 ? '을 넘었습니다' : '에 못 미칩니다'}.`,
+  ].filter(Boolean)
   return (
     <section className="rounded-xl border border-neutral-800 bg-neutral-900 px-5 py-3.5">
-      <h2 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-200">
-        요약
-        <Info text={'아래 팀별 관리지표에서 먼저 볼 값만 모은 줄. 값과 색은 주간 잡 계산 그대로. 안건은 계약 기준일의 달로 셉니다(하이라키 탭의 입금 기준 안건 수와 다름). 해석 문장은 표의 ⓘ'} />
-      </h2>
-      <dl className="mt-2 space-y-1.5 text-sm">
-        {shown.map(([h, basis, rs]) => (
-          <div key={h} className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-            <dt className="w-10 shrink-0 text-neutral-400">{h}</dt>
-            {rs.map((r) => (
-              <dd key={r.label} className="flex items-center gap-1.5">
-                <Dot light={r.light} hollow={plain(r)} />
-                <span className="text-neutral-400">{r.label.replace('(계약 단위)', '')}</span>
-                <span className="font-medium text-neutral-50">{split(r.value)[0]}</span>
-                {r.target && <Goal t={r.target} />}
-                {r.partial_cost && <span className="text-xs text-neutral-500">{PARTIAL}</span>}
-              </dd>
-            ))}
-            <span className="text-xs text-neutral-500">{basis}</span>
-          </div>
-        ))}
-      </dl>
+      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-neutral-200">
+        {parts.join(' ')}
+        <Info text={'이번 달 누적, 목표는 월 목표를 경과일로 나눈 값. 안건은 계약 기준일의 달로 셉니다(하이라키 탭의 입금 기준 안건 수와 다름). 지표별 값은 아래 표'} />
+      </p>
     </section>
   )
 }
@@ -555,7 +543,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         </p>
       </div>
 
-      {teams ? <Summary rows={rows} only={['안건']} /> : <Verdict tree={map?.sel.tree ?? t.tree ?? []} month={map?.sel.month} />}
+      {teams ? <Pace rows={rows} upto={t.today} /> : <Verdict tree={map?.sel.tree ?? t.tree ?? []} month={map?.sel.month} />}
 
       {!teams && map && <HierarchyMap {...map} />}
 
