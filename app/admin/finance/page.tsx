@@ -31,7 +31,7 @@ const TABS = [
   ['calendar', '자금 캘린더'],
   ['contracts', '안건'],
   ['creators', '크리에이터'],
-  ['owners', '캐파와 담당'], // 운영 캐파, 캐파 역산, 담당자별 계약(인혁 261130 이름 변경, 키 유지)
+  ['owners', '캐파와 담당'], // 운영 캐파, 매출 바텀업, 담당자별 계약(인혁 261130 이름 변경, 키 유지)
   ['basis', '기준'],
   ['funnel', '하이라키'], // 경영진용 마감 달 지도(구 지표 모니터링, 키 유지)
   ['teams', '팀별 관리지표'], // 팀장용 이번 달 진도(261130 분리)
@@ -1159,7 +1159,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n'
     + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 상한 ${pool}석. 지금 받은 안건의 1명당 공급가로 꽉 채웠을 때 월 매출입니다.\n\n` + capTip
   return (
-    <Panel id="reverse" title={<span className="flex items-center gap-1.5">캐파 역산 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
+    <Panel id="reverse" title={<span className="flex items-center gap-1.5">매출 바텀업 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
@@ -1357,7 +1357,7 @@ const LIGHT_SEG = { green: ['light:bg-emerald-900', 'light:bg-emerald-700'], yel
 /** 운영 리소스(인혁 261127~261129, 261129 게이지와 리소스 예측 두 패널을 한 표로): 사람마다 지금 부담(진행 중 + 곧 시작 안건의 크리에이터 수 합 ÷ 상한)과 주별 여유.
  *  값은 주간 잡 사람 단면 load.heads + ahead.soon_heads, 칸은 상한 − 그 주에도 진행 중일 크리에이터 수(people.ahead). 줄을 누르면 구성과 맡은 안건, 표 아래 「손볼 것」 */
 function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people']> | null; gen?: string; today?: string }) {
-  const cap = people?.load_cap
+  const cap = people?.load_cap ? loadOk(people.load_cap) : 0 // 이 표는 캐파(상한의 75%, 30석) 기준(인혁 261203): 비율, 빈 석, 색 모두
   // 부담 = 진행 중 + 곧 시작 안건의 크리에이터 수(인혁 261128, 업로드 완료 전까지. 인원 미상 안건은 1명). 안건 수는 보조
   const busy = (r: NonNullable<typeof people>['rows'][number]) => (r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0)
   const all = (people?.rows ?? []).filter((r) => (r.load?.deals ?? 0) + (r.ahead?.soon ?? 0) > 0 || (!!r.load && opsOn(r))).sort((a, b) => busy(b) - busy(a))
@@ -1425,7 +1425,6 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
                 {seg.map((x, k) => <i key={k} className={`${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][k === 1 ? 1 : 0]} ${k === 1 ? 'opacity-50 light:opacity-100' : ''}`} style={{ flex: `${x} 1 0%`, ...(k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : {}) }} />)}
               </i>
             ) : <i className={`absolute inset-y-0 left-0 rounded-full ${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][0]}`} style={{ width: `${Math.min(p, 100)}%` }} />}
-            <i className="absolute -inset-y-1 left-[75%] w-px bg-neutral-500" aria-hidden />
           </span>
         )}
         <span className="w-10 shrink-0 text-right tabular-nums text-neutral-400">{so ? '' : `${Math.round(p)}%`}</span>
@@ -1558,10 +1557,10 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       <Panel title={(
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           운영 캐파
-          <Info text={`비율: 로드 ÷ 상한 ${cap}석입니다. 캐파 ${loadOk(cap)}석 이상이면 노랑, 상한 ${cap}석 이상이면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 로드가 큰 순입니다. 「지금 로드」 머리글 버튼을 누르면 빈 석이 많은 순(같으면 지금 로드가 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
+          <Info text={`비율: 로드 ÷ 캐파 ${cap}석입니다. ${Math.round(cap * 0.9)}석(캐파의 90%) 이상이면 노랑, 캐파 ${cap}석을 넘으면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 로드가 큰 순입니다. 「지금 로드」 머리글 버튼을 누르면 빈 석이 많은 순(같으면 지금 로드가 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
           <AsOf t={gen} />
         </span>
-      )} sub={`담당자마다 지금 로드(상한 ${cap}석 대비)와 주별 빈 석${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
+      )} sub={`담당자마다 지금 로드(캐파 ${cap}석 대비)와 주별 빈 석${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
         {segOn && (
           <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
             {['운영 중', '곧 시작', '날짜 없음, 정리 필요'].map((t, k) => (
@@ -1575,11 +1574,11 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
             // 머리글별 ⓘ(인혁 261129: 제목 ⓘ 하나에 몰면 너무 길어 나눔). 문장은 예전 두 패널 ⓘ에서 옮기고 겹치는 문장만 뺌
             // 인원 식: brain 이 src 를 내려 주는 파일(새 식)만 확보 인원, 옛 파일은 옛 식 그대로
             busy: `지금 로드: 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 ${srcOn ? '계약 인원, 확보 인원, 지급내역 받는 사람 수' : '계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수'} 중 큰 값이고, 셋 다 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.`
-              + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}세로선은 캐파 ${cap ? loadOk(cap) : ''}석입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
+              + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
             owner: '안건: 운영보드 상태 「섭외 중」, 「진행 전」(곧 시작)과 「진행 중」입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 송금일, 입금일을 기다리는 일이 대부분이라 세지 않습니다.\n담당: 운영보드 「정:」에 적힌 사람이고 여러 명이면 n분의 1, 비어 있으면 미배정입니다. 계약 「담당자(정)」은 계약서를 올린 사람일 수 있어 쓰지 않습니다.',
-            now: `지금: 진행 중 + 곧 시작 안건 전부라 빈 석 = 상한 − 지금 로드입니다.\n${people?.past ? `지난 주 칸: ${md(people.hist?.[0]?.d ?? nowDay)} 이후는 그 주 계산 기록, 그 전은 운영보드 날짜로 다시 계산한 값(당시 상태는 모름).` : '지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음).'} 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
+            now: `지금: 진행 중 + 곧 시작 안건 전부라 빈 석 = 캐파 − 지금 로드입니다. 캐파를 넘으면 음수입니다.\n${people?.past ? `지난 주 칸: ${md(people.hist?.[0]?.d ?? nowDay)} 이후는 그 주 계산 기록, 그 전은 운영보드 날짜로 다시 계산한 값(당시 상태는 모름).` : '지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음).'} 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
             move: '넘기기: 표를 마우스로 끌거나 가로로 스크롤하면 넘어가고, 표를 눌러 고른 뒤 좌우 화살표 키로도 넘깁니다. 「오늘로」를 누르면 돌아옵니다.',
-            week: `빈 석: 상한 ${cap}석에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다. 곧 시작 안건은 시작일부터 넣고, 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.\n기간: 안건 기간은 시작일부터 운영보드 종료일(캠페인 종료일), 없으면 계약 종료일까지입니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 셉니다. 둘 다 없으면 시작일 + ${est}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
+            week: `빈 석: 캐파 ${cap}석에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다. 곧 시작 안건은 시작일부터 넣고, 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.\n기간: 안건 기간은 시작일부터 운영보드 종료일(캠페인 종료일), 없으면 계약 종료일까지입니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 셉니다. 둘 다 없으면 시작일 + ${est}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
             late: '이 뒤는 캠페인 종료일이 적힌 안건, 정리 필요, 곧 시작만 잡힌 구간입니다. 아직 보드에 없는 수주는 들어 있지 않습니다.',
             fix: '정리: 종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중 안건의 크리에이터 수입니다. 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다.\n날짜 없음: 시작일이 없는 곧 시작 안건의 크리에이터 수입니다. 모든 칸에 들어갑니다.\n미상: 인원을 몰라 1명으로 센 안건 수입니다.\n목록: 표 아래 「손볼 것」에 안건별로 있습니다.',
           }} />

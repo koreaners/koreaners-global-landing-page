@@ -15,7 +15,7 @@ export const COLOR = {
   unsigned: 'var(--admin-unsigned)', // 봇 광고주 계약 서명 전(코드 없음)
 } as const
 
-// 리소스 부담 색(261129, 261203 적정 기준): 게이지와 예측 표(주별 칸 포함)가 같이 씀. 반올림한 크리에이터 수(여유 = 상한 − 이 값)가 적정(상한의 75%, 30/40명) 이상 노랑, 상한 이상 빨강
+// 로드 색(261129, 261203 인혁 「캐파 30석 기준」): 게이지와 예측 표(주별 칸 포함)가 같이 씀. 캐파 = 상한의 75%(30/40석). 반올림한 로드(빈 석 = 캐파 − 이 값)가 캐파의 90% 이상 노랑, 캐파 초과 빨강
 export const LOAD_OK = 0.75
 export const loadOk = (cap: number) => Math.round(cap * LOAD_OK)
-export const loadTone = (shown: number, cap: number) => (shown >= cap ? 'red' : shown >= loadOk(cap) ? 'yellow' : 'green')
+export const loadTone = (shown: number, capa: number) => (shown > capa ? 'red' : shown >= Math.round(capa * 0.9) ? 'yellow' : 'green')
