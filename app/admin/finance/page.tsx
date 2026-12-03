@@ -17,7 +17,7 @@ import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
 import { dealHeads, needsFix, ongoingDeals, OngoingTab, SETTLE, SettleTab, type Deal } from './ongoing'
 import type { FunnelTrend, LoadDeal, SettleDeal } from '@/lib/reports'
-import { COLOR, loadTone } from './colors'
+import { COLOR, loadOk, loadTone } from './colors'
 import { at as stamp, Card, CUR_NAME, eok, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
 
 // 관리자 대시보드: 노션 Contract DB, 지급내역 DB 기준 매출, 정산, 마진 (설계: 볼트 work/261010-설계-관리자대시보드)
@@ -1428,7 +1428,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
                 {seg.map((x, k) => <i key={k} className={`${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][k === 1 ? 1 : 0]} ${k === 1 ? 'opacity-50 light:opacity-100' : ''}`} style={{ flex: `${x} 1 0%`, ...(k === 2 ? { maskImage: STRIPES, WebkitMaskImage: STRIPES } : {}) }} />)}
               </i>
             ) : <i className={`absolute inset-y-0 left-0 rounded-full ${DOT[loadTone(b, cap)]} ${LIGHT_SEG[loadTone(b, cap)][0]}`} style={{ width: `${Math.min(p, 100)}%` }} />}
-            <i className="absolute -inset-y-1 left-[80%] w-px bg-neutral-500" aria-hidden />
+            <i className="absolute -inset-y-1 left-[75%] w-px bg-neutral-500" aria-hidden />
           </span>
         )}
         <span className="w-10 shrink-0 text-right tabular-nums text-neutral-400">{so ? '' : `${Math.round(p)}%`}</span>
@@ -1561,7 +1561,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       <Panel title={(
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           운영 리소스
-          <Info text={`비율: 크리에이터 수 ÷ ${cap}명입니다. 80% 이상이면 노랑, 100% 이상이면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 부담이 큰 순입니다. 「지금 부담」 머리글 버튼을 누르면 지금 여유가 큰 순(같으면 지금 부담이 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
+          <Info text={`비율: 크리에이터 수 ÷ ${cap}명입니다. 적정 ${loadOk(cap)}명 이상이면 노랑, 상한 ${cap}명 이상이면 빨강이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 부담이 큰 순입니다. 「지금 부담」 머리글 버튼을 누르면 지금 여유가 큰 순(같으면 지금 부담이 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
           <AsOf t={gen} />
         </span>
       )} sub={`담당자마다 지금 맡은 크리에이터 수(${cap}명 대비)와 주별로 새로 받을 수 있는 수${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
@@ -1578,7 +1578,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
             // 머리글별 ⓘ(인혁 261129: 제목 ⓘ 하나에 몰면 너무 길어 나눔). 문장은 예전 두 패널 ⓘ에서 옮기고 겹치는 문장만 뺌
             // 인원 식: brain 이 src 를 내려 주는 파일(새 식)만 확보 인원, 옛 파일은 옛 식 그대로
             busy: `지금 부담: 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 ${srcOn ? '계약 인원, 확보 인원, 지급내역 받는 사람 수' : '계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수'} 중 큰 값이고, 셋 다 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.`
-              + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}세로선은 80%입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
+              + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}세로선은 적정 ${cap ? loadOk(cap) : ''}명입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
             owner: '안건: 운영보드 상태 「섭외 중」, 「진행 전」(곧 시작)과 「진행 중」입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 송금일, 입금일을 기다리는 일이 대부분이라 세지 않습니다.\n담당: 운영보드 「정:」에 적힌 사람이고 여러 명이면 n분의 1, 비어 있으면 미배정입니다. 계약 「담당자(정)」은 계약서를 올린 사람일 수 있어 쓰지 않습니다.',
             now: `지금: 진행 중 + 곧 시작 안건 전부라 여유 = 상한 − 지금 부담입니다.\n${people?.past ? `지난 주 칸: ${md(people.hist?.[0]?.d ?? nowDay)} 이후는 그 주 계산 기록, 그 전은 운영보드 날짜로 다시 계산한 값(당시 상태는 모름).` : '지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음).'} 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
             move: '넘기기: 표를 마우스로 끌거나 가로로 스크롤하면 넘어가고, 표를 눌러 고른 뒤 좌우 화살표 키로도 넘깁니다. 「오늘로」를 누르면 돌아옵니다.',

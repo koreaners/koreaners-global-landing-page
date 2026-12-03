@@ -4,7 +4,7 @@
 // 지난 주 칸(인혁 261129): 주간 잡이 쌓은 기록이 「지금」 왼쪽에 붙고, 처음엔 「지금」이 고정 열 바로 오른쪽에 오게 스크롤. 마우스로 끌어 좌우로 넘김
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowDownUp, ChevronRight } from 'lucide-react'
-import { loadTone } from './colors'
+import { loadOk, loadTone } from './colors'
 import { Info } from './ui'
 
 // b: 반올림한 지금 부담(미배정, 인계 미지정은 null). free: 지난 주 + 지금 + 주별 여유, 주별 칸이 없는 줄(미배정, 옛 파일)은 null
@@ -146,15 +146,15 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
       <td />
     </tr>
   )
-  // 요약: 상한을 넘은 사람(초과분), 80% 이상(상한 이하), 운영팀 여유, 손볼 것 버튼. 사람만(미배정, 인계 미지정 제외), 부담 큰 순
+  // 요약: 상한을 넘은 사람(초과분), 적정 이상(상한 이하), 운영팀 여유, 손볼 것 버튼. 사람만(미배정, 인계 미지정 제외), 부담 큰 순
   const ppl = [...ops, ...tb, ...rest].filter((r) => r.b != null).sort((x, y) => y.b! - x.b!)
   const hi = ppl.filter((r) => r.b! > cap)
-  const warm = ppl.filter((r) => r.b! <= cap && r.b! >= cap * 0.8)
+  const warm = ppl.filter((r) => r.b! <= cap && r.b! >= loadOk(cap))
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
         {hi.length > 0 && <span className="text-red-400">{`초과 ${hi.length}명: ${hi.map((r) => `${r.name} +${r.b! - cap}`).join(', ')}`}</span>}
-        {warm.length > 0 && <span className="text-amber-300">{`80% 이상 ${warm.length}명: ${warm.map((r) => r.name).join(', ')}`}</span>}
+        {warm.length > 0 && <span className="text-amber-300">{`적정 ${loadOk(cap)}명 이상 ${warm.length}명: ${warm.map((r) => r.name).join(', ')}`}</span>}
         {cols.length > 0 && <span className="text-neutral-500">{`운영팀 여유 ${total}명`}</span>}
         {fixes.map((x) => <button key={x.id} type="button" onClick={() => jump(x.id)} className="text-neutral-400 underline hover:text-neutral-200">{x.label}</button>)}
         {cols.length > 0 && wide && (
