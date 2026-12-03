@@ -458,16 +458,11 @@ export async function FunnelTrendTab({ y, m, view = 'funnel' }: { y?: string; m?
 }
 
 // 맨 위 요약 줄(경영진 보고서 폐지 261126, 그 보고서의 결론만 옮김). 지도·팀별 관리지표와 같은 줄에서 값만 꺼내고 새 계산은 하지 않음.
-// 손익은 지도처럼 계약 단위(추이 파일 tree), 안건과 인당 매출은 최신 주간 집계 줄. 줄이 없으면 그 항목만 빠짐. only: 탭마다 보일 줄(하이라키 손익, 인원 / 팀별 관리지표 안건)
-function Summary({ rows, tree, only }: { rows: Row[]; tree: Row[]; only: string[] }) {
-  const tr = new Map(tree.map((r) => [r.label, r]))
+// 팀별 관리지표 탭의 안건 줄(최신 주간 집계). 하이라키 탭은 결론 한 문장(Verdict)
+function Summary({ rows, only }: { rows: Row[]; only: string[] }) {
   const rw = new Map(rows.map((r) => [r.label, r]))
-  const mon = (r?: Row) => /^(\d+)월/.exec(r?.note ?? '')?.[1]
-  const op = tr.get('영업이익(계약 단위)')
   const lines: [string, string, (Row | undefined)[]][] = [
-    ['손익', `${mon(op) ?? '-'}월 입금 계약, 계약 단위`, [tr.get('매출(계약 단위)'), op, tr.get('고정비 ÷ 공헌이익(계약 단위)'), tr.get('안건당 공헌이익(계약 단위)')]],
     ['안건', '이번 달 누적, 목표는 경과일 비례', [rw.get('안건 수'), rw.get('신규 고객 첫 계약'), rw.get('재계약'), rw.get('재계약 금액')]],
-    ['인원', `${mon(rw.get('인당 매출')) ?? '-'}월, 월간파이낸스 정본`, [rw.get('인당 매출'), tr.get('인원')]],
   ]
   const shown = lines.filter(([h]) => only.includes(h)).map(([h, basis, rs]) => [h, basis, rs.filter((r): r is Row => !!r && !!r.value && r.value !== '미상')] as const).filter(([, , rs]) => rs.length)
   if (!shown.length) return null
@@ -475,7 +470,7 @@ function Summary({ rows, tree, only }: { rows: Row[]; tree: Row[]; only: string[
     <section className="rounded-xl border border-neutral-800 bg-neutral-900 px-5 py-3.5">
       <h2 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-200">
         요약
-        <Info text={only.includes('손익') ? '아래 지도에서 먼저 볼 값만 모은 줄. 값과 색은 주간 잡 계산 그대로.\n손익: 그 달 입금 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로 잡은 값(지도와 같음). 고정비 ÷ 공헌이익이 100% 아래면 흑자.\n해석 문장은 지도 칸의 ⓘ' : '아래 팀별 관리지표에서 먼저 볼 값만 모은 줄. 값과 색은 주간 잡 계산 그대로. 안건은 계약 기준일의 달로 셉니다(하이라키 탭의 입금 기준 안건 수와 다름). 해석 문장은 표의 ⓘ'} />
+        <Info text={'아래 팀별 관리지표에서 먼저 볼 값만 모은 줄. 값과 색은 주간 잡 계산 그대로. 안건은 계약 기준일의 달로 셉니다(하이라키 탭의 입금 기준 안건 수와 다름). 해석 문장은 표의 ⓘ'} />
       </h2>
       <dl className="mt-2 space-y-1.5 text-sm">
         {shown.map(([h, basis, rs]) => (
@@ -494,6 +489,28 @@ function Summary({ rows, tree, only }: { rows: Row[]; tree: Row[]; only: string[
           </div>
         ))}
       </dl>
+    </section>
+  )
+}
+
+// 하이라키 맨 위 결론 한 문장(인혁 261203 「요약 저게 뭘 말하려는거야」): 고른 달 지도와 같은 계약 단위 줄에서 값만 꺼내 문장으로. 숫자 나열은 지도에
+function Verdict({ tree, month }: { tree: Row[]; month?: string }) {
+  const by = new Map(tree.map((r) => [r.label, r]))
+  const [op, sales, deals] = ['영업이익', '매출', '안건 수'].map((k) => by.get(`${k}(계약 단위)`))
+  const mo = month ? +month.slice(5) : /^(\d+)월/.exec(op?.note ?? '')?.[1]
+  const link = /입금 계약 (\d+)건 중 지급 연결 (\d+)건/.exec(op?.note ?? by.get('공헌이익(계약 단위)')?.note ?? '')
+  const has = (r?: Row) => r && r.value && r.value !== '미상'
+  const parts = [
+    has(op) ? `${mo}월 영업이익 ${op!.value}, ${op!.value!.startsWith('-') ? '적자' : '흑자'}입니다.` : `${mo}월은 고정비 정본 전이라 영업이익이 아직 없습니다.`,
+    has(sales) && `매출 ${sales!.value}${sales!.rate != null ? `(목표의 ${sales!.rate}%)` : ''}${has(deals) ? `, 안건 ${deals!.value}${deals!.target ? `(목표 ${deals!.target.replace(' 이상', '')})` : ''}` : ''}.`,
+    has(op) && op!.partial_cost && link && `크리에이터 지급이 ${link[1]}건 중 ${link[2]}건만 붙어 이익은 실제보다 높게 나올 수 있습니다.`,
+  ].filter(Boolean)
+  return (
+    <section className="rounded-xl border border-neutral-800 bg-neutral-900 px-5 py-3.5">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-neutral-200">
+        {parts.join(' ')}
+        <Info text={'고른 달에 잔금(없으면 선금)이 들어온 계약 기준. 매출은 그 계약들의 공급가 전체(통과 매출 뺌), 원가는 그 계약에 붙은 크리에이터 지급 전부(송금 전 포함), 고정비는 월간파이낸스 정본.\n개요 탭의 현금 기준(그 달 실제 입금), 발생 기준(계약일)과는 매출을 세는 달이 달라 값이 다릅니다.'} />
+      </p>
     </section>
   )
 }
@@ -538,7 +555,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         </p>
       </div>
 
-      <Summary rows={rows} tree={t.tree ?? []} only={teams ? ['안건'] : ['손익', '인원']} />
+      {teams ? <Summary rows={rows} only={['안건']} /> : <Verdict tree={map?.sel.tree ?? t.tree ?? []} month={map?.sel.month} />}
 
       {!teams && map && <HierarchyMap {...map} />}
 
