@@ -1417,7 +1417,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     const seg = a && typeof a.soon_nodate === 'number' ? [l.heads - a.stale, a.soon_heads - a.soon_nodate, a.stale + a.soon_nodate].map((x) => Math.max(0, x)) : null
     const bar = (
       <>
-        <span className="w-9 shrink-0 text-right font-medium tabular-nums text-neutral-100">{b}명</span>
+        <span className="w-9 shrink-0 text-right font-medium tabular-nums text-neutral-100">{b}석</span>
         {so ? <span className="flex-1" /> : (
           <span className="relative h-3 min-w-0 flex-1 rounded-full bg-neutral-800">
             {seg ? (
@@ -1437,7 +1437,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     const comp: [string, number][] = a
       ? [['운영 중', l.heads - a.stale], ['곧 시작', a.soon_heads - nd], ...(seg ? [['날짜 없음', nd] as [string, number]] : []), ['정리 필요', a.stale]]
       : [['운영 중', l.heads]]
-    const parts = comp.map(([t, v]) => [t, Math.round(Math.max(0, v))] as const).filter(([, v]) => v).map(([t, v]) => `${t} ${v}명`)
+    const parts = comp.map(([t, v]) => [t, Math.round(Math.max(0, v))] as const).filter(([, v]) => v).map(([t, v]) => `${t} ${v}석`)
     const deal_n = `안건 ${cnt(l.deals + (a?.soon ?? 0))}건${unk ? `(인원 미상 ${cnt(unk)}건)` : ''}`
     // 안건 표: brain load.deal_list(진행 중 + 곧 시작 안건)가 있을 때만. 미상은 heads 0 파일도 견디게 1명으로. 꼬리표는 같은 안건이 그 사람 정리 필요, 시작일 필요 목록에 있으면
     // 같은 안건: 둘 다 page_id 가 있으면 page_id(유니크코드 빈 안건도 잡힘), 아니면 유니크코드(옛 파일). 빈 키끼리는 맞추지 않음
@@ -1521,7 +1521,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
       bar,
       // 손볼 것 열 꼬리표: 보이는 값이 0이면 생략(공동 담당 1/3 몫이 「0명」으로 보이던 것)
-      tags: [Math.round(a?.stale ?? 0) ? `정리 ${Math.round(a!.stale)}명` : '', Math.round(nd) ? `날짜 없음 ${Math.round(nd)}명` : '', unk ? `미상 ${cnt(unk)}건` : ''].filter(Boolean),
+      tags: [Math.round(a?.stale ?? 0) ? `정리 ${Math.round(a!.stale)}석` : '', Math.round(nd) ? `날짜 없음 ${Math.round(nd)}석` : '', unk ? `미상 ${cnt(unk)}건` : ''].filter(Boolean),
       // deal_list 가 없는 옛 파일은 펼칠 안건이 없어 줄을 눌리지 않게(null). 빈 배열(0건 운영 인원)은 펼침 그대로
       body: Array.isArray(l.deal_list) ? body : null,
     }
