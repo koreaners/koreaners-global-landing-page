@@ -106,7 +106,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
             <td key={i} className={cell(i)}>
               {x == null && r.joined && ds[i] < r.joined ? <span title="입사 전" className={`${dim} block rounded bg-neutral-800 py-1 text-xs`}>&nbsp;</span>
                 : x == null ? <span className={`${dim} block py-1 text-center text-xs text-neutral-600`}>·</span> : (
-                <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}명 포함` : undefined}
+                <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}석 포함` : undefined}
                   className={`${dim} block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
               )}
             </td>
@@ -136,7 +136,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const sumRow = (
     <tr className="border-t border-neutral-800 font-medium">
       <td className={`${fix[0]} bg-neutral-900 py-1 pr-3 text-neutral-300`}><span className="flex items-center gap-1"><span aria-hidden className="size-3 shrink-0" />운영팀 합계</span></td>
-      <td className={`${fix[1]} bg-neutral-900 ${td} pr-3`}>{over > 0 && <span className="text-[11px] font-normal text-red-400">초과 {over}명</span>}</td>
+      <td className={`${fix[1]} bg-neutral-900 ${td} pr-3`}>{over > 0 && <span className="text-[11px] font-normal text-red-400">초과 {over}석</span>}</td>
       {sums.map((x, i) => (
         <td key={i} className={cell(i)}>
           {has[i] ? <span className="block rounded py-1 text-center text-xs tabular-nums text-neutral-100">{x}</span>
