@@ -12,7 +12,7 @@ const FINANCE = [
   ['calendar', '자금 캘린더', CalendarDays],
   ['contracts', '안건', Briefcase],
   ['creators', '크리에이터', Users],
-  ['owners', '리소스와 담당', UserCog],
+  ['owners', '캐파와 담당', UserCog],
   ['basis', '기준', ListChecks],
   ['funnel', '하이라키', TrendingUp],
   ['teams', '팀별 관리지표', Target],
