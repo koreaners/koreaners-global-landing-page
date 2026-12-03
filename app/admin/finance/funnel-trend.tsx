@@ -134,7 +134,7 @@ const TEAM_BOX: [number, string, [string, string[]][]][] = [
 // 팀 상자 색: Sales 파랑, Ops 보라, 전략실 분홍(노션 구조도의 주황·초록은 신호등과 헷갈려 바꿈). [상자, 팀 이름]
 const TONE: Record<string, [string, string]> = {
   공동: ['border-neutral-700', 'text-neutral-400'], // 공동 결과는 어느 팀 색도 아님
-  'Sales/PM': ['border-sky-800', 'text-sky-300'], Ops: ['border-violet-800 bg-violet-950/30', 'text-violet-300'], 전략실: ['border-pink-800 bg-pink-950/30', 'text-pink-300'], // 인혁 261203: 신호등 노랑·초록과 안 겹치게 파랑·보라·분홍
+  'Sales/PM': ['border-sky-800', 'text-sky-300'], Ops: ['border-violet-800', 'text-violet-300'], 전략실: ['border-pink-800', 'text-pink-300'], // 인혁 261203: 신호등 노랑·초록과 안 겹치게 파랑·보라·분홍
 }
 // 옛 팀 이름(노션 「하이라키 액션」 팀 칸 등에 남은 값) -> 지금 묶음 이름
 const TEAM_ALIAS: Record<string, string> = { 영업팀: 'Sales/PM', 운영팀: 'Ops', '영업팀, 운영팀 공동': '공동' }
@@ -481,28 +481,6 @@ function Pace({ rows, upto }: { rows: Row[]; upto?: string }) {
   )
 }
 
-// 하이라키 맨 위 결론 한 문장(인혁 261203 「요약 저게 뭘 말하려는거야」): 고른 달 지도와 같은 계약 단위 줄에서 값만 꺼내 문장으로. 숫자 나열은 지도에
-function Verdict({ tree, month }: { tree: Row[]; month?: string }) {
-  const by = new Map(tree.map((r) => [r.label, r]))
-  const [op, sales, deals] = ['영업이익', '매출', '안건 수'].map((k) => by.get(`${k}(계약 단위)`))
-  const mo = month ? +month.slice(5) : /^(\d+)월/.exec(op?.note ?? '')?.[1]
-  const link = /입금 계약 (\d+)건 중 지급 연결 (\d+)건/.exec(op?.note ?? by.get('공헌이익(계약 단위)')?.note ?? '')
-  const has = (r?: Row) => r && r.value && r.value !== '미상'
-  const parts = [
-    has(op) ? `${mo}월 영업이익(잔금 입금 기준) ${op!.value}, ${op!.value!.startsWith('-') ? '적자' : '흑자'}입니다.` : `${mo}월은 고정비 정본 전이라 영업이익이 아직 없습니다.`,
-    has(sales) && `매출 ${sales!.value}${sales!.rate != null ? `(목표의 ${sales!.rate}%)` : ''}${has(deals) ? `, 안건 ${deals!.value}${deals!.target ? `(목표 ${deals!.target.replace(' 이상', '')})` : ''}` : ''}.`,
-    has(op) && op!.partial_cost && link && `크리에이터 지급이 ${link[1]}건 중 ${link[2]}건만 붙어 이익은 실제보다 높게 나올 수 있습니다.`,
-  ].filter(Boolean)
-  return (
-    <section className="rounded-xl border border-neutral-800 bg-neutral-900 px-5 py-3.5">
-      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-neutral-200">
-        {parts.join(' ')}
-        <Info text={'고른 달에 잔금(없으면 선금)이 들어온 계약 기준. 매출은 그 계약들의 공급가 전체(통과 매출 뺌), 원가는 그 계약에 붙은 크리에이터 지급 전부(송금 전 포함), 고정비는 월간파이낸스 정본.\n개요 탭의 현금 기준(그 달 실제 입금), 발생 기준(계약일)과는 매출을 세는 달이 달라 값이 다릅니다.'} />
-      </p>
-    </section>
-  )
-}
-
 export function FunnelTrendView({ t, rows = [], period = null, map = null, view = 'funnel' }: { t: FunnelTrend; rows?: Row[]; period?: string | null; map?: React.ComponentProps<typeof HierarchyMap> | null; view?: 'funnel' | 'teams' }) {
   const teams = view === 'teams'
   const pick = (...labels: string[]) => labels.flatMap((l) => rows.filter((r) => r.label === l))
@@ -543,7 +521,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         </p>
       </div>
 
-      {teams ? <Pace rows={rows} upto={t.today} /> : <Verdict tree={map?.sel.tree ?? t.tree ?? []} month={map?.sel.month} />}
+      {teams && <Pace rows={rows} upto={t.today} />}
 
       {!teams && map && <HierarchyMap {...map} />}
 
