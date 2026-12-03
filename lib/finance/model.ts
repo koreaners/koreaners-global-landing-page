@@ -478,8 +478,9 @@ export const isDead = (p: Payout) => {
 
 // 리소스 역산(인혁 261130): 계약 공급가 구간 하한(원화, 하한 포함 상한 미포함)과 안건 운영 기간(월). 저가 = 첫 구간
 export const BANDS = [0, 3_000_000, 10_000_000, 30_000_000]
-// 운영 기간 1.2개월(인혁 261203): 3월 이후 계약 운영보드 시작일(섭외 시작) ~ 종료일 평균 36일(143건). 자리 회전이라 중앙값(27일) 아닌 평균. 업로드 완료 신호가 없어 보드 종료일 기준
-export const ROTATE_MONTHS = 1.2
+// 운영 기간(월), BANDS 구간별(인혁 261203): 3월 이후 계약의 운영보드 시작일(섭외 시작) ~ 종료일을 그 계약 크리에이터 수로 가중한 평균.
+// 자리 회전이라 안건 수 평균이 아닌 인원 가중(소액 안건이 많아 안건 수 평균은 큰 안건 기간을 묻음). 업로드 완료 신호가 없어 보드 종료일 기준
+export const ROTATE = [1.33, 1.06, 1.5, 1.95]
 export type Band = { lo: number; hi: number | null; n: number; heads: number; solo: number; supply: number; cm: number }
 
 /** 리소스 역산 구간 표: 계약일이 이번 달 − 10 ~ 이번 달 − 2(9개월, 지급이 덜 붙은 최근 두 달 제외)이고 살아 있는 지급이 1건 이상 붙은 매출 계약을
@@ -506,7 +507,7 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
   return { from, to, bands }
 }
 
-/** 월 최대 매출 역산: 동시 상한 cap 명이 ROTATE_MONTHS 마다 한 번 비니 월 cap ÷ ROTATE_MONTHS 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
+/** 월 최대 매출 역산: 동시 상한 cap 명이 운영 기간(rotateOf, 구간 인원 가중)마다 한 번 비니 월 cap ÷ 운영 기간 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
 // 300만 원 미만 계약 비중 목표 35%(인혁 261130 18:45 결정, brain-weekly 목표와 같은 값)를 반영한 구간별 안건 비중. 나머지는 볼트 261130 역산 문서의 제안 비중
 export const TARGET_MIX = [0.35, 0.37, 0.22, 0.06]
 /** 구간 실적을 안건 비중 mix 로 다시 맞춘 값. 구간마다 건당 인원, 공급가, 공헌이익은 그대로 두고 건수만 mix × 전체 건수로 늘이거나 줄임 */
@@ -518,20 +519,27 @@ export function atMix(bands: Band[], mix: number[]): Band[] {
   })
 }
 
+/** 구간 bands 의 인원 가중 운영 기간(월) = Σ 인원 × 구간 기간 ÷ Σ 인원. 인원이 없으면 null */
+export function rotateOf(bands: Band[]) {
+  const h = bands.reduce((a, b) => a + b.heads, 0)
+  return h ? bands.reduce((a, b) => a + b.heads * ROTATE[BANDS.indexOf(b.lo)], 0) / h : null
+}
+
 export function reverseCap(bands: Band[], cap: number, min = 0) {
   const xs = bands.filter((b) => b.lo >= min)
   const [n, heads, supply, cm] = (['n', 'heads', 'supply', 'cm'] as const).map((k) => xs.reduce((a, b) => a + b[k], 0))
-  if (!heads) return null
-  const perMonth = cap / ROTATE_MONTHS
+  const r = rotateOf(xs)
+  if (!heads || !r) return null
+  const perMonth = cap / r
   return { perHead: supply / heads, cmPerHead: cm / heads, sales: (perMonth * supply) / heads, cm: (perMonth * cm) / heads, deals: (perMonth * n) / heads, n }
 }
 
-/** 구간별 월 건수, 크리에이터(리소스), 공급가, 공헌이익: now = 실적 ÷ months, goal = atMix(bands, mix) 를 한 달 cap ÷ ROTATE_MONTHS 명에 맞춰 늘린 값(합이 reverseCap 의 sales, deals 와 같음) */
+/** 구간별 월 건수, 크리에이터(리소스), 공급가, 공헌이익: now = 실적 ÷ months, goal = atMix(bands, mix) 를 한 달 cap ÷ rotateOf(goal) 명에 맞춰 늘린 값(합이 reverseCap 의 sales, deals 와 같음) */
 export function bandGaps(bands: Band[], mix: number[], cap: number, months: number) {
   const goal = atMix(bands, mix)
-  const heads = goal.reduce((a, b) => a + b.heads, 0)
-  if (!heads) return null
-  const k = cap / ROTATE_MONTHS / heads
+  const heads = goal.reduce((a, b) => a + b.heads, 0), r = rotateOf(goal)
+  if (!heads || !r) return null
+  const k = cap / r / heads
   const pick = (b: Band, f: number) => ({ n: b.n * f, heads: b.heads * f, supply: b.supply * f, cm: b.cm * f })
   return bands.map((b, i) => ({ now: pick(b, 1 / months), goal: pick(goal[i], k) }))
 }
