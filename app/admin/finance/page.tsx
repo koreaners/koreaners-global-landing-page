@@ -1408,6 +1408,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     + '지급 기준: 계약 인원이 비어 지급 행 수로 센 안건입니다. 대행사 묶음 지급은 1명으로 잡히니 운영보드 「계약 인원」을 채워 주세요.\n'
     + '미상: 셋 다 없어 1명으로 셈.'
   const row =(r: (typeof all)[number]): HeatRow => {
+    const pre = (d: string) => !!r.joined && d < r.joined
     const l = r.load!
     const a = r.ahead
     // 한 번만 반올림(261129): 「지금」 여유 = 상한 − 이 값, 색과 %도 이 값으로
@@ -1517,7 +1518,9 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     return {
       name: r.name,
       b: so ? null : b,
-      free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null ? null : free(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map(free)] : null,
+      // 입사 전 주(칸 날짜 < 입사일)는 null(합계에서 빠짐), 칸은 joined 로 회색 빈칸(인혁 261203)
+      free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null || pre(h.d) ? null : free(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map((x, i) => (pre(i ? at[i - 1] : nowDay) ? null : free(x)))] : null,
+      joined: r.joined ?? null,
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
       bar,
       // 손볼 것 열 꼬리표: 보이는 값이 0이면 생략(공동 담당 1/3 몫이 「0명」으로 보이던 것)
