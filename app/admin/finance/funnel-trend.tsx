@@ -72,7 +72,7 @@ const CHART_OF: Record<string, string> = {
   '안건 수': 'c-deals', '신규 고객 첫 계약': 'c-deals', 재계약: 'c-repeat', '안건당 공헌이익': 'c-per', '재계약 금액': 'c-repeat',
   '신규 리드': 'c-leads', '수주율': 'c-win',
 }
-const HEALTH_ID: Record<string, string> = { '고정비 ÷ 공헌이익': 'c-fixed', '인건비 ÷ 공헌이익': 'c-labor', '안건당 공헌이익': 'c-per', '인당 매출': 'c-head' }
+const HEALTH_ID: Record<string, string> = { '고정비 ÷ 공헌이익': 'c-fixed', '인건비 ÷ 공헌이익': 'c-labor', '안건당 공헌이익': 'c-per', '인당 매출': 'c-head', 매출: 'c-sales' }
 const TEAMS_TAB = ['c-deals', 'c-repeat', 'c-leads', 'c-win']
 const TEAMS_URL = '/admin/finance?tab=teams'
 const chartHref = (id: string) => (TEAMS_TAB.includes(id) ? `${TEAMS_URL}#${id}` : `#${id}`)
@@ -200,7 +200,7 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
     // 높이 h 는 최소값: 좁은 폭(1280 창 칸 폭 약 150px)에서 「실제 / 목표」가 두 줄이 되면 칸이 늘어남(고정 높이였을 땐 overflow 줄이 눌려 겹침, 261130).
     // 높이 0 줄(top = cy)에서 세로 가운데 맞춤이라 늘어나도 선이 칸 가운데에 닿음. transform 은 ⓘ 말풍선을 이웃 칸 밑에 가둬 안 씀
     <div style={{ left: `${COL[b.col].x}%`, width: `${COL[b.col].w}%`, top: b.cy }} className="absolute flex h-0 items-center">
-    <div style={{ minHeight: h }} className={`flex w-full flex-col justify-center rounded-lg border bg-neutral-900 px-3 py-1.5 ${r?.light === 'red' ? 'border-red-500/70' : 'border-neutral-700'}`}>
+    <div style={{ minHeight: h }} className={`flex w-full flex-col justify-center rounded-lg border bg-neutral-900 px-3 py-1.5 ${r?.light === 'red' ? 'border-red-500/70' : r?.light === 'yellow' ? 'border-amber-400/70' : r?.light === 'green' ? 'border-emerald-500/70' : 'border-neutral-700'}`}>
       <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-300">
         <Dot light={r?.light} hollow={plain(r)} />
         <ToChart name={b.label}>{b.label}</ToChart>
@@ -511,11 +511,11 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
   const leads = t.leads ? Object.entries(t.leads) : null
   // 건전성 차트 한 장(지도 순서대로 골라 씀)
   const hp = (h: NonNullable<FunnelTrend['health']>[number]) => (
-    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={pick(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '안건당 공헌이익' ? '계약 단위, 그 달 입금 계약' : '공헌이익은 계약 단위, 고정비와 인건비는 정본'}`} info={h.adj ? CB_TIMING : undefined}>
+    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? (t.tree ?? []).filter((r) => r.label === '매출(계약 단위)') : pick(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '그 달 입금 계약(잔금, 없으면 선금 입금 달)의 공급가 합, 통과 매출 뺌. 지도 매출 줄과 같은 값' : h.label === '안건당 공헌이익' ? '계약 단위, 그 달 입금 계약' : '공헌이익은 계약 단위, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? CB_TIMING : undefined}>
       <TrendChart
         unit={h.unit}
         goal={h.unit === '%' ? h.goal * 100 : h.goal}
-        series={[{ key: 'v', name: h.adj ? '그 달' : h.label, color: C1, kind: 'line' }, ...(h.adj ? [{ key: 'a', name: '3개월 합', color: C2, kind: 'line' as const }] : [])]}
+        series={[{ key: 'v', name: h.adj ? '그 달' : h.label, color: C1, kind: 'line' }, ...(h.adj ? [{ key: 'a', name: h.label === '매출' ? '3개월 평균' : '3개월 합', color: C2, kind: 'line' as const }] : [])]}
         data={pts((i) => {
           const f = (x: number | null | undefined) => (x == null ? null : h.unit === '%' ? x * 100 : x)
           return { v: f(h.v[i]), a: f(h.adj?.[i]) }
