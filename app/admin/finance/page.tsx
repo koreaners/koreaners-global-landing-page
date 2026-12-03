@@ -1086,11 +1086,14 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     ])],
   ]
   // 구간 넣기: 유니크코드로 계약 공급가를 찾음. 코드가 없거나 계약에 공급가가 없는 안건은 「구간 모름」
+  // 매출 제외 계약(통과금)은 실적, 이번 달 수주처럼 아예 뺌(261203)
   const supplyOf = new Map<string, number>()
-  for (const c of src.contracts) { const s = supplyKrw(c, rates); if (c.code && !c.isExpense && s != null && !supplyOf.has(c.code)) supplyOf.set(c.code, s) }
+  const excl = new Set<string>()
+  for (const c of src.contracts) { const s = supplyKrw(c, rates); if (c.code && c.excluded) excl.add(c.code); if (c.code && !c.isExpense && s != null && !supplyOf.has(c.code)) supplyOf.set(c.code, s) }
   const live: { x: Deal; s: number }[][] = bands.map(() => [])
   const unbanded = { run: 0, soon: 0 }
   for (const x of ongoing) {
+    if (excl.has(x.code)) continue
     const s = supplyOf.get(x.code)
     if (s == null) { unbanded[x.status === '진행 중' ? 'run' : 'soon']++; continue }
     live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
