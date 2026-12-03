@@ -18,7 +18,7 @@ import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
 import { dealHeads, needsFix, ongoingDeals, OngoingTab, SETTLE, SettleTab, type Deal } from './ongoing'
 import type { FunnelTrend, LoadDeal, SettleDeal } from '@/lib/reports'
-import { COLOR, loadOk, loadTone } from './colors'
+import { COLOR, LOAD_OK, loadOk, loadTone } from './colors'
 import { at as stamp, Card, CUR_NAME, eok, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
 
 // 관리자 대시보드: 노션 Contract DB, 지급내역 DB 기준 매출, 정산, 마진 (설계: 볼트 work/261010-설계-관리자대시보드)
@@ -1036,7 +1036,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const man1 = (x: number) => `${(x / 1e4).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}만원` // 곱한 값이 카드 값과 맞게 소수 한 자리
   const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
   const tiles: [string, string, string, React.ReactNode][] = [
-    ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}석 기준`, [
+    ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}석 기준, 적정 캐파 ${eok(max.sales * LOAD_OK)}`, [
       // 구간별로 쪼갠 추산(인혁 261202): 아래 「구간별 지금과 목표」의 목표 건수 ÷ 운영 기간 = 월 신규 건수, × 건당 공급가 = 구간 월 매출. 합 = 카드 값
       ...steps([
         `운영팀 ${team.length}명 × 1인 상한 ${cap}석 = 동시 ${pool}석, 안건 운영 기간 ${rm}개월(구간별 기간을 인원으로 가중)이라 한 달에 비는 석 ${seats}석(월 빈 석)`,
@@ -1068,15 +1068,15 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
       </Table>,
       <p key="p" className="text-xs text-neutral-500">건당 공급가, 공헌이익: 최근 {MONTHS}개월 계약 {cnt(n)}건 실적, 지급이 붙은 계약만</p>,
     ]],
-    ['운영 담당 1인 월 최대 매출', won2(one.sales), `1명당 공급가 ${won2(max.perHead)}`, steps([
+    ['운영 담당 1인 월 최대 매출', won2(one.sales), `적정 캐파 ${won2(one.sales * LOAD_OK)}, 1명당 공급가 ${won2(max.perHead)}`, steps([
       `1인 상한 ${cap}석 ÷ ${rm}개월 = 월 ${cnt(cap / R)}석`,
       <>× 1명당 공급가 {man1(one.perHead)} = <b className="font-semibold text-neutral-50">{won2(one.sales)}</b></>,
     ])],
-    ['운영팀 월 최대 공헌이익', eok(max.cm), `1명당 ${won2(max.cmPerHead)}`, steps([
+    ['운영팀 월 최대 공헌이익', eok(max.cm), `적정 캐파 ${eok(max.cm * LOAD_OK)}, 1명당 ${won2(max.cmPerHead)}`, steps([
       `한 달에 비는 석 ${seats}석`,
       <>× 1명당 공헌이익 {won2(max.cmPerHead)} (공급가 − 크리에이터 지급, 구간 비중 가중) = <b className="font-semibold text-neutral-50">{eok(max.cm)}</b></>,
     ])],
-    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `최근 월평균 ${Math.round(n / MONTHS)}건`, steps([
+    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `적정 캐파 ${Math.round(max.deals * LOAD_OK)}건, 최근 월평균 ${Math.round(n / MONTHS)}건`, steps([
       `한 달에 비는 석 ${seats}석`,
       <>÷ 건당 평균 인원 {(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(2)}명(수주 기준 비중) = <b className="font-semibold text-neutral-50">{Math.round(max.deals)}건</b></>,
       `최근 월평균 ${Math.round(n / MONTHS)}건과 비교`,
@@ -1148,7 +1148,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   // ① 실적 막대 축: 0 ~ 최대(더 크면 실적)
   const axis = Math.max(max.sales, actual, real ?? 0) * 1.08 // 오른쪽 끝 라벨이 패널 밖으로 안 나가게 여백
   const at = (x: number) => `${(100 * x) / axis}%`
-  const marks: [string, number][] = [...(real ? [['지금 단가', real] as [string, number]] : []), ['최대', max.sales]]
+  const marks: [string, number][] = [...(real ? [['지금 단가', real] as [string, number]] : []), ['적정', max.sales * LOAD_OK], ['최대', max.sales]]
   const total = running.reduce((a, xs) => a + xs.length, 0)
   const tip = '지금: 운영보드 상태 「진행 중」 안건입니다(운영 캐파 표 펼침과 같은 목록). 곧 시작(진행 전, 섭외 중)은 따로 셉니다.\n'
     + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다.\n'
