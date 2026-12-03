@@ -9,7 +9,7 @@ export const BAND_TONE = ['bg-blue-700 light:bg-blue-200', 'bg-blue-500 light:bg
 // 칸 안 % 글자: 밝은 테마가 neutral 을 뒤집어 흰색과 blue-950 으로 고정
 export const BAND_TEXT = ['text-white light:text-blue-950', 'text-white light:text-blue-950', 'text-blue-950 light:text-white', 'text-blue-950 light:text-white']
 
-// 월 매출 합계는 소수 두 자리(주간 보고서 목표 「5.13억」과 같은 숫자로 읽히게)
+// 월 매출 합계는 소수 두 자리(주간 보고서 목표 「3.99억」과 같은 숫자로 읽히게)
 const eok2 = (n: number) => (Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(2)}억` : won2(n))
 
 /** 적정(1인 loadOk(cap)명) 한 벌이 목표, 상한(1인 cap명) 한 벌은 보조 줄(인혁 261203 「75%로 병기」). 부족분은 벌마다 목표 − 지금(nowSales, 구간 월 매출) */
