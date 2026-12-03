@@ -107,6 +107,7 @@ export type People = {
     name: string
     status: '재직' | '퇴사' | ''
     roles: string[]
+    joined?: string | null // 입사일(구성원 DB). 주별 칸에서 입사 전 주는 회색 빈칸, 261203 전 파일엔 없음
     m: Record<string, { deals: number; supply: number; contrib: number; rep_n: number; rep_amt: number; twikr_est: number; deal_list: PersonDeal[]; rep_list?: PersonRep[] }>
     proc: { exc: PersonItem[]; late_creator: PersonItem[]; blocked: PersonItem[]; margin?: PersonItem[] } // margin: 구간별 최소 마진 미달(입금 달), 261127 전 파일엔 없음
     open: { backlog: PersonItem[]; open: PersonItem[] }
