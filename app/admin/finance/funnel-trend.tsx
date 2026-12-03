@@ -261,7 +261,7 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
     return CB_BOX.includes(b.label) && by.get(k) && !none(by.get(k)) ? { ...b, label: k, book: true } : b // 계약 단위 줄은 추이 파일 tree 라 다음 달 값도 tree 에서
   }
   const red = BOXES.filter((b) => by.get(real(b).label)?.light === 'red').map((b) => b.label)
-  // 계약 단위 값이 얼마나 익었나(그 달 입금 계약 중 지급이 붙은 계약 수), 손익분기 안건 수(안건 수 목표 「월 59」)
+  // 계약 단위 값이 얼마나 익었나(그 달 입금 계약 중 지급이 붙은 계약 수), 리소스 역산 안건 수(안건 수 목표 「월 62」, 인혁 261203)
   const link = /입금 계약 (\d+)건 중 지급 연결 (\d+)건/.exec(cbOp?.note ?? '')
   const be = /월 ([\d.]+)/.exec(by.get('안건 수')?.target ?? '')?.[1]
   const cbTip = (r: Row) => [r.define && `정의: ${r.define}`, r.note && `기준: ${r.note}`, r.mtd && `전달: ${r.mtd}`].filter(Boolean).join('\n')
@@ -353,8 +353,8 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
                 </div>
               ) : b.label === '안건 수' && be ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
-                  <p className="flex items-center gap-1">손익분기 <span className="text-neutral-200">월 {be}건</span>
-                    <Info align="left" up text={'한 달에 이만큼 계약해야 흑자가 되는 건수(목표와 같음).\n계산: 고정비 ÷ 공헌이익이 100%가 되는 안건 수, 잔금 입금 기준.'} />
+                  <p className="flex items-center gap-1">리소스 역산 <span className="text-neutral-200">월 {be}건</span>
+                    <Info align="left" up text={'운영 인원이 적정 부하로 소화할 수 있는 한 달 안건 수(목표와 같음).\n계산: 운영 9명 × 1인 적정 30명 = 270자리 ÷ 계약 금액 구간별 건당 크리에이터 수.'} />
                   </p>
                 </div>
               ) : b.label === '영업이익' && ratio && !none(ratio) ? (
