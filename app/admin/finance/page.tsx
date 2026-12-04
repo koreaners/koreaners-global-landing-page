@@ -1125,7 +1125,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   if (!sets) return null // gaps, max 와 같은 조건이라 여기서 빠지지 않음
   // 지금 쓰는 몫: 안건 수, 크리에이터(진행 중, 인원 미상은 1명) / 남기는 몫: 공헌이익(최근 9개월)
   const headsOf = (xs: { x: Deal }[]) => xs.reduce((a, { x }) => a + dealHeads(x), 0)
-  const mix: [string, number[]][] = [['안건 수', running.map((xs) => xs.length)], ['크리에이터', running.map(headsOf)], ['공헌이익', bands.map((b) => b.cm)]]
+  const mix: [string, number[]][] = [['안건 수', running.map((xs) => xs.length)], ['크리에이터', running.map(headsOf)], ['매출', running.map((xs) => xs.reduce((a, { s }) => a + s, 0))], ['공헌이익', bands.map((b) => b.cm)]] // 매출(인혁 261204): 진행 중 공급가 합
   // 1명당 공급가: 인원 미상(계약 인원 빈칸이라 1명으로 센) 안건은 1명당 값을 부풀려 뺌(261202 3,000만 이상 1,346만원)
   const known = running.map((xs) => xs.filter(({ x }) => !x.unknown && x.heads > 0))
   const perHead = known.map((xs) => { const h = headsOf(xs); return { h, v: h ? xs.reduce((a, { s }) => a + s, 0) / h : 0 } })
@@ -1180,7 +1180,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
-          <p className="text-sm text-neutral-300">구간별로 쓰는 몫과 남기는 몫 <span className="text-neutral-500">안건, 크리에이터는 진행 중, 공헌이익은 최근 9개월</span></p>
+          <p className="text-sm text-neutral-300">구간별로 쓰는 몫과 남기는 몫 <span className="text-neutral-500">안건, 크리에이터, 매출은 진행 중, 공헌이익은 최근 9개월</span></p>
           {mix.map(([k, xs]) => {
             const t = xs.reduce((a, b) => a + b, 0)
             return (
