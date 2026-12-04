@@ -962,7 +962,7 @@ function BandShare({ src, rates, today }: { src: Pick<FinanceData, 'contracts' |
   if (!sum('n')) return null
   const man = (x: number) => `${(x / 1e4).toLocaleString('ko-KR')}만`
   const label = (b: Band) => (b.hi == null ? `${man(b.lo)} 이상` : b.lo === 0 ? `${man(b.hi)} 미만` : `${man(b.lo)}~${man(b.hi)}`)
-  const mix: [string, 'n' | 'heads' | 'cm'][] = [['안건 수', 'n'], ['크리에이터', 'heads'], ['공헌이익', 'cm']]
+  const mix: [string, 'n' | 'heads' | 'supply' | 'cm'][] = [['안건 수', 'n'], ['크리에이터', 'heads'], ['매출', 'supply'], ['공헌이익', 'cm']] // 매출 줄(인혁 261204): 계약 공급가 합
   const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
   return (
     <Panel id="band-share" title="공급가 구간별 실적" sub={`최근 9개월(${from} ~ ${to}) 계약 ${cnt(sum('n'))}건, 크리에이터 지급이 붙은 계약만`}>
