@@ -1140,11 +1140,11 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const known = running.map((xs) => xs.filter(({ x }) => !x.unknown && x.heads > 0))
   const perHead = known.map((xs) => { const h = headsOf(xs); return { h, v: h ? xs.reduce((a, { s }) => a + s, 0) / h : 0 } })
   const liveMax = Math.max(0, ...perHead.map((x) => x.v))
-  // 지금 단가로 꽉 채우면(인혁 261203 「현실적일까」): 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ Σ(인원 × 구간 운영 기간) × 동시 상한.
+  // 지금 단가로 꽉 채우면(인혁 261203 「현실적일까」): 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ Σ(인원 × 구간 운영 기간) × 캐파(상한의 75%). 적정 눈금과 같은 기준(인혁 261204).
   // 9개월 실적, 수주 기준 비중 대신 지금 받은 안건의 1명당 공급가와 구간 섞임 그대로라 최대보다 현실에 가까운 값
   const nowSet = live.flatMap((xs, i) => xs.filter(({ x }) => !x.unknown && x.heads > 0).map(({ x, s }) => ({ s, w: dealHeads(x) * ROTATE[i] })))
   const nowW = nowSet.reduce((a, x) => a + x.w, 0)
-  const real = nowW ? (pool * nowSet.reduce((a, x) => a + x.s, 0)) / nowW : null
+  const real = nowW ? (okPool * nowSet.reduce((a, x) => a + x.s, 0)) / nowW : null
   // ① 실적 막대 축: 0 ~ 최대(더 크면 실적)
   const axis = Math.max(max.sales, actual, real ?? 0) * 1.08 // 오른쪽 끝 라벨이 패널 밖으로 안 나가게 여백
   const at = (x: number) => `${(100 * x) / axis}%`
@@ -1157,14 +1157,14 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
     + `이번 달 수주: 계약일이 이번 달인 서명된 계약(유니크코드 있음, 서명 전 계약은 빠짐)을 공급가 구간별로 센 건수이고, 월 목표는 위 월 수주 목표입니다.\n`
     + `모자라는 월 매출(위 한 줄): 구간마다 목표 월 매출 − 진행 중 공급가 합 ÷ 구간 운영 기간을 더한 값입니다.\n`
     + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n'
-    + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 상한 ${pool}석. 지금 받은 안건의 1명당 공급가로 꽉 채웠을 때 월 매출입니다.\n\n` + capTip
+    + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 캐파 ${okPool}석. 지금 받은 안건의 1명당 공급가로 캐파를 채웠을 때 월 매출이라 적정 눈금과 같은 기준입니다.\n\n` + capTip
   return (
     <Panel id="reverse" title={<span className="flex items-center gap-1.5">매출 바텀업 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
           최근 월평균 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
-          {real != null && <>. 지금 받은 안건 단가로 꽉 채우면 <b className="font-semibold text-neutral-50">{eok(real)}</b></>}
+          {real != null && <>. 지금 받은 안건 단가로 캐파를 채우면 <b className="font-semibold text-neutral-50">{eok(real)}</b></>}
         </p>
         {/* 눈금(인혁 261130 「눈금이 좀 보이면」): 막대 위아래로 넘는 4px 기둥 + 패널색 테두리, 아래에 이름과 금액 두 줄. 지금 실적 끝에도 같은 꼴 라벨 */}
         <div className="relative h-9">
