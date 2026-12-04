@@ -336,7 +336,7 @@ function HierarchyMap({ sel, next, months, missing, actions, meta }: { sel: MapM
                     </p>
                   )}
                 </div>
-              ) : b.label === '공헌이익' && real(b) !== b && (link || !none(by.get('공헌이익')) || !none(sales)) ? (
+              ) : b.label === '공헌이익' && by.get('공헌이익(계약 단위)') && (link || !none(by.get('공헌이익')) || !none(sales)) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   {sales && !none(sales) && <p className="flex items-center gap-1.5"><Dot light={sales.light} />매출 <span className="text-neutral-200">{split(sales.value)[0]}</span>
                     <Info align="right" up text={[sales.target && `목표: ${sales.target}`, cbTip(sales)].filter(Boolean).join('\n')} />
