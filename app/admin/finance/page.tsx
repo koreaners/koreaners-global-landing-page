@@ -1687,7 +1687,7 @@ function Quarter({ model, q, people, actions, sel, qt }: { model: Model; q: (o: 
   const twikr = !!x && x.cur.twikr_est > 0
   const share = (r: number | null | undefined) => (x?.share && r != null ? `${x.roles.join(', ')} 담당 전체의 ${pct(r)}` : '')
   return (
-    <Panel id="quarter" title={x ? `${sel}, ${quarterTitle(people, cq)}` : '분기 한 장'} sub={x ? `입금 달 기준 ${x.months.map((m) => `${Number(m.slice(5))}월`).join(', ')} 합` : '사람을 고르면 입금 달 기준 석 달 합'}
+    <Panel id="quarter" title={x ? `${sel}, ${quarterTitle(people, cq)}` : '분기 한 장'} sub={x ? `계약일 기준 ${x.months.map((m) => `${Number(m.slice(5))}월`).join(', ')} 합` : '사람을 고르면 계약일 기준 석 달 합'}
       action={x && model.owners.some((o) => o.owner === sel) ? <Link href={q({ tab: 'contracts', o: sel })} className={MORE}>안건 목록 <Arrow /></Link> : undefined}>
       <div className="flex flex-wrap gap-1.5">
         {qs.map((k) => <Link key={k} href={`${q({ sel, qt: k })}#quarter`} className={chip(k === cq)}>{quarterTitle(people, k)}</Link>)}
