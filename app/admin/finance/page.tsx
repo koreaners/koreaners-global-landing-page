@@ -1057,7 +1057,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
   const tiles: [string, string, string, React.ReactNode][] = [
     ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}석 기준, 적정 캐파 ${eok(max.sales * LOAD_OK)}`, [
-      // 구간별로 쪼갠 추산(인혁 261202): 아래 「구간별 지금과 목표」의 목표 건수 ÷ 운영 기간 = 월 신규 건수, × 건당 공급가 = 구간 월 매출. 합 = 카드 값
+      // 구간별로 쪼갠 추산(인혁 261202): 구간 월 수주 목표 ÷ 운영 기간 = 월 신규 건수, × 건당 공급가 = 구간 월 매출. 합 = 카드 값
       ...steps([
         `운영팀 ${team.length}명 × 1인 상한 ${cap}석 = 동시 ${pool}석, 안건 운영 기간 ${rm}개월(구간별 기간을 인원으로 가중)이라 한 달에 비는 석 ${seats}석(월 빈 석)`,
         `월 빈 석을 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나눔, 구간 월 신규 건수 = 구간 월 빈 석 ÷ 건당 크리에이터`,
@@ -1108,51 +1108,21 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const excl = new Set<string>()
   for (const c of src.contracts) { const s = supplyKrw(c, rates); if (c.code && c.excluded) excl.add(c.code); if (c.code && !c.isExpense && s != null && !supplyOf.has(c.code)) supplyOf.set(c.code, s) }
   const live: { x: Deal; s: number }[][] = bands.map(() => [])
-  const unbanded = { run: 0, soon: 0 }
   for (const x of ongoing) {
     if (excl.has(x.code)) continue
     const s = supplyOf.get(x.code)
-    if (s == null) { unbanded[x.status === '진행 중' ? 'run' : 'soon']++; continue }
+    if (s == null) continue
     live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
   }
   const running = live.map((xs) => xs.filter(({ x }) => x.status === '진행 중'))
-  // 이번 달 수주(인혁 261202): 계약일이 이번 달인 서명된 계약(유니크코드 있음, 비용, 매출 제외 계약 뺌)을 공급가 구간별로. 개시 시점과 무관하게 수주 자체를 셈
-  const ym = today.slice(0, 7)
-  const signed = bands.map(() => 0)
-  for (const c of src.contracts) {
-    const s = c.code && !c.isExpense && !c.excluded && contractDay(c)?.slice(0, 7) === ym ? supplyKrw(c, rates) : null
-    if (s != null) signed[bands.findLastIndex((b) => s >= b.lo)]++
-  }
   const soon = live.map((xs, i) => xs.length - running[i].length)
-  // 구간 월 매출 목표(인혁 261202 「구간별 바텀업 매출타겟」) = 구간 월 리소스 ÷ 건당 크리에이터 × 건당 공급가(bandGaps). 지금 = 진행 중 공급가 합 ÷ 구간 운영 기간(같은 월 단위)
-  // 모자라는 월 매출 = 목표 − 지금, 공헌이익은 진행 중엔 지급이 덜 붙어 목표 공헌이익 × 모자라는 몫
-  // 목표는 적정(1인 loadOk(cap)명, 한눈에 보기 ladderSets 적정과 같은 bandGaps), 상한은 보조 줄(인혁 261203 「아래 패널도 75%」)
   const okPool = loadOk(cap) * team.length
-  const okGaps = bandGaps(bands, TARGET_MIX, okPool, 9)
-  if (!okGaps) return null // gaps 와 같은 조건이라 여기서 빠지지 않음
-  const stock = okGaps.map((g, i) => {
-    const nowN = running[i].length
-    const nowSale = running[i].reduce((a, { s }) => a + s, 0) / ROTATE[i]
-    const sale = Math.max(0, g.goal.supply - nowSale)
-    const hiN = gaps[i].goal.n, hiSale = Math.max(0, gaps[i].goal.supply - nowSale)
-    const empty = g.goal.supply ? sale / g.goal.supply : 0
-    // 줄 표시는 안건 수(인혁 261202 「금액 말고 안건 수로, 대략 우선순위 파악용」). 지금 = 지금 잡힌 건수(진행 중 + 곧 시작, 「÷ 2개월」은 인혁 261202 「진행·섭외 5건인데 왜 월 1건」로 뺌)
-    // 목표 = 동시에 돌아가는 건수(월 건수 × 운영 기간), 막대 = 지금 ÷ 목표
-    const held = live[i].length, goalN = g.goal.n * ROTATE[i]
-    return { nowN, held, goalN, goal: g.goal, ratio: goalN ? held / goalN : 0, sale, cm: g.goal.cm * empty, hiN, hiSale }
-  })
-  // 줄마다 목표 = 1(눈금이 한 세로줄), 막대 = 지금 ÷ 목표. 목표를 넘는 구간이 있으면 축을 그만큼 늘림
-  const gapAxis = Math.max(1, ...stock.map((x) => x.ratio)) * 1.08
-  const gapAt = (x: number) => `${(100 * x) / gapAxis}%`
-  const short = (i: number) => stock.slice(i).reduce((a, x) => a + x.sale, 0)
-  const hiShort = stock.reduce((a, x) => a + x.hiSale, 0)
   // 역산 과정 넘김에 넘길 값: 구간 지금 월 매출(진행 중 공급가 ÷ 구간 운영 기간), 목표 합과 최대
   const nowSales = running.map((xs, i) => xs.reduce((a, { s }) => a + s, 0) / ROTATE[i])
   const nowSum = nowSales.reduce((a, b) => a + b, 0)
   // 한눈에 보기, 단계별 보기 값(인혁 261203 「75%로 병기」): 적정 한 벌이 목표, 상한 한 벌은 보조 줄(reverse-sets.ts)
   const sets = ladderSets(bands, nowSales, cap, team.length, label)
   if (!sets) return null // gaps, max 와 같은 조건이라 여기서 빠지지 않음
-  const first = stock.some((x) => x.cm > 0) ? stock.findIndex((x) => x.cm === Math.max(...stock.map((y) => y.cm))) : -1
   // 지금 쓰는 몫: 안건 수, 크리에이터(진행 중, 인원 미상은 1명) / 남기는 몫: 공헌이익(최근 9개월)
   const headsOf = (xs: { x: Deal }[]) => xs.reduce((a, { x }) => a + dealHeads(x), 0)
   const mix: [string, number[]][] = [['안건 수', running.map((xs) => xs.length)], ['크리에이터', running.map(headsOf)], ['공헌이익', bands.map((b) => b.cm)]]
@@ -1173,9 +1143,6 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const tip = '지금: 운영보드 상태 「진행 중」 안건입니다(운영 캐파 표 펼침과 같은 목록). 곧 시작(진행 전, 섭외 중)은 따로 셉니다.\n'
     + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다.\n'
     + `목표: 캐파 ${okPool}석(1인 ${loadOk(cap)}석, 상한 ${pool}석의 75%)이 운영 기간 ${rm}개월마다 비니 월 빈 석 ${cnt(okPool / R)}석. 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나누고, 구간 월 빈 석 ÷ 건당 크리에이터 = 월 건수, × 건당 공급가 = 월 매출 목표입니다. 건당 값은 최근 9개월 실적입니다.\n`
-    + `구간 줄: 지금 잡힌 건수(진행 중 + 곧 시작)와 동시 목표(월 수주 목표 × 구간 운영 기간)를 안건 수로 대략 비교합니다.\n`
-    + `이번 달 수주: 계약일이 이번 달인 서명된 계약(유니크코드 있음, 서명 전 계약은 빠짐)을 공급가 구간별로 센 건수이고, 월 목표는 위 월 수주 목표입니다.\n`
-    + `모자라는 월 매출(위 한 줄): 구간마다 목표 월 매출 − 진행 중 공급가 합 ÷ 구간 운영 기간을 더한 값입니다.\n`
     + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n'
     + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 캐파 ${okPool}석. 지금 받은 안건의 1명당 공급가로 캐파를 채웠을 때 월 매출이라 적정 눈금과 같은 기준입니다.\n\n` + capTip
   return (
@@ -1210,71 +1177,6 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
 
       {/* 한눈에 보기(인혁 261203 「이 화면이 관건」): 자리 → 구간 배분 → 월 리소스 → 월 수주 → 월 매출 목표 → 지금 → 부족분 */}
       <ReverseLadder team={team.length} nowTotal={eok(nowSum)} ok={sets.ok} hi={sets.hi} />
-
-      <div className="space-y-3">
-        <p className="text-sm text-neutral-300">
-          구간별 지금과 목표 <span className="text-neutral-500">안건 수, 대략. 지금은 진행 중 + 곧 시작, 목표는 월 수주 목표가 구간 운영 기간 동안 쌓인 동시 건수</span>
-          <span className="ml-3 inline-flex items-center gap-1.5 align-middle text-xs text-neutral-500">
-            <i className={`h-2.5 w-4 rounded-sm ${BAND_TONE[1]}`} />지금
-            <i className="ml-2 h-3 w-1 rounded-full bg-blue-300 light:bg-blue-700" />목표
-          </span>
-        </p>
-        {short(0) > 0 && (
-          <p className="text-sm text-neutral-300">
-            모자라는 월 <b className="font-semibold text-neutral-50">{eok(short(0))}</b><span className="text-neutral-500">(상한 기준 {eok(hiShort)})</span>
-            {short(2) > 0 ? <> 중 <b className="font-semibold text-neutral-50">{eok(short(2))}</b>이 {man(bands[2].lo)} 원 이상입니다</> : '입니다'}
-          </p>
-        )}
-        {stock.map(({ nowN, held, goalN, goal: g, ratio, hiN }, i) => {
-          const per = bands[i].n ? bands[i].supply / bands[i].n : 0
-          const d = goalN - held
-          return (
-            <details key={bands[i].lo} className="group">
-            <summary className="grid cursor-pointer list-none grid-cols-[9rem_1fr] items-center gap-x-3 gap-y-1 rounded text-xs hover:bg-neutral-800/40 lg:grid-cols-[9rem_1fr_minmax(0,28rem)] [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-1 whitespace-nowrap text-neutral-400">
-                <ChevronRight aria-hidden className="size-3 shrink-0 text-neutral-500 transition-transform group-open:rotate-90" />
-                {label(bands[i])}
-                {i === first && <span className="rounded-full border border-neutral-700 bg-neutral-800 px-1.5 text-[10px] text-neutral-100">먼저</span>}
-              </span>
-              <span className="relative h-5">
-                <span className="absolute inset-x-0 top-1 h-3 rounded-r bg-neutral-800/60" />
-                <span className={`absolute left-0 top-1 h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: gapAt(ratio) }} title={`지금 ${held}건(진행 중 ${nowN}건, 곧 시작 ${soon[i]}건), 목표의 ${Math.round(ratio * 100)}%`} />
-                <span className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: gapAt(1) }} title={`목표 월 ${won2(g.supply)} = 월 ${g.n.toFixed(1)}건 × 건당 ${won2(per)}, 크리에이터 월 ${cnt(g.heads)}명`} />
-              </span>
-              <span className="col-start-2 flex flex-wrap gap-x-3 lg:col-start-auto">
-                <span className="tabular-nums text-neutral-200">지금 {held}건 / 목표 {Math.round(goalN)}건 <span className="text-neutral-500">(진행 중 {nowN}{soon[i] > 0 ? `, 곧 시작 ${soon[i]}` : ''}, 상한 {Math.round(hiN * ROTATE[i])}건)</span></span>
-                <span className="tabular-nums text-neutral-400">{Math.abs(d) < 0.5 ? '채움' : d > 0 ? `+${Math.round(d)}건` : `목표보다 ${Math.round(-d)}건 많음`}</span>
-                <span className="basis-full tabular-nums text-neutral-300" title={`계약일이 ${ym}인 서명된 계약(유니크코드 있음)`}>이번 달 수주 {signed[i]}건 / 월 목표 {Math.round(g.n)}건 <span className="text-neutral-500">(상한 {Math.round(hiN)}건)</span></span>
-                <span className="basis-full tabular-nums text-neutral-500">목표 = 월 {Math.round(g.n)}건 수주 × 운영 {ROTATE[i]}개월, 건당 {won2(per)}, 월 {eok(g.supply)}, 크리에이터 월 {Math.round(g.heads)}명</span>
-              </span>
-            </summary>
-            {/* 펼침: 그 구간의 진행 중, 곧 시작 안건 */}
-            <div className="mb-2 ml-4 mt-1 max-h-72 overflow-y-auto border-l-2 border-neutral-600 pl-2 text-xs">
-              {live[i].length ? (
-                <table className="w-full tabular-nums">
-                  <thead className="sticky top-0 bg-neutral-900 text-neutral-500">
-                    <tr><th className="py-0.5 pr-3 text-left font-normal">안건</th><th className="pr-3 text-left font-normal">상태</th><th className="pr-3 text-left font-normal">담당</th><th className="pr-3 text-right font-normal">공급가</th><th className="pr-3 text-right font-normal">크리에이터</th><th className="text-right font-normal">종료일</th></tr>
-                  </thead>
-                  <tbody className="text-neutral-300">
-                    {live[i].map(({ x, s }) => (
-                      <tr key={x.page_id || x.code}>
-                        <td className="max-w-[24rem] truncate py-0.5 pr-3" title={x.name}>{x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={LINK}>{x.name || x.code}</a> : x.name || x.code}</td>
-                        <td className="whitespace-nowrap pr-3">{x.status}</td>
-                        <td className="whitespace-nowrap pr-3">{x.who.join(', ')}</td>
-                        <td className="whitespace-nowrap pr-3 text-right">{won2(s)}</td>
-                        <td className="whitespace-nowrap pr-3 text-right">{x.unknown ? '미상' : `${dealHeads(x)}명`}</td>
-                        <td className="whitespace-nowrap text-right">{x.end || '-'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : <p className="py-1 text-neutral-500">이 구간에 진행 중인 안건이 없습니다</p>}
-            </div>
-            </details>
-          )
-        })}
-        {unbanded.run + unbanded.soon > 0 && <p className="text-xs text-neutral-500">{[unbanded.run && `진행 중 ${unbanded.run}건`, unbanded.soon && `곧 시작 ${unbanded.soon}건`].filter(Boolean).join(', ')}은 유니크코드가 없거나 계약 DB에 공급가가 없어 구간에 넣지 못했습니다(서명 전 계약 포함).</p>}
-      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
