@@ -12,7 +12,7 @@ import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, confirmedMargin, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -87,6 +87,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const tw = model.receivables.twikr // 트위커 표시라 받을 돈에서 뺀 입금 전 회차(미수 탭 안내)
   const pp = priorPeriod(period, today)
   const prior = pp && tab === 'summary' ? buildModel(data.contracts, data.payouts, rates, pp, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}) : null
+  // 지급 덜 붙은 달(개요 마진 타일): 하이라키 지도가 partial_cost로 표시한 달과 이번 달부터. 판정을 지도 하나에 둬서 둘이 어긋나지 않게(지도는 매체비 카드 원가도 셈)
+  const partial = new Set(Object.entries(trend?.tree_months ?? {}).filter(([, rows]) => rows.some((r) => r.partial_cost)).map(([m]) => m))
+  const isThin = (m: string) => partial.has(m) || m >= today.slice(0, 7)
   const all = tab === 'summary' ? buildModel(data.contracts, data.payouts, rates, { year: null, month: null }, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}) : null
   const span = (p: { year: number | null; month: number | null; upto?: number | null }) =>
     p.year == null ? '전체 기간' : p.month ? `${p.year}년 ${p.month}월` : p.upto ? `${p.year}년 1~${p.upto}월` : `${p.year}년`
@@ -140,7 +143,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
-      {tab === 'summary' && all && <Overview model={model} prior={prior} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
+      {tab === 'summary' && all && <Overview model={model} prior={prior} isThin={isThin} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} />}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
       {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
@@ -217,6 +220,21 @@ const PAYABLE_HINT = '부가세: 부가세까지 셉니다. 크리에이터에�
 const marginHint = (cb: boolean) =>
   `크리에이터 지급이 연결된 수입 계약만 셉니다. 계약마다 공급가에서 연결된 지급 합(종결, 해제 금지 보류는 뺌)을 빼고, 평균 마진율은 마진 합 ÷ 그 계약들의 공급가 합입니다. 지급이 하나도 연결되지 않은 계약은 비용을 몰라 뺍니다(공급가 전액이 마진으로 잡히지 않게). 계약 DB에 「크리에이터 지급 없음」을 체크한 계약은 원가 0으로 넣습니다. ${cb ? '기간은 매출, 정산과 같은 계약일 기준이지만, 지급 연결 없는 계약이 빠져 매출 − 정산과 다릅니다.' : '기간은 계약일 기준이라 옆의 매출(입금된 달), 정산(송금한 달)과 빼서 맞지 않습니다.'}`
 
+// 개요 마진 타일(인혁 261204): 원가 확정 계약만. 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」과 같은 기준
+const CONFIRMED_HINT = `원가가 확정된 계약만 셉니다. 계약마다 공급가에서 연결된 지급 합(종결, 해제 금지 보류는 뺌)을 빼고, 마진율은 마진 합 ÷ 그 계약들의 공급가 합입니다.\n빼는 계약: 지급이 하나도 연결되지 않은 계약, 원가 미확정과 원가 누락 의심 계약, 수출바우처 계약, 그리고 지급이 덜 붙은 달(하이라키 지도가 「지급 덜 붙음」으로 표시한 달과 이번 달부터)의 계약입니다.\n왜 빼나: 크리에이터 지급은 다다음 달 말에 나가 최근 달 계약은 지급 행이 덜 붙어 있습니다. 붙은 지급만 빼면 마진율이 실제보다 높게 나옵니다.`
+
+/** ['2026-01', '2026-09', '2026-10'] → 「1월, 9~10월」 */
+function monthSpan(ms: string[]) {
+  const n = ms.map((m) => +m.slice(5)), out: string[] = []
+  for (let i = 0; i < n.length; i++) {
+    let j = i
+    while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++
+    out.push(i === j ? `${n[i]}월` : `${n[i]}~${n[j]}월`)
+    i = j
+  }
+  return out.join(', ')
+}
+
 /** 가로 막대 한 줄: 이름, 막대, 금액, 보조 글 */
 function BarRow({ label, value, max, color, aside, href }: { label: string; value: number; max: number; color: string; aside?: string; href?: string }) {
   const name = href ? <Link href={href} className="hover:text-neutral-50 hover:underline">{label}</Link> : label
@@ -264,13 +282,15 @@ type Src = Pick<FinanceData, 'bankError'>
 // 은행 원장을 못 읽으면 노션만으로 계속 셈(source.ts). 개요와 미수 탭이 같은 경고(미수 역할은 미수 탭만 봄, 261113 감사)
 const bankWarn = (e: string) => `은행 원장을 읽지 못해 일부 입금을 빼지 않은 회차 전액을 매출채권으로 셉니다. 수출바우처 고객사 부가세는 이미 받았어도 미수로 잡힐 수 있습니다: ${e}`
 
-function Overview({ model, prior, all, labels, year, month, today, rates, q, basis, src, ongoing, ongoingAt, settle }: {
-  model: Model; prior: Model | null; all: Model; labels: Labels; year: number | null; month: number | null; today: string; rates: Rates; q: (o: Partial<Search>) => string; basis: Basis; src: Src
+function Overview({ model, prior, isThin, all, labels, year, month, today, rates, q, basis, src, ongoing, ongoingAt, settle }: {
+  model: Model; prior: Model | null; isThin: (month: string) => boolean; all: Model; labels: Labels; year: number | null; month: number | null; today: string; rates: Rates; q: (o: Partial<Search>) => string; basis: Basis; src: Src
   ongoing: Deal[] | null; ongoingAt?: string; settle: SettleDeal[] | null
 }) {
   const cb = basis === 'contract'
   const s = model.summary
-  const net = cb ? s.margin : s.revenue - s.settled
+  const sure = confirmedMargin(model.contracts, isThin)
+  const pSure = prior ? confirmedMargin(prior.contracts, isThin) : null
+  const net = cb ? sure.margin : s.revenue - s.settled
   const cover = pct(s.revenue ? s.linkedRevenue / s.revenue : null) // 매출 가운데 지급이 연결된 계약의 몫(매출과 같은 기준)
   const p = prior?.summary ?? null
   // 지급내역 DB는 2025-12-30부터 쌓였고 2025년 지급은 소급 등록 중(1~6월 국내 원화 빠짐, 계약 연결 일부)이라 2025년 이전과의 정산, 마진 비교는 뜻이 없음
@@ -355,9 +375,9 @@ function Overview({ model, prior, all, labels, year, month, today, rates, q, bas
         <Tile label={cb ? '정산 (발생 기준)' : '정산 (송금 기준)'} value={eok(s.settled)} full={won(s.settled)} delta={<Delta cur={s.settled} prev={payGap ? null : p?.settled ?? null} good={null} />}
           hint={`${SETTLED_HINT}\n기간: ${cb ? '연결된 지급(종결 제외)을 계약일의 달에 넣습니다.' : '송금 완료한 지급을 송금한 달에 넣습니다.'}${s.settledEst ? ` 그중 ${won2(s.settledEst)}은 송금일이 없어 신청한 달로 어림했습니다.` : ''}${payGap ? `\n비교: ${labels.prev}은 지급 자료가 불완전해 비교하지 않습니다.` : then(p?.settled)}`}
           note={`부가세 제외, ${payGap ? '비교 생략' : vs(s.settled, p?.settled, cb ? '계약일의 달' : '송금한 달')}`} />
-        <Tile label={cb ? '마진 (계약 단위)' : '마진 (현금, 전체)'} value={eok(net)} full={won(net)} delta={<Delta cur={net} prev={payGap || !p ? null : cb ? p.margin : p.revenue - p.settled} good />} side={`마진율 ${pct(cb ? s.marginRate : s.revenue ? net / s.revenue : null)}`}
-          hint={`${cb ? marginHint(true) : NET_HINT}\n부가세: 매출과 지급 모두 부가세를 뺀 금액끼리 뺍니다.\n${cb ? `셈: 지급 연결된 계약 ${s.marginN}건(매출의 ${cover}), 공급가 ${won2(s.marginSupply)} − 지급 ${won2(s.marginSupply - s.margin)}입니다.` : `셈: 매출 ${won2(s.revenue)} − 정산 ${won2(s.settled)}입니다. 계약 단위 마진율은 ${pct(s.marginRate)}이고 매출의 ${cover}만 지급이 연결돼 있습니다.`}${payGap ? `\n비교: ${labels.prev}은 지급 자료가 불완전해 비교하지 않습니다.` : ''}`}
-          note={cb ? `부가세 제외, 지급 연결 계약 ${s.marginN}건` : '부가세 제외, 매출 − 정산'} />
+        <Tile label={cb ? '마진 (계약 단위)' : '마진 (현금, 전체)'} value={cb && !sure.n ? '미확정' : eok(net)} full={won(net)} delta={<Delta cur={net} prev={payGap || !p ? null : cb ? (sure.thin.length || pSure?.thin.length ? null : pSure!.margin) : p.revenue - p.settled} good />} side={`마진율 ${pct(cb ? sure.rate : s.revenue ? net / s.revenue : null)}`}
+          hint={`${cb ? CONFIRMED_HINT : NET_HINT}\n부가세: 매출과 지급 모두 부가세를 뺀 금액끼리 뺍니다.\n${cb ? `${sure.thin.length ? `이번 기간: ${monthSpan(sure.thin)} 계약은 지급이 덜 붙어 뺐습니다. 지급이 붙는 대로 넣습니다.\n` : ''}빠진 계약까지 넣은 마진율은 ${pct(s.marginRate)}(지급 연결 계약 ${s.marginN}건)이고, 지급이 덜 붙은 계약이 섞여 높게 나옵니다.\n셈: 원가 확정 계약 ${sure.n}건, 공급가 ${won2(sure.supply)} − 지급 ${won2(sure.supply - sure.margin)}입니다.` : `셈: 매출 ${won2(s.revenue)} − 정산 ${won2(s.settled)}입니다. 계약 단위 마진율은 ${pct(s.marginRate)}이고 매출의 ${cover}만 지급이 연결돼 있습니다.`}${payGap ? `\n비교: ${labels.prev}은 지급 자료가 불완전해 비교하지 않습니다.` : ''}`}
+          note={cb ? `부가세 제외, 원가 확정 ${sure.n}건(매출의 ${pct(s.revenue ? sure.supply / s.revenue : null)})${sure.thin.length ? `, ${monthSpan(sure.thin)} 지급 덜 붙어 제외` : ''}` : '부가세 제외, 매출 − 정산'} />
         <Tile label="매출채권 (현재 잔액)" href={q({ tab: 'contracts', st: 'receivable' })} value={eok(s.receivable)} full={won(s.receivable)} hint={`${RECEIVABLE_HINT}\n기간: 고른 기간과 무관한 오늘 잔액입니다.`} note={`부가세 포함, 예정일 지남 ${eok(overdueKrw)}`} />
         <Tile label="미지급금 (현재 잔액)" href="/admin/payouts" value={eok(s.payable)} full={won(s.payable)} hint={`${PAYABLE_HINT}\n기간: 고른 기간과 무관한 오늘 잔액입니다. 보류 ${won2(s.held)}은 따로 셉니다.`} note={`부가세 포함, 보류 ${eok(s.held)} 별도`} />
       </div>
@@ -1880,6 +1900,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
         <Rule title="마진">
           {marginHint(basis === 'contract').split(/(?<=\.)\s+/).map((s) => <li key={s}>{s}</li>)}
           <li>계약일자가 없으면 시작일, 첫 입금일로 기간을 고릅니다.</li>
+          {basis === 'contract' && <li>개요 마진 카드는 원가 확정 계약만 셉니다. 원가 미확정, 원가 누락 의심, 수출바우처 계약과 지급이 덜 붙은 달(하이라키 지도가 「지급 덜 붙음」으로 표시한 달, 이번 달부터)의 계약을 뺍니다. 계약 탭과 담당자 탭 마진율은 지급이 연결된 계약 전체입니다.</li>}
           {basis !== 'contract' && <li>지급이 하나도 연결되지 않은 계약은 매출에는 들고 마진에는 들지 않아, 매출 − 정산이 마진과 다릅니다.</li>}
         </Rule>
 
