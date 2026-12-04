@@ -388,6 +388,16 @@ export type Gaps = {
   bankOverpaidVat: number // 원장 부가세 입금이 계약 부가세보다 많은 수출바우처 계약(부가세 더 들어옴, 받을 돈 줄 없음)
 }
 
+/** 원가 확정 마진(개요 타일, 인혁 261204): 지급이 연결된 계약 가운데 원가 미확정, 누락 의심(costFlag), 수출바우처 계약과
+ * 지급이 덜 붙은 달(isThin(YYYY-MM): 하이라키 지도 partial_cost 달과 진행 중인 달)의 계약을 뺌. out = 지급 연결 계약 가운데 빠진 건수, thin = 그중 빠진 달 */
+export function confirmedMargin(rows: ContractRow[], isThin: (month: string) => boolean) {
+  const linked = rows.filter((x) => x.supply != null && x.margin != null)
+  const sure = linked.filter((x) => !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7)))
+  const supply = sure.reduce((a, x) => a + (x.supply ?? 0), 0), margin = sure.reduce((a, x) => a + (x.margin ?? 0), 0)
+  const months = [...new Set(linked.map((x) => (x.day ?? '').slice(0, 7)))].filter(isThin).sort()
+  return { margin, rate: supply ? margin / supply : null, supply, n: sure.length, out: linked.length - sure.length, thin: months }
+}
+
 export type Model = {
   summary: { revenue: number; revenueByCur: ByCur; receivable: number; settled: number; settledEst: number; payable: number; held: number; margin: number; marginRate: number | null; marginSupply: number; marginN: number; linkedRevenue: number }
   monthly: { month: string; revenue: number; settled: number; revenueByCur: ByCur }[] // revenueByCur: 매출을 계약 통화별로(원화 환산)
