@@ -26,7 +26,9 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const [byFree, setByFree] = useState(false)
   const [wide, setWide] = useState(false) // 표가 상자보다 넓을 때만 「오늘로」(다 들어가면 끌어도 안 넘어감)
   const [lead, setLead] = useState(0) // 지난 주 칸 폭 합(지금 칸 위치 − 고정 열 폭)
+  const [w, setW] = useState(36) // 지난 주 칸 한 칸 폭 = 맨 끝 주 칸 폭(261204, 미래 칸과 같게)
   const box = useRef<HTMLDivElement>(null)
+  const tail = useRef<HTMLTableCellElement>(null) // 맨 끝 주 칸 머리글
   const edge = useRef<HTMLTableCellElement>(null) // 고정 칸 중 마지막(오른쪽 끝)
   const now = useRef<HTMLTableCellElement>(null)
   const drag = useRef<{ x: number; l: number } | null>(null)
@@ -38,8 +40,15 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
     if (box.current) box.current.scrollLeft = gap()
   }
   // 표 최소 폭 = 상자 보이는 폭 + 지난 주 칸 폭(261129): 지난 주가 없을 때 배치에 지난 주 칸만 왼쪽에 붙어, 「지금」 뒤가 상자보다 좁아도 「오늘로」가 지금 칸을 고정 열에 붙임.
-  // 지난 주 칸은 w-9 고정이라 남는 폭이 그 칸으로 가지 않아 lead 가 한 번에 정해짐
-  useEffect(() => setLead(past ? Math.ceil(gap()) : 0), [past])
+  // 지난 주 칸은 폭을 박아(w) 남는 폭이 그 칸으로 가지 않음. 미래 칸은 보이는 폭을 나눠 가지므로 그 폭을 재서 지난 주 칸에 줌(lead 를 바꿔도 미래 칸 폭은 그대로라 한 번에 맞음)
+  useEffect(() => {
+    const t = tail.current
+    if (!t) return
+    const ro = new ResizeObserver(() => setW(Math.round(t.getBoundingClientRect().width)))
+    ro.observe(t)
+    return () => ro.disconnect()
+  }, [cols.length])
+  useEffect(() => setLead(past ? Math.ceil(gap()) : 0), [past, w])
   useEffect(toNow, [past, lead])
   useEffect(() => {
     const b = box.current
@@ -206,8 +215,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
               {cols.map((c, i) => {
                 const tip = i === past ? tips.now : i === late ? tips.late : null
                 return (
-                  <th key={i} ref={i === past ? now : undefined}
-                    className={`${i < past ? 'w-9' : ''} min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600 pl-1.5' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
+                  <th key={i} ref={i === past ? now : i === cols.length - 1 ? tail : undefined} style={i < past ? { width: w } : undefined}
+                    className={`min-w-9 pb-1.5 text-center font-normal ${i === past && past > 0 ? 'border-l border-neutral-600 pl-1.5' : ''} ${i === late ? 'border-l border-dashed border-neutral-600' : ''} ${i < past ? 'opacity-60' : ''}`}>
                     {/* 지금 칸, 60일 구간 칸 모두 말풍선을 왼쪽으로 펼침(오른쪽으로 펼치면 좁은 화면에서 상자 밖으로 잘리고, 보이지 않는 말풍선이 표보다 넓어져 가로 넘침) */}
                     {tip ? <span className="inline-flex items-center gap-0.5">{c}<Info text={tip} align="right" /></span> : c}
                   </th>
