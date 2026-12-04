@@ -4,19 +4,17 @@ import { Suspense, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, TrendingUp, Target, Banknote, Clock, HandCoins, Sun, Moon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 
-// 재무 메뉴는 /admin/finance 의 tab 쿼리. 고른 연도(y), 월(m), 집계 기준(b)은 메뉴를 옮겨도 유지
-const FINANCE = [
-  ['summary', '개요', LayoutDashboard],
-  ['calendar', '자금 캘린더', CalendarDays],
-  ['contracts', '안건', Briefcase],
-  ['creators', '크리에이터', Users],
-  ['owners', '캐파와 담당', UserCog],
-  ['basis', '기준', ListChecks],
-  ['funnel', '하이라키', TrendingUp],
-  ['teams', '팀별 관리지표', Target],
-] as const
+// 사이드바 섹션(인혁 261204 재편). 키가 '/'로 시작하면 별도 페이지, 아니면 /admin/finance 의 tab 쿼리. 고른 연도(y), 월(m), 집계 기준(b)은 메뉴를 옮겨도 유지
+type Item = readonly [string, string, LucideIcon]
+const NAV: readonly (readonly [string, readonly Item[]])[] = [
+  ['경영', [['summary', '개요', LayoutDashboard], ['funnel', '하이라키', TrendingUp], ['teams', '팀별 관리지표', Target]]],
+  ['재무', [['calendar', '자금 캘린더', CalendarDays], ['/admin/payouts', '정산 마스터', Banknote]]],
+  ['운영', [['contracts', '안건', Briefcase], ['creators', '크리에이터', Users], ['owners', '캐파와 담당', UserCog]]],
+  ['인사', [['/admin/attendance', '근태', Clock]]],
+]
 
 const item = (active: boolean) =>
   `flex shrink-0 items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors ${
@@ -36,33 +34,34 @@ function Nav({ onSignOut, role, theme, onTheme }: { onSignOut: () => void; role?
     }
     return `/admin/finance?${s}`
   }
+  const link = ([k, label, Icon]: Item) => {
+    const page = k.startsWith('/')
+    const active = page ? pathname.startsWith(k) : inFinance && (tab === k || (k === 'contracts' && tab === 'ongoing'))
+    return (
+      <Link key={k} href={page ? k : href(k)} className={item(active)}>
+        <Icon className="h-4 w-4" />
+        {label}
+      </Link>
+    )
+  }
   return (
     <nav className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-visible">
-      <p className="hidden px-3 pb-1 pt-2 text-xs text-neutral-600 md:block">재무</p>
       {/* receivables 역할은 미수 탭만 들어갈 수 있어 메뉴도 그것만 */}
-      {role === 'receivables' ? (
+      {role === 'receivables' ? (<>
+        <p className="hidden px-3 pb-1 pt-2 text-xs text-neutral-600 md:block">재무</p>
         <Link href="/admin/finance?tab=receivables" className={item(true)}>
           <HandCoins className="h-4 w-4" />
           미수
         </Link>
-      ) : (<>
-      {FINANCE.map(([k, label, Icon]) => (
-        <Link key={k} href={href(k)} className={item(inFinance && (tab === k || (k === 'contracts' && tab === 'ongoing')))}>
-          <Icon className="h-4 w-4" />
-          {label}
-        </Link>
+      </>) : NAV.map(([name, items], i) => (
+        <div key={name} className="contents">
+          <p className={`hidden px-3 pb-1 ${i ? 'pt-4' : 'pt-2'} text-xs text-neutral-600 md:block`}>{name}</p>
+          {items.map(link)}
+        </div>
       ))}
-      <Link href="/admin/payouts" className={item(pathname.startsWith('/admin/payouts'))}>
-        <Banknote className="h-4 w-4" />
-        정산 마스터
-      </Link>
-      <p className="hidden px-3 pb-1 pt-4 text-xs text-neutral-600 md:block">인사</p>
-      <Link href="/admin/attendance" className={item(pathname.startsWith('/admin/attendance'))}>
-        <Clock className="h-4 w-4" />
-        근태
-      </Link>
-      </>)}
       <div className="flex gap-1 md:mt-auto md:flex-col md:border-t md:border-neutral-800 md:pt-3">
+        {/* 기준은 집계 방식 설명이라 매일 여는 메뉴 아래, 도구 줄 맨 위 */}
+        {role !== 'receivables' && link(['basis', '기준', ListChecks])}
         <button onClick={onTheme} className={item(false)}>
           {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
           {theme === 'light' ? '다크 모드' : '라이트 모드'}
