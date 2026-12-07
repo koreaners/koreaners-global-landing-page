@@ -78,7 +78,8 @@ export type FunnelTrend = {
   tree_months?: Record<string, NonNullable<WeeklyReport['funnel']>['rows']> | null
   // 12/2 이후: 정본 전 달도 tree_months 에 있음(그 달 정본 칸 value 는 null). canon: 정본 있는 달, upto: 진행 중인 달의 기준일(YYYY-MM-DD)
   tree_meta?: Record<string, { canon: boolean; upto: string | null }> | null
-  actions?: Record<string, { box: string; team: string; title: string; text: string; who: string }[]> | null
+  // 261207 주간 개선 고리: due 완료일(YYYY-MM-DD), expect 기대 개선 달(YYYY-MM), cause 원인(실행 부족, 가설 오류), state 이행(진행, 완료, 미완, 폐기). 옛 파일엔 없음
+  actions?: Record<string, { box: string; team: string; title: string; text: string; who: string; due?: string | null; expect?: string | null; cause?: string | null; state?: string | null }[]> | null
   // 11/30 이후: 안건별 정담당(유니크코드 → 정본 이름, 운영보드 우선, 없으면 계약 담당자(정), 퇴사자 인계 반영, 미배정이면 키 없음)과 사람 단면(재무 「담당자」 탭 분기 한 장)
   deal_owner?: Record<string, string[]> | null
   people?: People | null

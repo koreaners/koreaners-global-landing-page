@@ -3,7 +3,7 @@ import type { WeeklyReport } from '@/lib/reports'
 
 // 신호등 표: 지표 모니터링 「팀별 관리지표」가 씀(경영진 보고서 화면은 261126 폐지). 값과 색은 보고서 줄(funnel.rows) 그대로, 색 판정을 여기서 다시 하지 않음
 export type Row = NonNullable<WeeklyReport['funnel']>['rows'][number]
-export type Item = { label: string; code?: string; row?: Row }
+export type Item = { label: string; code?: string; row?: Row; badge?: React.ReactNode } // badge: 팀별 관리지표의 액션 배지(funnel-trend ActBadge)
 
 export const DOT = { green: 'bg-emerald-500', yellow: 'bg-amber-400', red: 'bg-red-500' } as const
 // 색 기준은 brain-weekly light(): 달성률 100% 이상 초록, 80~99% 노랑, 80% 미만 빨강(설계 문서 「신호등 규칙」)
@@ -110,7 +110,7 @@ export function SignalTable({ groups, weeks, mtd, missing = '값 없음' }: { gr
                 </div>
               </td>
             </tr>
-            {items.map(({ label, code, row: r }) => {
+            {items.map(({ label, code, row: r, badge }) => {
               const [big, sub] = r && !off(r) ? split(r.value) : ['', '']
               const tip = [r?.define && `정의: ${r.define}`, r?.imply && `함의: ${r.imply}`].filter(Boolean).join('\n')
               return (
@@ -123,6 +123,7 @@ export function SignalTable({ groups, weeks, mtd, missing = '값 없음' }: { gr
                           {code && <span className="mr-1 font-mono text-xs text-neutral-500">{code}</span>}
                           {label}
                           {tip && <span className="ml-1 inline-flex align-[-2px]"><Info text={tip} /></span>}
+                          {badge && <span className="ml-1.5 inline-flex align-[-1px]">{badge}</span>}
                         </span>
                         {r?.note && <span className={`block text-xs leading-snug text-neutral-500 ${L.in}`}>{r.note}</span>}
                       </span>
