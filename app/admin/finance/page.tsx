@@ -12,7 +12,7 @@ import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, confirmedMargin, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -144,6 +144,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       </div>
 
       {tab === 'summary' && all && <Overview model={model} prior={prior} isThin={isThin} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
+      {tab === 'summary' && <BandMargin model={model} isThin={isThin} period={year == null ? '전체 기간' : `${year}년${month ? ` ${month}월` : ''}`} />}
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} />}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
       {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
@@ -1011,6 +1012,46 @@ function BandShare({ src, rates, today }: { src: Pick<FinanceData, 'contracts' |
             )
           })}
         </div>
+      </div>
+    </Panel>
+  )
+}
+
+const BAND_MARGIN_HINT = `${CONFIRMED_HINT}
+구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.
+하한: 미달이면 결재입니다. 300만 미만 34%는 바닥이라 그 아래는 받지 않습니다. 하이라키 「구간별 최소 마진 미달 안건」과 같은 값입니다.
+목표: 구간 운영 인건비 비중 + 공통 몫 36.5%로, 가중하면 44%(영업이익 매출의 10%)입니다. 1천만 이상은 원가 확정 3천만 이상 계약이 적어 합쳤고, 3천만 이상만 따로 보면 44%입니다.
+출처: 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」(12/4).`
+
+/** 구간별 마진율과 하한, 목표(인혁 261207): 개요 마진 타일과 같은 원가 확정 계약(confirmedMargin)을 공급가 구간(MARGIN_BANDS)으로 나눔 */
+function BandMargin({ model, isThin, period }: { model: Model; isThin: (month: string) => boolean; period: string }) {
+  const rows = MARGIN_BANDS.map((b) => ({ ...b, m: confirmedMargin(model.contracts.filter((x) => x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi)), isThin) }))
+  const n = rows.reduce((a, r) => a + r.m.n, 0)
+  if (!n) return null
+  const top = Math.max(0.6, ...rows.map((r) => r.m.rate ?? 0))
+  const at = (v: number) => `${(100 * Math.max(0, v)) / top}%`
+  return (
+    <Panel id="band-margin" title={<span className="inline-flex items-center gap-1">구간별 마진율과 목표<Info text={BAND_MARGIN_HINT} /></span>} sub={`${period} 원가 확정 계약 ${cnt(n)}건, 계약일 기준`}>
+      <div className="space-y-3">
+        {rows.map((r, i) => {
+          const v = r.m.rate, gap = v == null ? null : r.goal - v
+          return (
+            <div key={r.lo} className="grid grid-cols-[8rem_1fr_7rem_8rem] items-center gap-3 text-xs">
+              <span className="text-neutral-400">{r.label} <span className="text-neutral-600">{cnt(r.m.n)}건</span></span>
+              <span className="relative h-3 rounded-r bg-neutral-800/60">
+                {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
+                <i className="absolute -top-1 h-5 w-px bg-red-400" style={{ left: at(r.floor) }} title={`하한 ${pct(r.floor)}`} />
+                <i className="absolute -top-1 h-5 w-0.5 bg-neutral-100" style={{ left: at(r.goal) }} title={`목표 ${pct(r.goal)}`} />
+              </span>
+              <span className="text-neutral-500">하한 {Math.round(r.floor * 100)}% · 목표 {Math.round(r.goal * 100)}%</span>
+              <span className="text-right tabular-nums">
+                <span className={v != null && v < r.floor ? 'text-red-400' : 'text-neutral-200'}>{pct(v)}</span>
+                <span className="ml-1.5 text-neutral-500">{gap == null ? '' : gap > 0 ? `+${(gap * 100).toFixed(1)}%p` : '달성'}</span>
+              </span>
+            </div>
+          )
+        })}
+        <p className="pl-[8.75rem] text-xs text-neutral-500"><i className="mr-1 inline-block h-2.5 w-px bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 오른쪽 %p는 목표까지 모자란 몫</p>
       </div>
     </Panel>
   )
