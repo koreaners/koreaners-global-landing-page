@@ -1036,15 +1036,15 @@ function BandMargin({ model, isThin, period }: { model: Model; isThin: (month: s
         {rows.map((r, i) => {
           const v = r.m.rate, gap = v == null ? null : r.goal - v
           return (
-            <div key={r.lo} className="grid grid-cols-[8rem_1fr_7rem_8rem] items-center gap-3 text-xs">
+            <div key={r.lo} className="grid grid-cols-[8rem_1fr_9rem_7rem] items-center gap-3 text-xs">
               <span className="text-neutral-400">{r.label} <span className="text-neutral-600">{cnt(r.m.n)}건</span></span>
               <span className="relative h-3 rounded-r bg-neutral-800/60">
                 {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
                 <i className="absolute -top-1 h-5 w-px bg-red-400" style={{ left: at(r.floor) }} title={`하한 ${pct(r.floor)}`} />
                 <i className="absolute -top-1 h-5 w-0.5 bg-neutral-100" style={{ left: at(r.goal) }} title={`목표 ${pct(r.goal)}`} />
               </span>
-              <span className="text-neutral-500">하한 {Math.round(r.floor * 100)}% · 목표 {Math.round(r.goal * 100)}%</span>
-              <span className="text-right tabular-nums">
+              <span className="whitespace-nowrap text-neutral-500">하한 {Math.round(r.floor * 100)}% · 목표 {Math.round(r.goal * 100)}%</span>
+              <span className="whitespace-nowrap text-right tabular-nums">
                 <span className={v != null && v < r.floor ? 'text-red-400' : 'text-neutral-200'}>{pct(v)}</span>
                 <span className="ml-1.5 text-neutral-500">{gap == null ? '' : gap > 0 ? `+${(gap * 100).toFixed(1)}%p` : '달성'}</span>
               </span>
