@@ -520,6 +520,13 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
 /** 월 최대 매출 역산: 동시 상한 cap 명이 운영 기간(rotateOf, 구간 인원 가중)마다 한 번 비니 월 cap ÷ 운영 기간 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
 // 300만 원 미만 계약 비중 목표 35%(인혁 261130 18:45 결정, brain-weekly 목표와 같은 값)를 반영한 구간별 안건 비중. 나머지는 볼트 261130 역산 문서의 제안 비중
 export const TARGET_MIX = [0.35, 0.37, 0.22, 0.06]
+// 구간별 마진 하한, 목표(인혁 261204, 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」). 하한은 brain agenda/weekly.py MARGIN_FLOOR,
+// 정산 람다 rules.MARGIN_FLOOR 와 같은 값이라 바꾸면 세 곳 함께. 1천만 이상은 원가 확정 3천만 이상 계약이 적어 노션처럼 합침(3천만 이상만 목표 44%)
+export const MARGIN_BANDS = [
+  { label: '300만 미만', lo: 0, hi: 3_000_000, floor: 0.34, goal: 0.44 },
+  { label: '300만~1천만', lo: 3_000_000, hi: 10_000_000, floor: 0.4, goal: 0.48 },
+  { label: '1천만 이상', lo: 10_000_000, hi: null, floor: 0.4, goal: 0.43 },
+] as const
 /** 구간 실적을 안건 비중 mix 로 다시 맞춘 값. 구간마다 건당 인원, 공급가, 공헌이익은 그대로 두고 건수만 mix × 전체 건수로 늘이거나 줄임 */
 export function atMix(bands: Band[], mix: number[]): Band[] {
   const total = bands.reduce((a, b) => a + b.n, 0)
