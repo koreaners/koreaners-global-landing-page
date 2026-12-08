@@ -27,10 +27,11 @@ function Nav({ onSignOut, role, editor, theme, onTheme }: { onSignOut: () => voi
   const sp = useSearchParams()
   const inFinance = pathname.startsWith('/admin/finance')
   const tab = sp.get('tab') ?? 'summary'
-  // 좁은 화면 가로 메뉴에서 현재 페이지가 밖에 있으면 보이게(넓은 화면은 이미 보여 그대로)
+  // 좁은 화면 가로 메뉴에서 현재 페이지가 밖에 있으면 보이게. 메뉴가 가로로 넘칠 때만(세로 사이드바에서 부르면 낮은 창에서 껍데기 전체가 밀려 올라감)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
-    ref.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const n = ref.current
+    if (n && n.scrollWidth > n.clientWidth) n.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [pathname, tab])
   const href = (k: string) => {
     const s = new URLSearchParams({ tab: k })
