@@ -939,7 +939,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
           <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']} pin
             sort={{ keys: ['owner', 'count', 'supply', 'received', 'cost', 'margin', 'rate'], cur: s, href: (k) => `${q({ s: k, sel })}#owners` }}
             tips={[undefined, undefined, '계약 기준일이 고른 기간에 든 계약의 공급가(부가세 제외)입니다. 외화 계약은 입금된 회차는 입금일 환율, 입금 전 회차는 오늘 환율이라 개요의 계약일 기준 매출과 조금 다를 수 있습니다.', '공급가 가운데 들어온 몫(부가세 제외)입니다. 노션 입금일이 있는 회차와 은행 원장 공급가 일부 입금을 셉니다. 입금일이 기간 밖이어도 셉니다. 트위커 공급 계약은 대금이 트위커 계좌로 가 입금일이 비어 있는 경우가 많습니다.', '연결된 크리에이터 지급 합계입니다. 송금 완료, 대기, 진행 중, 보류를 넣고 종결과 해제 금지 보류는 뺍니다. 마진을 세지 않는 계약의 지급도 들어 있습니다.', '개요의 구간별 마진율, 개요를 계약 기준으로 볼 때의 마진 타일과 같은 원가 확정 계약만 셉니다(공급가 − 연결 지급). 지급이 하나도 없는 계약, 원가 미확정·누락 의심, 수출바우처, 지급이 덜 붙은 달(하이라키 지도가 「지급 덜 붙음」으로 표시한 달과 이번 달 이후)의 계약은 빠져서 공급가 − 변동비와 다릅니다. 「크리에이터 지급 없음」 계약은 원가 0으로 넣습니다.', '마진 ÷ 그 원가 확정 계약들의 공급가입니다. 원가 확정 계약이 없으면 「-」입니다.']}
-            foot={<tr className="font-semibold"><td className={tdl}>합계</td><td className={td}>{cnt(tot('count'))}</td><Money n={tot('supply')} /><Money n={tot('received')} /><Money n={tot('cost')} /><Money n={sure.n ? sure.margin : null} /><td className={td}>{pct(sure.rate)}</td></tr>}>
+            foot={<tr className="font-semibold"><td className={tdl}>합계</td><td className={td}>{cnt(tot('count'))}</td><Money n={tot('supply')} /><Money n={tot('received')} /><Money n={model.owners.some((o) => costOf(o) != null) ? tot('cost') : null} /><Money n={sure.n ? sure.margin : null} /><td className={td}>{pct(sure.rate)}</td></tr>}>
             {rows.map((o) => (
               <tr key={o.owner} className={o.owner === sel ? 'bg-neutral-800/60' : ''}>
                 <td className={tdl}>
@@ -964,8 +964,10 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
           Object.keys(model.dealOwner).length > 0 && '담당 표는 매일 아침(화~일 06:50, 월 07:00) 갱신해 그 뒤에 바뀐 운영보드 담당은 다음 날 아침에 반영됩니다.',
           '공급가가 없는 계약은 빠집니다.',
           '여러 명이 맡은 계약은 계약 수, 공급가, 입금액, 변동비, 마진을 정담당 n분의 1씩 나눕니다. 계약 수는 정수가 아니면 소수 한 자리입니다.',
-          rows.length > 0 && `마진, 마진율은 원가 확정 계약 ${sure.n}건(공급가의 ${pct(tot('supply') ? sure.supply / tot('supply') : null)})만 셉니다. 그래서 공급가 − 변동비와 마진이 다르고, 이번 달처럼 지급이 덜 붙은 달만 고르면 비어 있습니다.`,
-          tw > 0 && `트위커 공급 계약 ${tw}건은 대금이 트위커 계좌로 가서 입금액이 잘 잡히지 않고, 지급이 연결되지 않으면 마진에서 빠집니다. 아래 분기 한 장의 공헌이익은 트위커 정산 추정 원가를 넣어 셉니다.`,
+          rows.length > 0 && (sure.n
+            ? `마진, 마진율은 원가 확정 계약 ${sure.n}건(공급가의 ${pct(tot('supply') ? sure.supply / tot('supply') : null)})만 셉니다. 기준은 마진 칸 ⓘ에 있습니다.`
+            : '이 기간에는 원가 확정 계약이 없어 마진, 마진율을 셈하지 않습니다.'),
+          tw > 0 && `트위커 공급 계약 ${tw}건은 대금이 트위커 계좌로 가서 입금액이 잘 잡히지 않고, 지급이 연결되지 않으면 마진에서 빠집니다.${trend ? ' 아래 분기 한 장의 공헌이익은 트위커 정산 추정 원가를 넣어 셉니다.' : ''}`,
           people && '담당자 이름을 누르면 아래에 그 사람의 분기 한 장이 나옵니다.',
         ]} />
       </Panel>
@@ -1670,7 +1672,7 @@ function Items({ xs }: { xs: { code: string; name?: string; share?: number | nul
 
 /** 담당자 탭 분기 한 장: 사람과 분기를 고르면 기여, 재계약, 절차, 흐름, 변화. 값은 주간 잡 사람 단면(추이 파일 people)의 석 달 합, 점수와 순위는 없음(설계 261125 결정 4) */
 function Quarter({ model, q, people, actions, sel, qt, gen }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; actions: FunnelTrend['actions']; sel?: string; qt?: string; gen?: string }) {
-  if (!people?.rows.length || !people.months.length) return <p id="quarter" className="text-sm text-neutral-500">{`사람 단면은 다음 아침 계산 뒤 표시됩니다. ${RES_REFRESH}`}</p>
+  if (!people?.rows.length || !people.months.length) return <p id="quarter" className="text-sm text-neutral-500">사람 단면은 매일 아침(화~일 06:50, 월 07:00) 계산 뒤 표시됩니다.</p>
   const qs = quarters(people)
   const cq = qt && qs.includes(qt) ? qt : defaultQuarter(people)
   const x = sel ? quarterSheet(people, sel, cq, actions, model.alias) : null
