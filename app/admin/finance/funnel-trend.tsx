@@ -404,7 +404,8 @@ const CB_TIMING = '공헌이익은 계약일 기준: 계약 기준일(계약일�
 /** 주간 잡이 올린 추이 파일(version 1만). 없거나 못 읽으면 null. 재무 담당자 탭도 이 파일의 deal_owner, people, actions 를 읽음 */
 export async function readTrend(): Promise<FunnelTrend | null> {
   const supabase = await createClient()
-  const { data } = await supabase.storage.from(REPORTS_BUCKET).download(TREND_KEY)
+  const { data, error } = await supabase.storage.from(REPORTS_BUCKET).download(TREND_KEY)
+  if (error) console.error('funnel-trend 읽기 실패', error.message)
   try {
     const j = data ? JSON.parse(await data.text()) : null
     return j?.version === 1 ? j : null

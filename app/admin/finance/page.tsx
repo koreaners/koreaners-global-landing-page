@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { getFinance } from '@/lib/finance/data'
 import { refreshFinance } from './actions'
@@ -11,8 +12,9 @@ import { BAND_TEXT, BAND_TONE, ladderSets } from './reverse-sets'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
+import { gate } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -44,9 +46,13 @@ const pct = (r: number | null | undefined) => (r == null ? '-' : `${(r * 100).to
 type Search = { tab?: string; y?: string; m?: string; sel?: string; b?: string; d?: string; f?: string; s?: string; o?: string; k?: string; st?: string; qt?: string } // o: 안건 탭을 담당자 한 명으로 거름, k/st: 캘린더 표 구분(in/out)과 상태(kind.state) 필터, qt: 담당자 탭 분기(2026-Q4)
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<Search> }) {
-  const sp = await searchParams
+  const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search // 같은 키가 반복된 주소(?s=a&s=b)는 Next가 배열로 넘김: 첫 값만
   // receivables 역할(경영지원 미수 확인용)은 주소의 tab 값과 무관하게 미수 탭만 본다. proxy는 경로만 막으므로 탭은 여기서 고정
-  const only = (await adminRole()) === 'receivables'
+  const role = await adminRole()
+  // proxy가 /admin 경로를 막지만 이 페이지를 다른 경로로 내보내도 역할 없는 계정은 못 보게 페이지에서도 같은 판정(lib/admin-gate.ts)
+  const to = gate(role, '/admin/finance')
+  if (to) redirect(to)
+  const only = role === 'receivables'
   const tab: Tab = only ? 'receivables' : ((TABS.find(([k]) => k === sp.tab)?.[0] ?? 'summary') as Tab)
   if (tab === 'funnel' || tab === 'teams') return <FunnelTrendTab y={sp.y} m={sp.m} view={tab} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
   if (tab === 'ongoing') {
@@ -62,7 +68,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // 기본 연도도 한국 시간 오늘에서(서버는 UTC라 새해 첫날 0~9시에 전년으로 열리던 문제, 261113 감사)
   const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10) // KST
   const thisYear = Number(today.slice(0, 4))
-  const year = sp.y === 'all' ? null : Number(sp.y) || thisYear
+  const yn = Number(sp.y)
+  const year = sp.y === 'all' ? null : Number.isInteger(yn) && yn >= 2000 && yn <= 2100 ? yn : thisYear
   const month = year != null && Number(sp.m) >= 1 && Number(sp.m) <= 12 ? Number(sp.m) : null
   const basis: Basis = sp.b === 'contract' ? 'contract' : 'cash'
 
@@ -95,7 +102,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     p.year == null ? '전체 기간' : p.month ? `${p.year}년 ${p.month}월` : p.upto ? `${p.year}년 1~${p.upto}월` : `${p.year}년`
   const labels = { cur: span(period), prev: pp ? span(pp) : null }
   const calYm = year == null ? today.slice(0, 7) : month ? `${year}-${String(month).padStart(2, '0')}` : year === Number(today.slice(0, 4)) ? today.slice(0, 7) : `${year}-01`
-  const years = [...new Set(data.contracts.map((c) => c.contractDate?.slice(0, 4)).filter(Boolean) as string[])].sort().reverse()
+  // 고른 연도와 올해는 계약이 없어도 선택 상자에 둠(없으면 상자는 「전체 기간」으로 보이는데 표는 그 연도로 걸러짐)
+  const years = [...new Set([...(data.contracts.map((c) => c.contractDate?.slice(0, 4)).filter(Boolean) as string[]), String(thisYear), ...(year != null ? [String(year)] : [])])].sort().reverse()
   const q = (over: Partial<Search>) => {
     const s = new URLSearchParams()
     const keep = over.tab && over.tab !== tab ? {} : { f: sp.f, s: sp.s, o: sp.o, k: sp.k, st: sp.st, qt: sp.qt } // 탭을 옮기면 검색어, 정렬, 필터는 버림
@@ -146,13 +154,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'summary' && all && <Overview model={model} prior={prior} isThin={isThin} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
       {tab === 'summary' && <BandMargin model={model} isThin={isThin} period={year == null ? '전체 기간' : `${year}년${month ? ` ${month}월` : ''}`} />}
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} />}
+      {(tab === 'owners' || tab === 'contracts') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
       {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
       {tab === 'calendar' && <CashTrend />}
       {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} n={ongoingDeals(trend)?.length ?? null} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} />}
-      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} />}
+      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} />}
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
       {tab === 'receivables' && tw.length > 0 && (
         <details className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-2.5 text-xs text-neutral-400">
@@ -339,6 +348,7 @@ function Overview({ model, prior, isThin, all, labels, year, month, today, rates
   const topCreators = model.creators.filter((c) => c.revenue > 0).slice(0, 8)
   const cMax = Math.max(1, ...topCreators.map((c) => c.revenue))
   const topOwners = model.owners.slice(0, 8)
+  const oSure = ownerConfirmed(model.contracts, model.alias, model.dealOwner, isThin)
   const oMax = Math.max(1, ...topOwners.map((o) => o.supply))
   let accRev = 0
   let accSet = 0
@@ -484,10 +494,10 @@ function Overview({ model, prior, isThin, all, labels, year, month, today, rates
           </div>
         </Panel>
 
-        <Panel title="담당자별 계약" sub={`${labels.cur}, 계약일 기준 공급가와 마진율, 여러 명이 맡은 계약은 n분의 1`} action={<Link href={q({ tab: 'owners' })} className={MORE}>전체 <Arrow /></Link>}>
+        <Panel title="담당자별 계약" sub={`${labels.cur}, 계약일 기준 공급가와 마진율, 여러 명이 맡은 계약은 n분의 1, 마진율은 원가 확정 계약만`} action={<Link href={q({ tab: 'owners' })} className={MORE}>전체 <Arrow /></Link>}>
           <div className="space-y-2.5">
             {topOwners.map((o) => (
-              <BarRow key={o.owner} label={o.owner} value={o.supply} max={oMax} color={REV} aside={`${cnt(o.count)}건, ${ownerRate(o, model)}`} />
+              <BarRow key={o.owner} label={o.owner} value={o.supply} max={oMax} color={REV} aside={`${cnt(o.count)}건, ${ownerRate(oSure.get(o.owner)?.rate)}`} />
             ))}
           </div>
           {(year == null || year < 2026) && <p className="text-xs text-amber-200/90">{OWNER_GAP}</p>}
@@ -900,26 +910,25 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
   )
 }
 
-/** 담당자 마진율. 계약 어디에도 지급이 연결되지 않았으면 100%가 아니라 「지급 연결 없음」 */
-function ownerRate(o: Model['owners'][number], model: Model) {
-  if (o.rate == null) return '마진율 -'
-  const linked = model.contracts.some((x) => ownersOf(x.c, model.alias, model.dealOwner).includes(o.owner) && x.payouts.length)
-  return linked ? `마진율 ${pct(o.rate)}` : '지급 연결 없음'
+/** 담당자 마진율(원가 확정 계약만, ownerConfirmed). 확정 계약이 없으면 「원가 확정 계약 없음」 */
+function ownerRate(r: number | null | undefined) {
+  return r == null ? '원가 확정 계약 없음' : `마진율 ${pct(r)}`
 }
 
 // 2025 계약은 대부분 백필이라 원천 자료에 담당자가 없음(261113 감사: 2025년 공급가 83%가 담당자 없음)
 const OWNER_GAP = '2025년까지의 계약은 대부분 담당자(정)가 비어 있어 「미배정」으로 잡힙니다.'
 
-function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, today }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string; src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string }) {
-  const linked = (o: Model['owners'][number]) => model.contracts.some((x) => ownersOf(x.c, model.alias, model.dealOwner).includes(o.owner) && x.payouts.length)
+function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, today, isThin }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string; src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; isThin: (month: string) => boolean }) {
+  const conf = ownerConfirmed(model.contracts, model.alias, model.dealOwner, isThin) // 마진, 마진율은 개요 마진 카드와 같은 원가 확정 계약만
   const people = Array.isArray(trend?.people?.months) && Array.isArray(trend?.people?.rows) ? trend!.people! : null
   const inPeople = (n: string) => !!people?.rows.some((r) => r.name === n)
   const rows = sortRows(model.owners, s, {
     owner: (o) => o.owner, count: (o) => o.count, supply: (o) => o.supply, received: (o) => o.received, cost: (o) => o.cost,
-    margin: (o) => (o.rate == null && !o.margin ? null : o.margin), rate: (o) => (o.rate != null && linked(o) ? o.rate : null), // 지급 연결 없음은 100%로 치지 않고 끝으로
+    margin: (o) => conf.get(o.owner)?.margin ?? null, rate: (o) => conf.get(o.owner)?.rate ?? null,
   })
   return (
     <div className="space-y-2">
+      {!trend && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 운영 캐파, 매출 바텀업, 분기 한 장을 숨겼습니다. 담당자 표는 노션 「담당자(정)」 기준입니다.</p>}
       <Load people={people} gen={trend?.generated_at} today={trend?.today} />
       <ReverseLive src={src} rates={rates} today={today} people={people} ongoing={ongoingDeals(trend)} />
       <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']}
@@ -934,8 +943,8 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
             <Money n={o.supply} />
             <Money n={o.received} />
             <Money n={o.cost} />
-            <Money n={o.rate == null && !o.margin ? null : o.margin} />
-            <td className={td}>{ownerRate(o, model).replace('마진율 ', '')}</td>
+            <Money n={conf.get(o.owner)?.margin ?? null} />
+            <td className={td}>{pct(conf.get(o.owner)?.rate)}</td>
           </tr>
         ))}
       </Table>
@@ -949,7 +958,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
         '여러 명이 맡은 계약은 계약 수, 공급가, 입금액, 변동비, 마진을 정담당 n분의 1씩 나눕니다. 계약 수는 정수가 아니면 소수 한 자리입니다.',
         people && '담당자 이름을 누르면 아래에 그 사람의 분기 한 장이 나옵니다.',
       ]} />
-      <Quarter model={model} q={q} people={people} actions={trend?.actions ?? {}} sel={sel} qt={qt} />
+      {trend && <Quarter model={model} q={q} people={people} actions={trend.actions ?? {}} sel={sel} qt={qt} />}
     </div>
   )
 }
@@ -1324,7 +1333,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
   const cap = people?.load_cap // 상한 40석 기준(인혁 261204): 비율, 빈 석, 색. 세로선이 적정 캐파(75%)
   // 부담 = 진행 중 + 곧 시작 안건의 크리에이터 수(인혁 261128, 업로드 완료 전까지. 인원 미상 안건은 1명). 안건 수는 보조
   const busy = (r: NonNullable<typeof people>['rows'][number]) => (r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0)
-  const all = (people?.rows ?? []).filter((r) => (r.load?.deals ?? 0) + (r.ahead?.soon ?? 0) > 0 || (!!r.load && opsOn(r))).sort((a, b) => busy(b) - busy(a))
+  const all = (people?.rows ?? []).filter((r) => !!r.load && ((r.load.deals ?? 0) + (r.ahead?.soon ?? 0) > 0 || opsOn(r))).sort((a, b) => busy(b) - busy(a))
   if (!cap || !all.length) return null
   // 토막 막대(나 1)는 brain 이 soon_nodate 를 내려 줄 때만. 옛 파일은 지금처럼 한 색 막대
   const segOn = all.some((r) => typeof r.ahead?.soon_nodate === 'number')
@@ -1844,7 +1853,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
         <Rule title="마진">
           {marginHint(basis === 'contract').split(/(?<=\.)\s+/).map((s) => <li key={s}>{s}</li>)}
           <li>계약일자가 없으면 시작일, 첫 입금일로 기간을 고릅니다.</li>
-          {basis === 'contract' && <li>개요 마진 카드는 원가 확정 계약만 셉니다. 원가 미확정, 원가 누락 의심, 수출바우처 계약과 지급이 덜 붙은 달(하이라키 지도가 「지급 덜 붙음」으로 표시한 달, 이번 달부터)의 계약을 뺍니다. 계약 탭과 담당자 탭 마진율은 지급이 연결된 계약 전체입니다.</li>}
+          {basis === 'contract' && <li>개요 마진 카드는 원가 확정 계약만 셉니다. 원가 미확정, 원가 누락 의심, 수출바우처 계약과 지급이 덜 붙은 달(하이라키 지도가 「지급 덜 붙음」으로 표시한 달, 이번 달부터)의 계약을 뺍니다. 담당자 탭 마진, 마진율도 같은 원가 확정 계약만 셉니다. 계약 탭 마진율은 지급이 연결된 계약 전체입니다.</li>}
           {basis !== 'contract' && <li>지급이 하나도 연결되지 않은 계약은 매출에는 들고 마진에는 들지 않아, 매출 − 정산이 마진과 다릅니다.</li>}
         </Rule>
 

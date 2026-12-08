@@ -91,6 +91,7 @@ export function Table({ head, left = 1, sort, tall, tips, foot, groups, cols, ch
   const Box = tall ? FitBox : 'div'
   // sort가 없으면 화면 안 정렬(auto-sort.tsx): 모든 표는 머리글을 눌러 정렬할 수 있어야 함(인혁 261125)
   const Wrap = sort ? Fragment : AutoSort
+  const cur = typeof sort?.cur === 'string' ? sort.cur : '' // 주소 값이라 배열(?s=a&s=b)이 올 수 있음(정산 마스터는 sp.s를 그대로 넘김)
   return (
     <Wrap>
     <Box className={`tbl overflow-auto rounded-xl border border-neutral-800 bg-neutral-900 ${tall ? 'sm:max-h-[calc(100dvh-16rem)]' : ''}`}>
@@ -109,8 +110,8 @@ export function Table({ head, left = 1, sort, tall, tips, foot, groups, cols, ch
           <tr>
             {head.map((h, i) => {
               const k = sort?.keys[i]
-              const on = k != null && sort!.cur.replace('-', '') === k
-              const desc = on && sort!.cur.startsWith('-')
+              const on = k != null && cur.replace('-', '') === k
+              const desc = on && cur.startsWith('-')
               return (
                 <th key={h} className={`break-keep px-1.5 2xl:px-2 py-2 font-medium ${i < left ? 'text-left' : 'text-right'}`}>
                   <span className="inline-flex items-center gap-1">
@@ -134,19 +135,7 @@ export function Table({ head, left = 1, sort, tall, tips, foot, groups, cols, ch
   )
 }
 
-/** 정렬 키(앞에 -면 내림차순)로 행 정렬. 빈 값은 항상 끝 */
-export function sortRows<T>(rows: T[], s: string, get: Record<string, (x: T) => string | number | null | undefined>) {
-  const f = get[s.replace('-', '')]
-  if (!f) return rows
-  const dir = s.startsWith('-') ? -1 : 1
-  return [...rows].sort((a, b) => {
-    const x = f(a)
-    const y = f(b)
-    if (x == null || x === '') return y == null || y === '' ? 0 : 1
-    if (y == null || y === '') return -1
-    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true })) * dir
-  })
-}
+export { sortRows } from './sort-rows'
 
 /** 표 위 검색창: 같은 주소 쿼리를 유지한 채 f만 바꿈(폼 주소는 q가 만드는 경로) */
 export function SearchBox({ q, f, n, total, placeholder, anchor }: { q: (o: { f?: string; sel?: string; d?: string }) => string; f?: string; n: number; total: number; placeholder: string; anchor?: string }) {
@@ -163,7 +152,7 @@ export function SearchBox({ q, f, n, total, placeholder, anchor }: { q: (o: { f?
   )
 }
 
-export const hit = (f: string | undefined, ...xs: (string | null | undefined)[]) => !f || xs.some((x) => x?.toLowerCase().includes(f.trim().toLowerCase()))
+export const hit = (f: string | undefined, ...xs: (string | null | undefined)[]) => !f || typeof f !== 'string' || xs.some((x) => x?.toLowerCase().includes(f.trim().toLowerCase()))
 
 /** 표 금액 칸: 만원, 억원으로 줄이고 원 단위는 마우스를 올리면 */
 export function Money({ n }: { n: number | null | undefined }) {
