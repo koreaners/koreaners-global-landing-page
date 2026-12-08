@@ -141,7 +141,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           {tab === 'owners' ? basis === 'contract' && <input type="hidden" name="b" value="contract" /> : (
             <select name="b" defaultValue={basis} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
               <option value="cash">현금 기준(입금)</option>
-              <option value="contract">발생 기준(계약)</option>
+              <option value="contract">계약일 기준</option>
             </select>
           )}
         </AutoForm>}
@@ -221,7 +221,7 @@ const NET_HINT = '이 기간 매출(입금된 공급가)에서 정산(송금 완
 const REVENUE_HINT = (cb: boolean) =>
   `부가세: 부가세를 뺀 공급가로 셉니다. 부가세는 고객사에게 받아 세무서에 내는 돈이라 매출이 아닙니다.\n기간: ${cb ? '계약일이 속한 달에 계약 공급가 전액을 넣습니다.' : '고객사가 입금한 달에 그 회차 공급가를 넣습니다.'}`
 const SETTLED_HINT = '부가세: 부가세를 뺀 공급가로 셉니다. 세금계산서 VAT 포함 지급은 1.1로 나눕니다. 부가세는 매입세액 공제로 돌려받아 비용이 아닙니다.\n원천세: 3.3% 공제 전 지급액입니다.\n범위: 지급내역 DB의 크리에이터 지급만 셉니다. 인건비, 운영비, 카드 대금은 빠집니다.'
-const RECEIVABLE_HINT = '정의: 입금 전 회차의 합계에서 은행에 일부 들어온 금액을 뺀 남은 금액입니다.\n부가세: 부가세까지 셉니다. 고객사가 실제로 보내야 할 돈이기 때문입니다. 부가세까지 다 들어와야 입금 완료로 봅니다.\n수출바우처: 기관 공급가와 고객사 부가세를 따로 셉니다.\n매출과 비교: 발생 기준 매출 − 현금 기준 매출은 이 잔액이 아니라 그 기간에 늘어난 미수(공급가)에 가깝습니다. 이 잔액은 지난 기간 계약 몫, 부가세, 입금 예정일이 오지 않은 회차까지 셉니다.'
+const RECEIVABLE_HINT = '정의: 입금 전 회차의 합계에서 은행에 일부 들어온 금액을 뺀 남은 금액입니다.\n부가세: 부가세까지 셉니다. 고객사가 실제로 보내야 할 돈이기 때문입니다. 부가세까지 다 들어와야 입금 완료로 봅니다.\n수출바우처: 기관 공급가와 고객사 부가세를 따로 셉니다.\n매출과 비교: 계약일 기준 매출 − 현금 기준 매출은 이 잔액이 아니라 그 기간에 늘어난 미수(공급가)에 가깝습니다. 이 잔액은 지난 기간 계약 몫, 부가세, 입금 예정일이 오지 않은 회차까지 셉니다.'
 const PAYABLE_HINT = '부가세: 부가세까지 셉니다. 크리에이터에게 실제로 보낼 돈이기 때문입니다. 세금계산서 VAT 포함은 지급액 그대로, VAT 별도는 부가세 10%를 더합니다.\n원천세: 사업소득은 3.3% 공제 전 금액입니다. 원천세도 세무서로 나가는 돈입니다.'
 
 const marginHint = (cb: boolean) =>
@@ -315,7 +315,7 @@ function Overview({ model, prior, isThin, all, labels, year, month, today, rates
     return { label: `${i + 1}월`, ...v, net: cy === thisYear && i + 1 > thisMonth ? null : v.in - v.out }
   })
   const flowSum = flow.reduce((a, x) => ({ in: a.in + x.in, out: a.out + x.out, net: a.net + (x.net ?? 0) }), { in: 0, out: 0, net: 0 })
-  const flowNames = cb ? { in: '매출(발생)', out: '정산(발생)', net: '차이' } : { in: '입금(계약)', out: '출금(크리에이터 지급)', net: '순증감' }
+  const flowNames = cb ? { in: '매출(계약일 기준)', out: '정산(계약일 기준)', net: '차이' } : { in: '입금(계약)', out: '출금(크리에이터 지급)', net: '순증감' }
   // 카드 아래 한 줄(인혁 261130 가독성): 비교 기간만. 당시 값, 통화 구성 같은 자세한 설명은 카드 ⓘ로
   const vs = (cur: number, v: number | undefined, fallback: string) =>
     p == null ? fallback : !v ? `${labels.prev} 기록 없음` : thin(cur, v) ? `${labels.prev} 기록 적음` : `${labels.prev} 대비`
@@ -377,10 +377,10 @@ function Overview({ model, prior, isThin, all, labels, year, month, today, rates
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Tile label={cb ? '매출 (발생 기준)' : '매출 (입금 기준)'} value={eok(s.revenue)} full={won(s.revenue)} delta={<Delta cur={s.revenue} prev={p?.revenue ?? null} good />} tipAlign="left"
+        <Tile label={cb ? '매출 (계약일 기준)' : '매출 (입금 기준)'} value={eok(s.revenue)} full={won(s.revenue)} delta={<Delta cur={s.revenue} prev={p?.revenue ?? null} good />} tipAlign="left"
           hint={`${REVENUE_HINT(cb)}${then(p?.revenue)}${curSplit(s.revenueByCur) ? `\n통화: ${curSplit(s.revenueByCur)}입니다.` : ''}`}
           note={`부가세 제외, ${vs(s.revenue, p?.revenue, cb ? '계약일의 달' : '입금된 달')}`} />
-        <Tile label={cb ? '정산 (발생 기준)' : '정산 (송금 기준)'} value={eok(s.settled)} full={won(s.settled)} delta={<Delta cur={s.settled} prev={payGap ? null : p?.settled ?? null} good={null} />}
+        <Tile label={cb ? '정산 (계약일 기준)' : '정산 (송금 기준)'} value={eok(s.settled)} full={won(s.settled)} delta={<Delta cur={s.settled} prev={payGap ? null : p?.settled ?? null} good={null} />}
           hint={`${SETTLED_HINT}\n기간: ${cb ? '연결된 지급(종결 제외)을 계약일의 달에 넣습니다.' : '송금 완료한 지급을 송금한 달에 넣습니다.'}${s.settledEst ? ` 그중 ${won2(s.settledEst)}은 송금일이 없어 신청한 달로 어림했습니다.` : ''}${payGap ? `\n비교: ${labels.prev}은 지급 자료가 불완전해 비교하지 않습니다.` : then(p?.settled)}`}
           note={`부가세 제외, ${payGap ? '비교 생략' : vs(s.settled, p?.settled, cb ? '계약일의 달' : '송금한 달')}`} />
         <Tile label={cb ? '마진 (계약 단위)' : '마진 (현금, 전체)'} value={cb && !sure.n ? '미확정' : eok(net)} full={won(net)} delta={<Delta cur={net} prev={payGap || !p ? null : cb ? (sure.thin.length || pSure?.thin.length ? null : pSure!.margin) : p.revenue - p.settled} good />} side={`마진율 ${pct(cb ? sure.rate : s.revenue ? net / s.revenue : null)}`}
@@ -428,7 +428,7 @@ function Overview({ model, prior, isThin, all, labels, year, month, today, rates
           <Panel
             title={(
               <span className="inline-flex items-center gap-1">
-                {cb ? '월별 매출과 정산 (발생 기준)' : '월별 현금 유출입'}
+                {cb ? '월별 매출과 정산 (계약일 기준)' : '월별 현금 유출입'}
                 <Info text={cb
                   ? '기간: 계약일의 달에 계약 전액과 연결 지급액을 넣습니다. 종결, 해제 금지 보류 지급은 뺍니다.\n부가세: 뺀 금액입니다.'
                   : '은행 잔고 변화가 아닙니다.\n입금: 노션 계약 DB에 입금일이 적힌 계약과 은행 원장에서 공급가를 따로 받은 것으로 맞춘 입금만, 입금된 달의 공급가입니다.\n출금: 지급내역 DB의 크리에이터 지급만, 송금 완료한 달의 지급액(원천징수 전)입니다. 인건비, 운영비, 세금, 카드 대금이 빠져 실제 은행 출금보다 훨씬 적습니다.\n통장 금액(부가세 포함, 실지급액)은 자금 캘린더에 있습니다.'} />
@@ -778,11 +778,11 @@ function Insta({ urls }: { urls?: Set<string> }) {
 }
 
 // 크리에이터 표 머리글 설명. 기간은 buildModel의 payoutDay 기준이라 발생, 현금 전환이 표 숫자를 바꾸지 않음
-const CREATOR_PERIOD = '기간은 지급 기준일(송금일, 없으면 요청일, 없으면 계약일)로 고르며 발생, 현금 전환과 무관합니다.'
+const CREATOR_PERIOD = '기간은 지급 기준일(송금일, 없으면 요청일, 없으면 계약일)로 고르며 현금 기준, 계약일 기준 전환과 무관합니다.'
 const CREATOR_TIPS = [
   '지급내역의 크리에이터 이름. 누르면 이 사람만 보는 화면',
   '이 사람 지급 행에 쓰인 통화. 금액은 모두 원화 환산',
-  `계약 공급가 × 이 사람 정산금 ÷ 그 계약 정산금 합(지급내역 「매출 단가」가 있는 행은 그 값). 계약 연결 없는 지급은 0. 현금 기준이면 고객사가 입금한 회차만 입금일로 기간을 고르고(입금 전 몫은 빠짐, 개요 매출과 같은 기준), 발생 기준이면 계약 기준일로 고릅니다(계약일 환율, 개요 발생 매출과 같은 기준).`,
+  `계약 공급가 × 이 사람 정산금 ÷ 그 계약 정산금 합(지급내역 「매출 단가」가 있는 행은 그 값). 계약 연결 없는 지급은 0. 현금 기준이면 고객사가 입금한 회차만 입금일로 기간을 고르고(입금 전 몫은 빠짐, 개요 매출과 같은 기준), 계약일 기준이면 계약 기준일로 고릅니다(계약일 환율, 개요 계약일 기준 매출과 같은 기준).`,
   '매출 몫이 있는 계약 수',
   '매출 몫 ÷ 매출 건수',
   `이 매출 몫에 대응하는 이 사람 지급. 매출 몫이 있는 계약에 연결된 지급(상태 무관, 보류 포함. 종결 행과 비고 맨 윗줄에 「보류 해제 금지」 등이 적힌 중복, 반송 보류는 빠짐). 현금 기준이면 고객사가 입금한 비율만큼만 들어가고, 입금 전 회차 몫의 지급은 그 입금이 들어올 때 매출 몫과 함께 잡힙니다. 공급가 0원 계약(순수 RS 등 입금이 없는 계약)의 지급은 송금한 달에 원가로 들어갑니다. 계약 연결 없는 지급은 빠짐. 매출 몫 − 원가 = 마진`,
@@ -843,7 +843,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
               <Legend items={[['매출 몫', REV], ['정산액', SET], ['안건 수(오른쪽 축)', NET_COLOR]]} />
               <p className="text-xs text-neutral-500">
                 {basis === 'contract'
-                  ? '발생 기준: 매출 몫, 정산액 모두 계약 기준일의 달(계약 없는 지급은 송금일의 달)'
+                  ? '계약일 기준: 매출 몫, 정산액 모두 계약 기준일의 달(계약 없는 지급은 송금일의 달)'
                   : '현금 기준: 매출 몫은 고객사가 입금한 회차의 달(선금, 잔금 나눔, 입금 전 몫은 빠짐), 정산액은 송금 완료 건의 송금일 달(없으면 송금 요청일)'}
                 . 안건 수는 두 기준 모두 계약 기준일의 달. 매출 몫은 계약 공급가를 정산금 비중으로 나눈 값(지급내역 「매출 단가」가 있는 행은 그 값)
               </p>
@@ -897,7 +897,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
         '매출 몫: 계약 공급가를 정산금 비중으로 나눈 값입니다(지급내역 「매출 단가」가 있는 행은 그 값). 그래서 한 계약의 참여자는 모두 그 계약 마진율을 받습니다.',
         '수익성 묶음: 매출 몫 − 원가 = 마진입니다.',
         '지급 현황 묶음의 정산 합계는 상태와 관계없는 지급 합이라 원가와 다르고, 개요의 정산과도 합이 다릅니다.',
-        '매출 몫과 마진의 기간: 현금 기준이면 고객사 입금일, 발생 기준이면 계약 기준일입니다(개요 매출과 같은 기준).',
+        '매출 몫과 마진의 기간: 현금 기준이면 고객사 입금일, 계약일 기준이면 계약 기준일입니다(개요 매출과 같은 기준).',
         '크리에이터 지급이 없는 계약만큼 개요 매출보다 적습니다.',
         '정산 합계의 기간: 지급일(송금일, 없으면 요청일)입니다.',
         '계약 연결 없는 지급은 마진에서 빠져, 계약일 기준인 개요의 마진과 합이 다릅니다.',
@@ -943,8 +943,8 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
             {rows.map((o) => (
               <tr key={o.owner} className={o.owner === sel ? 'bg-neutral-800/60' : ''}>
                 <td className={tdl}>
-                  {/* 사람 단면에 있는 이름은 분기 한 장으로, 없으면(주간 잡 전, 사람 단면에 없는 이름) 지금처럼 그 사람 안건 목록으로 */}
-                  <Link href={inPeople(o.owner) ? `${q({ sel: o.owner })}#quarter` : q({ tab: 'contracts', o: o.owner })} className={LINK}>{o.owner}{out(o.owner) ? ' (퇴사)' : ''}</Link>
+                  {/* 사람 단면에 있는 이름은 분기 한 장으로, 없으면(주간 잡 전, 사람 단면에 없는 이름) 지금처럼 그 사람 안건 목록으로. 미배정은 분기 한 장에 계약이 안 보여 안건 목록으로(261208) */}
+                  <Link href={o.owner !== '미배정' && inPeople(o.owner) ? `${q({ sel: o.owner })}#quarter` : q({ tab: 'contracts', o: o.owner })} className={LINK}>{o.owner}{out(o.owner) ? ' (퇴사)' : ''}</Link>
                 </td>
                 <td className={td}>{cnt(o.count)}</td>
                 <Money n={o.supply} />
@@ -971,7 +971,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
           people && '담당자 이름을 누르면 아래에 그 사람의 분기 한 장이 나옵니다.',
         ]} />
       </Panel>
-      {trend && <Quarter model={model} q={q} people={people} actions={trend.actions ?? {}} sel={sel} qt={qt} gen={trend.generated_at} />}
+      {trend && <Quarter model={model} q={q} people={people} sel={sel} qt={qt} gen={trend.generated_at} />}
     </div>
   )
 }
@@ -1117,19 +1117,41 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
     '구간 목표 건수: 수주 기준 비중으로 캐파(상한의 75%)까지 채웠을 때 한 달 건수입니다. 「상한」 줄은 상한까지 채웠을 때입니다.',
   ]
   const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
+  // 구간 넣기: 유니크코드로 계약 공급가를 찾음. 코드가 없거나 계약에 공급가가 없는 안건은 「구간 모름」
+  // 매출 제외 계약(통과금)은 실적, 이번 달 수주처럼 아예 뺌(261203)
+  const supplyOf = new Map<string, number>()
+  const excl = new Set<string>()
+  for (const c of src.contracts) { const s = supplyKrw(c, rates); if (c.code && c.excluded) excl.add(c.code); if (c.code && !c.isExpense && s != null && !supplyOf.has(c.code)) supplyOf.set(c.code, s) }
+  const live: { x: Deal; s: number }[][] = bands.map(() => [])
+  for (const x of ongoing) {
+    if (excl.has(x.code)) continue
+    const s = supplyOf.get(x.code)
+    if (s == null) continue
+    live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
+  }
+  const running = live.map((xs) => xs.filter(({ x }) => x.status === '진행 중'))
+  const soon = live.map((xs, i) => xs.length - running[i].length)
+  const okPool = loadOk(cap) * team.length
+  // 역산 과정 넘김에 넘길 값: 구간 지금 월 매출(진행 중 공급가 ÷ 구간 운영 기간), 목표 합과 최대
+  const nowSales = running.map((xs, i) => xs.reduce((a, { s }) => a + s, 0) / ROTATE[i])
+  const nowSum = nowSales.reduce((a, b) => a + b, 0)
+  // 한눈에 보기, 단계별 보기 값(인혁 261203 「75%로 병기」): 적정 한 벌이 목표, 상한 한 벌은 보조 줄(reverse-sets.ts)
+  const sets = ladderSets(bands, nowSales, cap, team.length, label)
+  if (!sets) return null // gaps, max 와 같은 조건이라 여기서 빠지지 않음
   // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
   const seats = cnt(pool / R)
   const gh = goal.reduce((a, b) => a + b.heads, 0)
   const man1 = (x: number) => `${(x / 1e4).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}만원` // 곱한 값이 카드 값과 맞게 소수 한 자리
   const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
   const tiles: [string, string, string, React.ReactNode][] = [
-    ['운영팀 월 최대 매출', eok2(max.sales), `${team.length}명 상한 ${pool}석 기준, 적정 캐파 ${eok2(max.sales * LOAD_OK)}`, [
+    // 큰 값은 적정 캐파, 작은 줄은 최대(상한). 한눈에 보기와 같은 순서, 값은 sets 두 벌(261208)
+    ['운영팀 적정 월 매출', sets.ok.total, `${team.length}명 적정 ${okPool}석 기준, 최대 ${sets.hi.total}(상한 ${pool}석)`, [
       // 구간별로 쪼갠 추산(인혁 261202): 구간 월 수주 목표 ÷ 운영 기간 = 월 신규 건수, × 건당 공급가 = 구간 월 매출. 합 = 카드 값
       ...steps([
         `운영팀 ${team.length}명 × 1인 상한 ${cap}석 = 동시 ${pool}석, 안건 운영 기간 ${rm}개월(구간별 기간을 인원으로 가중)이라 한 달에 비는 석 ${seats}석(월 빈 석)`,
         `월 빈 석을 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나눔, 구간 월 신규 건수 = 구간 월 빈 석 ÷ 건당 크리에이터`,
         '구간 월 매출 = 월 신규 건수 × 건당 공급가(최근 9개월 실적), 공헌이익도 같은 방식',
-        <>네 구간 합 = <b className="font-semibold text-neutral-50">{eok2(max.sales)}</b></>,
+        <>네 구간 합 = 상한 {eok2(max.sales)}, 적정(상한의 {Math.round(LOAD_OK * 100)}%) = <b className="font-semibold text-neutral-50">{sets.ok.total}</b></>,
       ]),
       // 합계 줄은 foot(tfoot)이라 머리글 정렬에서 빠짐. 월 매출은 억·만원이 섞여 원값(data-sort)으로 정렬
       <Table key="t" head={['구간', '건당 크리에이터', '월 빈 석', '월 신규', '건당 공급가', '월 매출', '월 공헌이익']}
@@ -1158,41 +1180,23 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
       </Table>,
       <p key="p" className="text-xs text-neutral-500">건당 공급가, 공헌이익: 최근 {MONTHS}개월 계약 {cnt(n)}건 실적, 지급이 붙은 계약만</p>,
     ]],
-    ['운영 담당 1인 월 최대 매출', won2(one.sales), `적정 캐파 ${won2(one.sales * LOAD_OK)}, 1명당 공급가 ${won2(max.perHead)}`, steps([
+    ['운영 담당 1인 적정 월 매출', won2(one.sales * LOAD_OK), `최대 ${won2(one.sales)}, 1명당 공급가 ${won2(max.perHead)}`, steps([
       `1인 상한 ${cap}석 ÷ ${rm}개월 = 월 ${cnt(cap / R)}석`,
-      <>× 1명당 공급가 {man1(one.perHead)} = <b className="font-semibold text-neutral-50">{won2(one.sales)}</b></>,
+      `× 1명당 공급가 ${man1(one.perHead)} = 상한 ${won2(one.sales)}`,
+      <>× 적정 {Math.round(LOAD_OK * 100)}% = <b className="font-semibold text-neutral-50">{won2(one.sales * LOAD_OK)}</b></>,
     ])],
-    ['운영팀 월 최대 공헌이익', eok(max.cm), `적정 캐파 ${eok(max.cm * LOAD_OK)}, 1명당 ${won2(max.cmPerHead)}`, steps([
+    ['운영팀 적정 월 공헌이익', eok(max.cm * LOAD_OK), `최대 ${eok(max.cm)}, 1명당 ${won2(max.cmPerHead)}`, steps([
       `한 달에 비는 석 ${seats}석`,
-      <>× 1명당 공헌이익 {won2(max.cmPerHead)} (공급가 − 크리에이터 지급, 구간 비중 가중) = <b className="font-semibold text-neutral-50">{eok(max.cm)}</b></>,
+      `× 1명당 공헌이익 ${won2(max.cmPerHead)} (공급가 − 크리에이터 지급, 구간 비중 가중) = 상한 ${eok(max.cm)}`,
+      <>× 적정 {Math.round(LOAD_OK * 100)}% = <b className="font-semibold text-neutral-50">{eok(max.cm * LOAD_OK)}</b></>,
     ])],
-    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `적정 캐파 ${Math.round(max.deals * LOAD_OK)}건, 지급 붙은 계약 월평균 ${Math.round(n / MONTHS)}건`, steps([
+    ['적정 캐파를 채우는 월 수주', `${Math.round(sets.ok.deals)}건`, `최대 ${Math.round(sets.hi.deals)}건, 지급 붙은 계약 월평균 ${Math.round(n / MONTHS)}건`, steps([
       `한 달에 비는 석 ${seats}석`,
-      <>÷ 건당 평균 인원 {(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(2)}명(수주 기준 비중) = <b className="font-semibold text-neutral-50">{Math.round(max.deals)}건</b></>,
+      `÷ 건당 평균 인원 ${(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(2)}명(수주 기준 비중) = 상한 ${Math.round(max.deals)}건`,
+      <>× 적정 {Math.round(LOAD_OK * 100)}% = <b className="font-semibold text-neutral-50">{Math.round(sets.ok.deals)}건</b></>,
       `지급 붙은 계약 월평균 ${Math.round(n / MONTHS)}건과 비교`,
     ])],
   ]
-  // 구간 넣기: 유니크코드로 계약 공급가를 찾음. 코드가 없거나 계약에 공급가가 없는 안건은 「구간 모름」
-  // 매출 제외 계약(통과금)은 실적, 이번 달 수주처럼 아예 뺌(261203)
-  const supplyOf = new Map<string, number>()
-  const excl = new Set<string>()
-  for (const c of src.contracts) { const s = supplyKrw(c, rates); if (c.code && c.excluded) excl.add(c.code); if (c.code && !c.isExpense && s != null && !supplyOf.has(c.code)) supplyOf.set(c.code, s) }
-  const live: { x: Deal; s: number }[][] = bands.map(() => [])
-  for (const x of ongoing) {
-    if (excl.has(x.code)) continue
-    const s = supplyOf.get(x.code)
-    if (s == null) continue
-    live[bands.findLastIndex((b) => s >= b.lo)]?.push({ x, s })
-  }
-  const running = live.map((xs) => xs.filter(({ x }) => x.status === '진행 중'))
-  const soon = live.map((xs, i) => xs.length - running[i].length)
-  const okPool = loadOk(cap) * team.length
-  // 역산 과정 넘김에 넘길 값: 구간 지금 월 매출(진행 중 공급가 ÷ 구간 운영 기간), 목표 합과 최대
-  const nowSales = running.map((xs, i) => xs.reduce((a, { s }) => a + s, 0) / ROTATE[i])
-  const nowSum = nowSales.reduce((a, b) => a + b, 0)
-  // 한눈에 보기, 단계별 보기 값(인혁 261203 「75%로 병기」): 적정 한 벌이 목표, 상한 한 벌은 보조 줄(reverse-sets.ts)
-  const sets = ladderSets(bands, nowSales, cap, team.length, label)
-  if (!sets) return null // gaps, max 와 같은 조건이라 여기서 빠지지 않음
   // 지금 쓰는 몫: 안건 수, 크리에이터(진행 중, 인원 미상은 1명), 매출
   const headsOf = (xs: { x: Deal }[]) => xs.reduce((a, { x }) => a + dealHeads(x), 0)
   const mix: [string, number[]][] = [['안건 수', running.map((xs) => xs.length)], ['크리에이터', running.map(headsOf)], ['매출', running.map((xs) => xs.reduce((a, { s }) => a + s, 0))], ['공헌이익', running.map((xs, i) => xs.reduce((a, { s }) => a + s, 0) * (bands[i].supply ? bands[i].cm / bands[i].supply : 0))]]
@@ -1221,7 +1225,7 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
-          지급 붙은 계약 월평균 <b className="font-semibold text-neutral-50">{eok2(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
+          지급 붙은 계약 월평균 <b className="font-semibold text-neutral-50">{eok2(actual)}</b>, 소액 35% 수주 기준 적정 캐파의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / (max.sales * LOAD_OK))}%</b>
           {real != null && <>. 지금 받은 안건 단가로 캐파를 채우면 <b className="font-semibold text-neutral-50">{eok2(real)}</b></>}
         </p>
         {/* 눈금(인혁 261130 「눈금이 좀 보이면」): 막대 위아래로 넘는 4px 기둥 + 패널색 테두리, 아래에 이름과 금액 두 줄. 지금 실적 끝에도 같은 꼴 라벨 */}
@@ -1328,6 +1332,7 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
       <Notes items={[
         `지금 빈 석 ${cnt(free)}석을 한 번에 채우는 계약 총액은 ${eok(free * max.perHead)}입니다. 한 번만 생기는 여유라 월 매출이 아닙니다.`,
         `「지급 붙은 계약 월평균」은 최근 ${MONTHS}개월 계약 가운데 크리에이터 지급이 붙은 계약만 셉니다. 같은 기간 매출 계약의 건수 ${pct(all.n ? n / all.n : null)}, 공급가 ${pct(all.supply ? sum('supply') / all.supply : null)}입니다.`,
+        '하이라키, 팀별 관리지표의 목표는 고정값이고, 이 패널은 최근 9개월 실적으로 매번 다시 셉니다.',
       ]} />
     </Panel>
   )
@@ -1671,18 +1676,19 @@ function Items({ xs }: { xs: { code: string; name?: string; share?: number | nul
 }
 
 /** 담당자 탭 분기 한 장: 사람과 분기를 고르면 기여, 재계약, 절차, 흐름, 변화. 값은 주간 잡 사람 단면(추이 파일 people)의 석 달 합, 점수와 순위는 없음(설계 261125 결정 4) */
-function Quarter({ model, q, people, actions, sel, qt, gen }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; actions: FunnelTrend['actions']; sel?: string; qt?: string; gen?: string }) {
+function Quarter({ model, q, people, sel, qt, gen }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; sel?: string; qt?: string; gen?: string }) {
   if (!people?.rows.length || !people.months.length) return <p id="quarter" className="text-sm text-neutral-500">사람 단면은 매일 아침(화~일 06:50, 월 07:00) 계산 뒤 표시됩니다.</p>
   const qs = quarters(people)
   const cq = qt && qs.includes(qt) ? qt : defaultQuarter(people)
-  const x = sel ? quarterSheet(people, sel, cq, actions, model.alias) : null
+  const x = sel ? quarterSheet(people, sel, cq, undefined, model.alias) : null
   const chip = (on: boolean) => `rounded-md px-2 py-0.5 text-xs ${on ? 'bg-neutral-700 text-neutral-50' : 'bg-neutral-800/60 text-neutral-400 hover:text-neutral-200'}`
   const block = 'space-y-2 rounded-lg border border-neutral-800 p-4 text-sm'
   const h3 = 'text-xs font-semibold text-neutral-300'
   const twikr = !!x && x.cur.twikr_est > 0
-  const share = (r: number | null | undefined) => (x?.share && r != null ? `${x.roles.join(', ')} 담당 전체의 ${pct(r)}` : '')
+  // 개인별 성과지표 관리 보류(261208 판단): 참고용 표시, 담당 전체 비중과 하이라키 액션 줄은 숨김
+  const held = '개인별 성과지표 관리는 2027년 2분기까지 보류, 참고용'
   return (
-    <Panel id="quarter" title={<span className="flex flex-wrap items-center gap-x-2">{x ? `${sel}, ${quarterTitle(people, cq)}` : '분기 한 장'}<AsOf t={gen} /></span>} sub={x ? `계약일 기준 ${x.months.map((m) => `${Number(m.slice(5))}월`).join(', ')} 합` : '사람을 고르면 계약일 기준 석 달 합'}
+    <Panel id="quarter" title={<span className="flex flex-wrap items-center gap-x-2">{x ? `${sel}, ${quarterTitle(people, cq)}` : '분기 한 장'}<AsOf t={gen} /></span>} sub={x ? `계약일 기준 ${x.months.map((m) => `${Number(m.slice(5))}월`).join(', ')} 합. ${held}` : `사람을 고르면 계약일 기준 석 달 합. ${held}`}
       action={x && model.owners.some((o) => o.owner === sel) ? <Link href={q({ tab: 'contracts', o: sel })} className={MORE}>안건 목록 <Arrow /></Link> : undefined}>
       <div className="flex flex-wrap gap-1.5">
         {qs.map((k) => <Link key={k} href={`${q({ sel, qt: k })}#quarter`} className={chip(k === cq)}>{quarterTitle(people, k)}</Link>)}
@@ -1694,9 +1700,9 @@ function Quarter({ model, q, people, actions, sel, qt, gen }: { model: Model; q:
       {x && (
         <div className="space-y-4">
           <div className="grid auto-rows-fr grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="안건 수" value={`${cnt(x.cur.deals)}건`} full={`${x.cur.deals}건`} note={share(x.share?.deals)} tipAlign="left" />
-            <Tile label="계약 공급가" value={won2(x.cur.supply)} full={won(x.cur.supply)} note={share(x.share?.supply)} />
-            <Tile label="공헌이익" value={won2(x.cur.contrib)} full={won(x.cur.contrib)} note={[twikr && '트위커 추정 포함', share(x.share?.contrib)].filter(Boolean).join(', ')} hint={twikr ? TWIKR_TIP : undefined} />
+            <Tile label="안건 수" value={`${cnt(x.cur.deals)}건`} full={`${x.cur.deals}건`} note="" tipAlign="left" />
+            <Tile label="계약 공급가" value={won2(x.cur.supply)} full={won(x.cur.supply)} note="" />
+            <Tile label="공헌이익" value={won2(x.cur.contrib)} full={won(x.cur.contrib)} note={twikr ? '트위커 추정 포함' : ''} hint={twikr ? TWIKR_TIP : undefined} />
             <Tile label="재계약" value={won2(x.cur.rep_amt)} side={`${cnt(x.cur.rep_n)}건`} full={won(x.cur.rep_amt)} note="" />
           </div>
           <section className={block}>
@@ -1749,8 +1755,6 @@ function Quarter({ model, q, people, actions, sel, qt, gen }: { model: Model; q:
                   안건 수 {signed(x.cur.deals - x.prev.deals, (n) => `${cnt(n)}건`)}, 계약 공급가 {signed(x.cur.supply - x.prev.supply, won2)}, 공헌이익 {signed(x.cur.contrib - x.prev.contrib, won2)}, 재계약 금액 {signed(x.cur.rep_amt - x.prev.rep_amt, won2)}
                 </p>
               ) : <p className="text-neutral-500">{x.prevMonths.length ? '분기 진행 중이라 전 분기와 비교하지 않습니다' : `${quarterLabel(x.prevQ)} 값 없음`}</p>}
-              <p className="text-neutral-400">하이라키 액션</p>
-              {x.actions.length ? x.actions.map((a, i) => <p key={i} className="text-neutral-200">{Number(a.month.slice(5))}월 {a.title}{a.text ? `: ${a.text}` : ''}</p>) : <p className="text-neutral-500">없음</p>}
             </section>
           </div>
         </div>
@@ -1795,7 +1799,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
     ['원가 누락 의심 계약', g.highMargin.missing, `${g.highMargin.missing}건`, `고른 기간에서 마진율 ${HIGH_MARGIN * 100}% 이상(체험단 ${HIGH_MARGIN_TRIAL * 100}% 이상)인 계약입니다.\n예상 원가(원)가 있으면 지급 합계가 그 90% 미만인 계약입니다.`, q({ tab: 'contracts', st: 'cost' })],
     ['해제 금지, 종결 지급', g.dead.count, `${g.dead.count}행, ${won(g.dead.krw)}`, '종결이거나 비고 맨 윗줄에 해제 금지가 적힌 지급입니다.\n마진과 매출 몫에서 뺍니다.'],
     ['입금일이 하나도 없는 수입 계약', g.noDeposit, `${g.noDeposit}건`, '현금 기준 매출에 아직 들어가지 않습니다.'],
-    ['트위커 공급 계약', twc.length, `${twc.length}건, ${won(twSupply)}`, '입금 전 회차가 남은 트위커 공급 계약입니다.\n현금 기준 매출: 입금일이나 은행 원장 연결이 있는 회차만 들어갑니다.\n발생 기준 매출: 계약일로 들어갑니다.\n매출채권: 빠지고 미수 탭에 따로 보입니다.'],
+    ['트위커 공급 계약', twc.length, `${twc.length}건, ${won(twSupply)}`, '입금 전 회차가 남은 트위커 공급 계약입니다.\n현금 기준 매출: 입금일이나 은행 원장 연결이 있는 회차만 들어갑니다.\n계약일 기준 매출: 계약일로 들어갑니다.\n매출채권: 빠지고 미수 탭에 따로 보입니다.'],
     ['서명 전 계약', g.unsigned, `${g.unsigned}건`, '유니크코드가 없어 모든 집계에서 빠집니다.'],
     ['원가 미확정 계약', g.highMargin.pending, `${g.highMargin.pending}건`, '원가 누락 의심과 같은 조건입니다.\n고객 입금 전이거나 마지막 입금분 송금 회차 전이라 송금 신청 전일 수 있습니다.'],
     ['송금일 없이 신청일로 센 송금 완료', g.doneByReq.count, `${g.doneByReq.count}행, ${won(g.doneByReq.krw)}`, '정산을 신청한 달로 어림합니다.'],
@@ -1834,8 +1838,8 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
 
       <section className="space-y-2">
         <h2 className="font-semibold text-neutral-100">계산 기준</h2>
-        <p className="text-xs text-neutral-500">손익(매출, 정산, 마진)은 부가세 제외, 잔액과 통장 금액은 부가세 포함입니다. 지금 보는 기준: {cb ? '발생 기준(계약일)' : '현금 기준(입금일, 송금일)'}</p>
-        <Table head={['항목', '무엇을 셈', cb ? '현금 기준' : '현금 기준 (지금)', cb ? '발생 기준 (지금)' : '발생 기준', '부가세', '원천세 3.3%']} left={6}>
+        <p className="text-xs text-neutral-500">손익(매출, 정산, 마진)은 부가세 제외, 잔액과 통장 금액은 부가세 포함입니다. 지금 보는 기준: {cb ? '계약일 기준' : '현금 기준(입금일, 송금일)'}</p>
+        <Table head={['항목', '무엇을 셈', cb ? '현금 기준' : '현금 기준 (지금)', cb ? '계약일 기준 (지금)' : '계약일 기준', '부가세', '원천세 3.3%']} left={6}>
           {BASIS_TABLE.map(([k, what, cash, acc, vat, why, wh]) => (
             <tr key={k}>
               <td className={`${tdl} font-medium text-neutral-100`}>{k}</td>
@@ -1856,11 +1860,11 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
           <li>수입 계약 공급가(부가세 제외)를 셉니다.</li>
           <li>현금 기준: 입금된 달에 셉니다.</li>
           <li>입금일은 노션 계약 DB 선금, 잔금 입금일입니다. 은행 원장에서 공급가를 따로 받은 것으로 맞춘 입금은 그 은행 입금일입니다.</li>
-          <li>발생 기준: 계약일자(없으면 시작일, 첫 입금일)의 달에 공급가 전액을 셉니다.</li>
+          <li>계약일 기준: 계약일자(없으면 시작일, 첫 입금일)의 달에 공급가 전액을 셉니다.</li>
           <li>선금+잔금 계약은 금액 비율로 나눕니다.</li>
           <li>P- 지출 계약은 빠집니다.</li>
           <li>노션 계약 DB 계약만 셉니다. 운영 대시보드 시트 계약은 노션과 겹쳐 매출채권이 두 번 잡혀서 합치지 않습니다.</li>
-          <li>트위커 공급 계약 매출도 일반 계약과 같게 셉니다. 현금 기준은 입금일이나 은행 원장 연결이 있는 회차만, 발생 기준은 계약일로 들어갑니다.</li>
+          <li>트위커 공급 계약 매출도 일반 계약과 같게 셉니다. 현금 기준은 입금일이나 은행 원장 연결이 있는 회차만, 계약일 기준은 계약일로 들어갑니다.</li>
           <li>트위커 공급 계약은 매출채권에서 빠지고 미수 탭에 따로 보입니다.</li>
         </Rule>
 
@@ -1868,8 +1872,8 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
           <li>지급내역 「송금 완료」 행의 지급액(부가세 제외, 원천징수 전)을 셉니다.</li>
           <li>현금 기준: 송금일의 달에 셉니다.</li>
           <li>송금일이 없는 행(모인을 거치지 않는 원화 송금)은 은행 송금일이 들어오기 전까지 송금 요청일(신청일)의 달로 어림합니다.</li>
-          <li>발생 기준: 계약일자의 달에 그 계약에 연결된 지급을 셉니다. 종결과 해제 금지 보류는 뺍니다.</li>
-          <li>수입 계약에 연결되지 않은 지급은 발생 기준 정산에서 빠집니다.</li>
+          <li>계약일 기준: 계약일자의 달에 그 계약에 연결된 지급을 셉니다. 종결과 해제 금지 보류는 뺍니다.</li>
+          <li>수입 계약에 연결되지 않은 지급은 계약일 기준 정산에서 빠집니다.</li>
         </Rule>
 
         <Rule title="마진">
@@ -1899,7 +1903,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
         <Rule title="원화 환산">
           <li>외화 지급: 모인 원화 청구액이 있으면 그 값, 없으면 환율로 셉니다.</li>
           <li>외화 계약 공급가: 입금된 몫은 입금일 환율(유럽중앙은행 기준환율), 입금 전 몫과 매출채권은 지금 환율로 셉니다.</li>
-          <li>발생 기준 매출은 계약 기준일 환율로 셉니다.</li>
+          <li>계약일 기준 매출은 계약 기준일 환율로 셉니다.</li>
           <li>지금 환율: 1엔 {rates.JPY.toFixed(4)}원, 1달러 {rates.USD.toFixed(1)}원, 1위안 {rates.CNY.toFixed(2)}원 ({rates.source}, {rates.at})</li>
         </Rule>
 
@@ -1955,7 +1959,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
           <li>매출 몫: 계약 공급가를 정산금 비중으로 나눈 값입니다(부가세 제외, 계약 공급가와 같은 통화).</li>
           <li>지급내역 「매출 단가」가 있는 행은 그 값을 씁니다.</li>
           <li>현금 기준은 고객사가 입금한 회차만 입금일로 고릅니다. 입금 전 몫은 빠집니다.</li>
-          <li>발생 기준은 계약 기준일로 고릅니다.</li>
+          <li>계약일 기준은 계약 기준일로 고릅니다.</li>
           <li>크리에이터 지급이 없는 계약만큼 개요 매출보다 적습니다.</li>
           <li>수입 계약에 연결되지 않은 지급은 정산에만 들어가고 매출 몫은 없습니다.</li>
           <li>공급가 0원 계약의 지급은 매출 몫 없이 원가로만 들어가고, 현금 기준이면 송금한 달에 셉니다.</li>
