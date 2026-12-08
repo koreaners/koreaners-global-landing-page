@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import { getFinance } from '@/lib/finance/data'
 import { refreshFinance } from './actions'
@@ -12,7 +11,6 @@ import { BAND_TEXT, BAND_TONE, ladderSets } from './reverse-sets'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
-import { gate } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
 import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
@@ -48,11 +46,7 @@ type Search = { tab?: string; y?: string; m?: string; sel?: string; b?: string; 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search // 같은 키가 반복된 주소(?s=a&s=b)는 Next가 배열로 넘김: 첫 값만
   // receivables 역할(경영지원 미수 확인용)은 주소의 tab 값과 무관하게 미수 탭만 본다. proxy는 경로만 막으므로 탭은 여기서 고정
-  const role = await adminRole()
-  // proxy가 /admin 경로를 막지만 이 페이지를 다른 경로로 내보내도 역할 없는 계정은 못 보게 페이지에서도 같은 판정(lib/admin-gate.ts)
-  const to = gate(role, '/admin/finance')
-  if (to) redirect(to)
-  const only = role === 'receivables'
+  const only = (await adminRole()) === 'receivables'
   const tab: Tab = only ? 'receivables' : ((TABS.find(([k]) => k === sp.tab)?.[0] ?? 'summary') as Tab)
   if (tab === 'funnel' || tab === 'teams') return <FunnelTrendTab y={sp.y} m={sp.m} view={tab} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
   if (tab === 'ongoing') {
@@ -944,7 +938,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
         {rows.length ? (
           <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']} pin
             sort={{ keys: ['owner', 'count', 'supply', 'received', 'cost', 'margin', 'rate'], cur: s, href: (k) => `${q({ s: k, sel })}#owners` }}
-            tips={[undefined, undefined, '계약 기준일이 고른 기간에 든 계약의 공급가(부가세 제외)입니다. 외화 계약은 입금된 회차는 입금일 환율, 입금 전 회차는 오늘 환율이라 개요의 계약일 기준 매출과 조금 다를 수 있습니다.', '공급가 가운데 들어온 몫(부가세 제외)입니다. 노션 입금일이 있는 회차와 은행 원장 공급가 일부 입금을 셉니다. 입금일이 기간 밖이어도 셉니다. 트위커 공급 계약은 대금이 트위커 계좌로 가 입금일이 비어 있는 경우가 많습니다.', '연결된 크리에이터 지급 합계입니다. 송금 완료, 대기, 진행 중, 보류를 넣고 종결과 해제 금지 보류는 뺍니다. 마진을 세지 않는 계약의 지급도 들어 있습니다.', '개요 마진 타일과 같은 원가 확정 계약만 셉니다(공급가 − 연결 지급). 지급이 하나도 없는 계약, 원가 미확정·누락 의심, 수출바우처, 지급이 덜 붙은 달(하이라키 지도 표시 달과 이번 달부터)의 계약은 빠져서 공급가 − 변동비와 다릅니다. 「크리에이터 지급 없음」 계약은 원가 0으로 넣습니다.', '마진 ÷ 그 원가 확정 계약들의 공급가입니다. 원가 확정 계약이 없으면 「-」입니다.']}
+            tips={[undefined, undefined, '계약 기준일이 고른 기간에 든 계약의 공급가(부가세 제외)입니다. 외화 계약은 입금된 회차는 입금일 환율, 입금 전 회차는 오늘 환율이라 개요의 계약일 기준 매출과 조금 다를 수 있습니다.', '공급가 가운데 들어온 몫(부가세 제외)입니다. 노션 입금일이 있는 회차와 은행 원장 공급가 일부 입금을 셉니다. 입금일이 기간 밖이어도 셉니다. 트위커 공급 계약은 대금이 트위커 계좌로 가 입금일이 비어 있는 경우가 많습니다.', '연결된 크리에이터 지급 합계입니다. 송금 완료, 대기, 진행 중, 보류를 넣고 종결과 해제 금지 보류는 뺍니다. 마진을 세지 않는 계약의 지급도 들어 있습니다.', '개요의 구간별 마진율, 개요를 계약 기준으로 볼 때의 마진 타일과 같은 원가 확정 계약만 셉니다(공급가 − 연결 지급). 지급이 하나도 없는 계약, 원가 미확정·누락 의심, 수출바우처, 지급이 덜 붙은 달(하이라키 지도가 「지급 덜 붙음」으로 표시한 달과 이번 달 이후)의 계약은 빠져서 공급가 − 변동비와 다릅니다. 「크리에이터 지급 없음」 계약은 원가 0으로 넣습니다.', '마진 ÷ 그 원가 확정 계약들의 공급가입니다. 원가 확정 계약이 없으면 「-」입니다.']}
             foot={<tr className="font-semibold"><td className={tdl}>합계</td><td className={td}>{cnt(tot('count'))}</td><Money n={tot('supply')} /><Money n={tot('received')} /><Money n={tot('cost')} /><Money n={sure.n ? sure.margin : null} /><td className={td}>{pct(sure.rate)}</td></tr>}>
             {rows.map((o) => (
               <tr key={o.owner} className={o.owner === sel ? 'bg-neutral-800/60' : ''}>
@@ -1089,7 +1083,7 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
   const cap = people?.load_cap
   const team = (people?.rows ?? []).filter(opsOn)
   if (!cap || !team.length || !ongoing) return null
-  const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
+  const { from, to, bands, all } = resourceBands(src.contracts, src.payouts, rates, today)
   const pool = cap * team.length
   const gaps = bandGaps(bands, TARGET_MIX, pool, 9)
   if (!gaps) return null
@@ -1110,9 +1104,6 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
   const mixText = TARGET_MIX.map((m, i) => `${label(bands[i])} ${Math.round(m * 100)}%`).join(', ')
   // 9개월 창 안 지급 덜 붙은 달(하이라키 지도와 같은 isThin): 셈은 그대로 두고 대상 줄에 밝힘
   const thinIn = [...new Set(src.contracts.map((c) => c.contractDate?.slice(0, 7)).filter((m): m is string => !!m && m >= from && m <= to))].filter(isThin).sort()
-  // 같은 창의 매출 계약 전체(resourceBands 와 같은 거름, 지급 연결 조건만 뺌): 「지급 붙은 계약 월평균」이 얼마나 담는지 비율용
-  const win = src.contracts.map((c) => ({ c, s: supplyKrw(c, rates), m: c.contractDate?.slice(0, 7) })).filter(({ c, s, m }) => c.code && !c.isExpense && !c.excluded && c.source !== 'sheet' && m && m >= from && m <= to && s != null && s >= 0)
-  const winS = win.reduce((a, x) => a + x.s!, 0)
   // 이름표 줄은 말풍선 대신 「구간별 숫자 표로 보기」 아래 불렛(말풍선이 화면보다 길어 아래가 안 읽히던 것)
   const capNotes = [
     `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.${thinIn.length ? ` 이 가운데 ${monthSpan(thinIn)}은 하이라키 지도에서 지급이 덜 붙은 달이라 건당, 1명당 공헌이익이 실제보다 높게 나올 수 있습니다.` : ''}`,
@@ -1334,7 +1325,7 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
       </details>
       <Notes items={[
         `지금 빈 석 ${cnt(free)}석을 한 번에 채우는 계약 총액은 ${eok(free * max.perHead)}입니다. 한 번만 생기는 여유라 월 매출이 아닙니다.`,
-        `「지급 붙은 계약 월평균」은 최근 ${MONTHS}개월 계약 가운데 크리에이터 지급이 붙은 계약만 셉니다. 같은 기간 매출 계약의 건수 ${pct(win.length ? n / win.length : null)}, 공급가 ${pct(winS ? sum('supply') / winS : null)}입니다.`,
+        `「지급 붙은 계약 월평균」은 최근 ${MONTHS}개월 계약 가운데 크리에이터 지급이 붙은 계약만 셉니다. 같은 기간 매출 계약의 건수 ${pct(all.n ? n / all.n : null)}, 공급가 ${pct(all.supply ? sum('supply') / all.supply : null)}입니다.`,
       ]} />
     </Panel>
   )

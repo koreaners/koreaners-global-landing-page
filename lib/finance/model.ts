@@ -521,11 +521,15 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
   const by = new Map<string, Payout[]>()
   for (const p of payouts) if (p.contractId && !isDead(p)) by.set(p.contractId, [...(by.get(p.contractId) ?? []), p])
   const bands: Band[] = BANDS.map((lo, i) => ({ lo, hi: BANDS[i + 1] ?? null, n: 0, heads: 0, solo: 0, supply: 0, cm: 0 }))
+  const all = { n: 0, supply: 0 } // 같은 창의 매출 계약 전체(지급 연결 조건만 뺌): 구간 표가 얼마나 담는지 비율용
   for (const c of contracts) {
     const m = c.contractDate?.slice(0, 7)
     const ps = by.get(c.id)
     const s = supplyKrw(c, r)
-    if (!c.code || c.isExpense || c.excluded || c.source === 'sheet' || !m || m < from || m > to || !ps || s == null || s < 0) continue
+    if (!c.code || c.isExpense || c.excluded || c.source === 'sheet' || !m || m < from || m > to || s == null || s < 0) continue
+    all.n++
+    all.supply += s
+    if (!ps) continue
     const b = [...bands].reverse().find((x) => s >= x.lo)!
     const h = new Set(ps.map(creatorKey)).size
     b.n++
@@ -534,7 +538,7 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
     b.supply += s
     b.cm += s - ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
   }
-  return { from, to, bands }
+  return { from, to, bands, all }
 }
 
 /** 월 최대 매출 역산: 동시 상한 cap 명이 운영 기간(rotateOf, 구간 인원 가중)마다 한 번 비니 월 cap ÷ 운영 기간 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */

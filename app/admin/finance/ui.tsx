@@ -53,12 +53,13 @@ export function Notes({ items, className = 'text-neutral-500' }: { items: React.
   return <ul className={`list-disc space-y-0.5 pl-4 text-xs marker:text-neutral-600 ${className}`}>{items.filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ul>
 }
 
-/** 설명 툴팁: 원 안 i 아이콘에 마우스를 올리거나(키보드, 모바일은 눌러서 포커스) 설명을 띄움. align은 말풍선이 붙는 쪽(오른쪽 정렬 칸은 right) */
-export function Info({ text, align = 'left', up }: { text: string; align?: 'left' | 'right' | 'center'; up?: boolean }) {
+/** 설명 툴팁: 원 안 i 아이콘에 마우스를 올리거나(키보드, 모바일은 눌러서 포커스) 설명을 띄움. align은 말풍선이 붙는 쪽(오른쪽 정렬 칸은 right).
+ * sheet: 640px 미만에서 말풍선을 화면 아래에 고정(가로 스크롤 상자 안 아이콘은 말풍선이 상자 밖으로 잘림, 표 머리글용) */
+export function Info({ text, align = 'left', up, sheet }: { text: string; align?: 'left' | 'right' | 'center'; up?: boolean; sheet?: boolean }) {
   return (
     <span tabIndex={0} aria-label={text} className="group relative inline-flex shrink-0 cursor-help align-middle text-neutral-500 outline-none hover:text-neutral-200 focus:text-neutral-200">
       <InfoIcon className="h-3.5 w-3.5" aria-hidden />
-      <span aria-hidden className={`pointer-events-none invisible absolute z-30 w-80 max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-0'}`}>
+      <span aria-hidden className={`pointer-events-none invisible absolute z-30 w-80 max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-0'}${sheet ? ' max-sm:fixed max-sm:top-auto max-sm:right-4 max-sm:bottom-4 max-sm:left-4 max-sm:w-auto max-sm:max-w-none' : ''}`}>
         <TipBody text={text} />
       </span>
     </span>
@@ -124,7 +125,7 @@ export function Table({ head, left = 1, sort, tall, pin, tips, foot, groups, col
                         {h}{on ? (desc ? '\u00a0↓' : '\u00a0↑') : ''}
                       </Link>
                     )}
-                    {tips?.[i] && <Info text={tips[i]!} align={i < left ? 'left' : 'right'} />}
+                    {tips?.[i] && <Info text={tips[i]!} align={i < left ? 'left' : 'right'} sheet />}
                   </span>
                 </th>
               )
