@@ -51,10 +51,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   if (tab === 'funnel' || tab === 'teams') return <FunnelTrendTab y={sp.y} m={sp.m} view={tab} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
   if (tab === 'ongoing') {
     const t = await readTrend().catch(() => null)
+    // 보기를 옮겨도 고른 기간, 기준은 그대로
+    const keep = (o: Record<string, string>) => { const s = new URLSearchParams(o); for (const k of ['y', 'm', 'b'] as const) if (sp[k]) s.set(k, sp[k]!); return `/admin/finance?${s}` }
     return (
       <div className="space-y-6">
-        <h1 className="text-xl font-semibold text-neutral-50">안건</h1>
-        <Views cur={sp.st === 'settle' ? 'settle' : 'ongoing'} n={ongoingDeals(t)?.length ?? null} ns={t?.people?.settle?.length ?? null} all="/admin/finance?tab=contracts" voucher="/admin/finance?tab=contracts&st=voucher" />
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold text-neutral-50">안건</h1>
+          <div className="text-xs text-neutral-500">운영보드 기준(매일 아침 계산){t?.generated_at ? `, ${stamp(t.generated_at)}` : ''}</div>
+        </div>
+        <Views cur={sp.st === 'settle' ? 'settle' : 'ongoing'} {...ongoingCount(ongoingDeals(t))} ns={t?.people?.settle?.length ?? null} all={keep({ tab: 'contracts' })} voucher={keep({ tab: 'contracts', st: 'voucher' })} ongoing={keep({ tab: 'ongoing' })} settle={keep({ tab: 'ongoing', st: 'settle' })} />
         {sp.st === 'settle' ? <SettleTab t={t} /> : <OngoingTab t={t} />}
       </div>
     )
@@ -86,7 +91,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const period = { year, month }
   const model = buildModel(data.contracts, data.payouts, rates, period, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {})
   const tw = model.receivables.twikr // 트위커 표시라 받을 돈에서 뺀 입금 전 회차(미수 탭 안내)
-  const pp = priorPeriod(period, today)
+  // 진행 중인 달과 아직 오지 않은 기간은 견주지 않음(덜 찬 기간이라 증감이 늘 크게 빠져 보임)
+  const pp = (month != null ? ym(year!, month) >= today.slice(0, 7) : year != null && year > thisYear) ? null : priorPeriod(period, today)
   const prior = pp && tab === 'summary' ? buildModel(data.contracts, data.payouts, rates, pp, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}) : null
   // 지급 덜 붙은 달(개요 마진 타일): 하이라키 지도가 partial_cost로 표시한 달과 이번 달부터. 판정을 지도 하나에 둬서 둘이 어긋나지 않게(지도는 매체비 카드 원가도 셈)
   const partial = new Set(Object.entries(trend?.tree_months ?? {}).filter(([, rows]) => rows.some((r) => r.partial_cost)).map(([m]) => m))
@@ -112,7 +118,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <div className="space-y-1">
           <h1 className="text-xl font-semibold text-neutral-50">{TABS.find(([k]) => k === tab)?.[1]}</h1>
           <div className="text-xs text-neutral-500">
-            {tab === 'owners' ? '운영보드(매일 아침 계산), 노션 계약 DB, 지급내역 DB 기준' : '노션 계약 DB, 지급내역 DB 기준'}{tab === 'summary' && labels.prev ? `, 비교 ${labels.prev}` : ''}
+            {tab === 'owners' ? '운영보드(매일 아침 계산), 노션 계약 DB, 지급내역 DB 기준' : tab === 'receivables' ? '노션 계약 DB, 은행 원장 기준' : '노션 계약 DB, 지급내역 DB 기준'}{tab === 'summary' && labels.prev ? `, 비교 ${labels.prev}` : ''}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -120,25 +126,25 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <form action={refreshFinance}>
           <RefreshButton />
         </form>
-        {/* 미수는 기간, 집계 기준과 무관 */}
-        {tab !== 'receivables' && <AutoForm className="flex flex-wrap items-center gap-2 text-sm" action="/admin/finance">
+        {/* 미수(안건 탭 지난 미수, 매출채권 보기 포함)는 기간, 집계 기준과 무관. key: 링크로 기간이 바뀌면 상자도 새 값으로 */}
+        {tab !== 'receivables' && !(tab === 'contracts' && (sp.st === 'overdue' || sp.st === 'receivable')) && <AutoForm key={[tab, year, month, basis].join('|')} className="flex flex-wrap items-center gap-2 text-sm" action="/admin/finance">
           <input type="hidden" name="tab" value={tab} />
-          {/* 기준, 기간을 바꿔도 보던 크리에이터, 계약 상세와 검색, 정렬은 그대로 */}
-          {(['sel', 'f', 's', 'o', 'qt'] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
-          <select name="y" defaultValue={year == null ? 'all' : String(year)} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
+          {/* 기준, 기간을 바꿔도 보던 크리에이터, 계약 상세와 검색, 정렬, 필터는 그대로 */}
+          {(['sel', 'f', 's', 'o', 'k', 'st', 'qt'] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
+          <select name="y" defaultValue={tab === 'calendar' ? calYm.slice(0, 4) : year == null ? 'all' : String(year)} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
             <option value="all">전체 기간</option>
             {years.map((y) => (
               <option key={y} value={y}>{y}년</option>
             ))}
           </select>
-          <select name="m" defaultValue={month ? String(month) : ''} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
+          <select name="m" defaultValue={tab === 'calendar' ? String(+calYm.slice(5)) : month ? String(month) : ''} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
             <option value="">연간</option>
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i + 1} value={i + 1}>{i + 1}월</option>
             ))}
           </select>
-          {/* 담당자 탭 숫자는 기준과 무관(계약일 기준)이라 상자를 숨기고, 다른 탭으로 옮겨도 고른 기준이 남게 값만 넘김 */}
-          {tab === 'owners' ? basis === 'contract' && <input type="hidden" name="b" value="contract" /> : (
+          {/* 캐파와 담당, 안건, 자금 캘린더는 기준과 무관(계약일 기준, 날짜별 돈)이라 상자를 숨기고, 다른 탭으로 옮겨도 고른 기준이 남게 값만 넘김 */}
+          {['owners', 'contracts', 'calendar'].includes(tab) ? basis === 'contract' && <input type="hidden" name="b" value="contract" /> : (
             <select name="b" defaultValue={basis} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
               <option value="cash">현금 기준(입금)</option>
               <option value="contract">계약일 기준</option>
@@ -151,20 +157,20 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'summary' && all && <Overview model={model} prior={prior} isThin={isThin} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
       {tab === 'summary' && <BandMargin model={model} isThin={isThin} period={year == null ? '전체 기간' : `${year}년${month ? ` ${month}월` : ''}`} />}
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} />}
-      {(tab === 'owners' || tab === 'contracts') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
+      {(tab === 'owners' || tab === 'contracts' || tab === 'receivables') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
       {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
       {tab === 'calendar' && <CashTrend />}
-      {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} n={ongoingDeals(trend)?.length ?? null} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} />}
+      {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} ongoing={q({ tab: 'ongoing' })} settle={q({ tab: 'ongoing', st: 'settle' })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} />}
       {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} cur={labels.cur} />}
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
       {tab === 'receivables' && tw.length > 0 && (
         <details className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-2.5 text-xs text-neutral-400">
-          <summary className="cursor-pointer">트위커 공급 계약 <span className="text-neutral-200">{new Set(tw.map((x) => x.c.id)).size}건</span>(<span title={won(tw.reduce((a, x) => a + x.krw, 0))}>{won2(tw.reduce((a, x) => a + x.krw, 0))}</span>)은 미수에서 제외</summary>
+          <summary className="cursor-pointer">트위커 공급 계약 입금 전 회차 <span className="text-neutral-200">{tw.length}건</span>(<span title={won(tw.reduce((a, x) => a + x.krw, 0))}>{won2(tw.reduce((a, x) => a + x.krw, 0))}</span>)은 미수에서 제외</summary>
           <p className="mt-2">공급자가 트위커이고 대금을 트위커 계좌로 받는 계약이라 코리너스 미수가 아닙니다. 노션 계약 비고의 「공급자 트위커」로 판정합니다.</p>
-          <div className="mt-2 space-y-1 tabular-nums">
+          <div className="mt-2 space-y-1 overflow-x-auto tabular-nums">
             {tw.map((x, i) => (
               <p key={`${x.c.id}-${i}`} className="grid grid-cols-[16rem_4rem_6rem_6rem] gap-3">
                 <span className="text-neutral-200">{x.c.code}</span>
@@ -273,13 +279,15 @@ function Legend({ items }: { items: [string, string][] }) {
 }
 
 /** 안건 탭 보기 전환(인혁 261130 「진행 중 안건이랑 안건 합칠 수 있지 않나」): 노션 계약 전체 | 운영보드 진행 중 안건. 출처가 달라 표는 따로, 메뉴만 하나 */
-function Views({ cur, n, ns, all, voucher }: { cur: 'all' | 'ongoing' | 'settle' | 'voucher'; n: number | null; ns?: number | null; all: string; voucher: string }) {
+// 보기 탭 숫자: 운영보드 「진행 중」만 세고 진행 전, 섭외 중은 곧 시작으로 따로(아래 「진행 중」 카드와 같은 수)
+const ongoingCount = (d: Deal[] | null) => ({ n: d ? d.filter((x) => x.status === '진행 중').length : null, soon: d?.filter((x) => x.status !== '진행 중').length ?? 0 })
+function Views({ cur, n, soon, ns, all, voucher, ongoing, settle }: { cur: 'all' | 'ongoing' | 'settle' | 'voucher'; n: number | null; soon: number; ns?: number | null; all: string; voucher: string; ongoing: string; settle: string }) {
   const it = (on: boolean) => `rounded-md px-3 py-1.5 text-sm ${on ? 'bg-neutral-800 text-neutral-50' : 'text-neutral-400 hover:text-neutral-200'}`
   return (
     <div className="inline-flex gap-1 rounded-lg border border-neutral-800 bg-neutral-900 p-1">
       <Link href={all} className={it(cur === 'all')}>전체 계약</Link>
-      <Link href="/admin/finance?tab=ongoing" className={it(cur === 'ongoing')}>진행 중 안건{n != null ? ` ${n}건` : ''}</Link>
-      {ns != null && <Link href="/admin/finance?tab=ongoing&st=settle" className={it(cur === 'settle')}>정산 중 안건 {ns}건</Link>}
+      <Link href={ongoing} className={it(cur === 'ongoing')}>진행 중 안건{n != null ? ` ${n}건${soon ? `(곧 시작 ${soon})` : ''}` : ''}</Link>
+      {ns != null && <Link href={settle} className={it(cur === 'settle')}>정산 중 안건 {ns}건</Link>}
       <Link href={voucher} className={it(cur === 'voucher')}>수출바우처</Link>
     </div>
   )
@@ -392,7 +400,7 @@ function Overview({ model, prior, isThin, all, labels, year, month, today, rates
 
       {/* 진행 중 안건(인혁 261130): 운영보드 기준, 기간과 무관. 안건 탭 「진행 중 안건」 보기와 같은 집계(ongoingDeals) */}
       {ongoing && (
-        <Link href="/admin/finance?tab=ongoing" className="relative flex flex-wrap items-center gap-x-10 gap-y-3 rounded-xl border border-neutral-800 bg-neutral-900 py-4 pl-5 pr-12 hover:bg-neutral-800/60">
+        <Link href={q({ tab: 'ongoing' })} className="relative flex flex-wrap items-center gap-x-10 gap-y-3 rounded-xl border border-neutral-800 bg-neutral-900 py-4 pl-5 pr-12 hover:bg-neutral-800/60">
           <p className="text-sm font-semibold text-neutral-100">
             진행 중 안건
             <span className="block text-xs font-normal text-neutral-500">운영보드 기준, 기간과 무관{ongoingAt ? `, ${stamp(ongoingAt)}` : ''}</span>
@@ -690,7 +698,7 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today }: { mode
       {o && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href={q({ tab: 'owners' })} className={`text-sm ${LINK}`}>← 담당자 목록</Link>
-          <span className="text-sm text-neutral-200">담당자 {o}의 안건 <span className="text-xs text-neutral-500">공동 담당 계약은 전액으로 보입니다(담당자 표는 n분의 1)</span></span>
+          <span className="text-sm text-neutral-200">담당 {o} 안건 <span className="text-xs text-neutral-500">공동 담당 계약은 전액으로 보입니다(담당자 표는 n분의 1)</span></span>
           <Link href={q({ o: undefined })} className="text-xs text-neutral-400 hover:text-neutral-200">전체 안건 보기</Link>
         </div>
       )}

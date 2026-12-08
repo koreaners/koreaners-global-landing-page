@@ -1,5 +1,5 @@
 import type { FunnelTrend, LoadDeal } from '@/lib/reports'
-import { at as stamp, Card, LINK, Notes, Table, td, tdl } from './ui'
+import { Card, LINK, Notes, Table, td, tdl } from './ui'
 
 // 진행 중 안건 요약(인혁 261130 「현재 진행 중 안건을 한눈에」): 운영보드 「진행 중」, 「진행 전」, 「섭외 중」 안건 한 표.
 // 노션을 읽지 않고 주간 잡 추이 파일의 사람별 load.deal_list 를 안건 단위로 합침(공동 담당은 담당 칸에 이름을 모두)
@@ -80,7 +80,7 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
       </Table>
       <Notes items={[
         `운영보드 상태가 「진행 중」, 「진행 전」, 「섭외 중」인 안건입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 빠집니다${t?.people?.settle ? '(「정산 중 안건」 보기에 따로 있습니다)' : ''}.`,
-        `매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다${t?.generated_at ? `. 기준 ${stamp(t.generated_at)}` : ''}.`,
+        '매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다.',
         '머리글을 누르면 그 칸으로 정렬합니다. 기본은 상태, 그 안에서 종료일이 가까운 순입니다.',
       ]} />
     </div>
@@ -115,7 +115,7 @@ export function SettleTab({ t }: { t: FunnelTrend | null }) {
       </Table>
       <Notes items={[
         '운영보드 상태가 「클라이언트 정산 중」, 「인플루언서 정산 중」인 안건입니다. 같은 유니크코드 여러 행은 한 번 셉니다.',
-        `매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다${t?.generated_at ? `. 기준 ${stamp(t.generated_at)}` : ''}.`,
+        '매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다.',
         '머리글을 누르면 그 칸으로 정렬합니다. 기본은 종료일이 오래된 순입니다.',
       ]} />
     </div>

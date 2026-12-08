@@ -3,7 +3,8 @@ import { ArrowRight, Info as InfoIcon } from 'lucide-react'
 import { CleanForm } from './auto-form'
 import { FitBox } from './fit-box'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
-import { Fragment } from 'react'
+import { Children, Fragment } from 'react'
+import { sentences } from './text'
 import type { Currency, Payout } from '@/lib/finance/model'
 
 // 재무 대시보드(/admin/finance)와 정산 마스터(/admin/payouts)가 함께 쓰는 표, 칸, 금액 글
@@ -54,12 +55,12 @@ export function Notes({ items, className = 'text-neutral-500' }: { items: React.
 }
 
 /** 설명 툴팁: 원 안 i 아이콘에 마우스를 올리거나(키보드, 모바일은 눌러서 포커스) 설명을 띄움. align은 말풍선이 붙는 쪽(오른쪽 정렬 칸은 right).
- * sheet: 640px 미만에서 말풍선을 화면 아래에 고정(가로 스크롤 상자 안 아이콘은 말풍선이 상자 밖으로 잘림, 표 머리글용) */
-export function Info({ text, align = 'left', up, sheet }: { text: string; align?: 'left' | 'right' | 'center'; up?: boolean; sheet?: boolean }) {
+ * 640px 미만에서는 늘 화면 아래 고정(가로 스크롤 상자 안 아이콘은 말풍선이 상자 밖으로 잘리고, 가운데 정렬은 화면 밖으로 밀림) */
+export function Info({ text, align = 'left', up }: { text: string; align?: 'left' | 'right' | 'center'; up?: boolean }) {
   return (
     <span tabIndex={0} aria-label={text} className="group relative inline-flex shrink-0 cursor-help align-middle text-neutral-500 outline-none hover:text-neutral-200 focus:text-neutral-200">
       <InfoIcon className="h-3.5 w-3.5" aria-hidden />
-      <span aria-hidden className={`pointer-events-none invisible absolute z-30 w-80 max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-0'}${sheet ? ' max-sm:fixed max-sm:top-auto max-sm:right-4 max-sm:bottom-4 max-sm:left-4 max-sm:w-auto max-sm:max-w-none' : ''}`}>
+      <span aria-hidden className={`pointer-events-none invisible absolute z-30 w-80 max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-0'} max-sm:fixed max-sm:top-auto max-sm:right-4 max-sm:bottom-4 max-sm:left-4 max-sm:w-auto max-sm:max-w-none max-sm:translate-x-0 max-sm:my-0`}>
         <TipBody text={text} />
       </span>
     </span>
@@ -71,7 +72,7 @@ export function Info({ text, align = 'left', up, sheet }: { text: string; align?
 function TipBody({ text }: { text: string }) {
   const lines = text.split('\n').filter((l) => l.trim()).map((l) => {
     const m = /^([가-힣A-Za-z][^:[\]]{0,9}):\s+(.+)$/.exec(l)
-    return { head: m?.[1], parts: (m ? m[2] : l).split(/(?<=\.)\s+/) }
+    return { head: m?.[1], parts: sentences(m ? m[2] : l) }
   })
   const dot = lines.reduce((n, x) => n + x.parts.length, 0) > 1
   return lines.map(({ head, parts }, i) => (
@@ -99,8 +100,8 @@ export function Table({ head, left = 1, sort, tall, pin, tips, foot, groups, col
   return (
     <Wrap>
     <Box className={`tbl ${pin ? 'max-sm:overflow-auto' : 'overflow-auto'} rounded-xl border border-neutral-800 bg-neutral-900 ${tall ? 'sm:max-h-[calc(100dvh-16rem)]' : ''}`}>
-      {/* 좁은 화면에선 칸 수 × 6rem 아래로 줄이지 않고 가로 스크롤(칸이 찌그러져 숫자, 날짜가 여러 줄로 꺾이던 것) */}
-      <table style={{ '--tmin': `${head.length * 6}rem` } as React.CSSProperties} className={`w-full max-sm:min-w-(--tmin) ${cols ? 'table-fixed' : ''} text-[13px] 2xl:text-sm [&_tbody_td:first-child]:sticky [&_tbody_td:first-child]:left-0 [&_tbody_td:first-child]:bg-neutral-900 [&_thead_th:first-child]:sticky [&_thead_th:first-child]:left-0 [&_thead_th:first-child]:z-20 [&_thead_th:first-child]:bg-neutral-900`}>
+      {/* 좁은 화면에선 칸 수 × 6rem 아래로 줄이지 않고 가로 스크롤(칸이 찌그러져 숫자, 날짜가 여러 줄로 꺾이던 것). cols가 있으면 칸 폭 합(auto는 10rem) */}
+      <table style={{ '--tmin': cols ? `calc(${cols.map((w) => (w === 'auto' ? '10rem' : w)).join(' + ')})` : `${head.length * 6}rem` } as React.CSSProperties} className={`w-full max-sm:min-w-(--tmin) ${cols ? 'table-fixed' : ''} text-[13px] 2xl:text-sm [&_tbody_td:first-child]:sticky [&_tbody_td:first-child]:left-0 [&_tbody_td:first-child]:bg-neutral-900 [&_thead_th:first-child]:sticky [&_thead_th:first-child]:left-0 [&_thead_th:first-child]:z-20 [&_thead_th:first-child]:bg-neutral-900`}>
         {cols && <colgroup>{cols.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>}
         {/* pin: main의 위 여백(py-8)만큼 올려 붙여야 머리글 위로 행이 비치지 않음 */}
         <thead className={`sticky top-0 ${pin ? 'sm:-top-8' : ''} z-10 bg-neutral-900 text-[12px] text-neutral-500 max-sm:[&_th]:whitespace-nowrap`}>
@@ -108,7 +109,7 @@ export function Table({ head, left = 1, sort, tall, pin, tips, foot, groups, col
             <tr>
               {groups.map(([g, n], i) => (
                 // 테두리 대신 inset 그림자: border-collapse 표의 고정 머리글은 크롬이 테두리를 안 칠해 그 1px 틈으로 스크롤된 행이 비침
-                <th key={i} colSpan={n} style={{ boxShadow: [g && 'inset 0 -1px 0 var(--color-neutral-700)', i && 'inset 1px 0 0 var(--color-neutral-800)'].filter(Boolean).join(', ') || undefined }} className="px-1.5 2xl:px-2 pt-2 pb-1 font-semibold text-neutral-300">{g}</th>
+                <th key={i} colSpan={n} style={{ boxShadow: [g && 'inset 0 -1px 0 var(--color-neutral-700)', i && 'inset 1px 0 0 var(--color-neutral-800)'].filter(Boolean).join(', ') || undefined }} className="px-1.5 2xl:px-2 pt-2 pb-1 font-semibold text-neutral-300 max-sm:text-left">{g}</th>
               ))}
             </tr>
           )}
@@ -125,14 +126,14 @@ export function Table({ head, left = 1, sort, tall, pin, tips, foot, groups, col
                         {h}{on ? (desc ? '\u00a0↓' : '\u00a0↑') : ''}
                       </Link>
                     )}
-                    {tips?.[i] && <Info text={tips[i]!} align={i < left ? 'left' : 'right'} sheet />}
+                    {tips?.[i] && <Info text={tips[i]!} align={i < left ? 'left' : 'right'} />}
                   </span>
                 </th>
               )
             })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-neutral-800 text-neutral-200">{sort ? children : <SortBody>{children}</SortBody>}</tbody>
+        <tbody className="divide-y divide-neutral-800 text-neutral-200">{Children.toArray(children).length ? (sort ? children : <SortBody>{children}</SortBody>) : <tr><td colSpan={head.length} className={`${tdl} text-neutral-500`}>해당하는 항목이 없습니다</td></tr>}</tbody>
         {foot && <tfoot className="border-t border-neutral-700 font-medium text-neutral-100">{foot}</tfoot>}
       </table>
     </Box>
