@@ -77,7 +77,7 @@ const STEP: [string, string][] = [
 const notionUrl = (id: string) => `https://www.notion.so/${id.replace(/-/g, '')}`
 
 export default async function PayoutsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const sp = await searchParams
+  const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search // 같은 키가 반복된 주소는 Next가 배열로 넘김: 첫 값만
   let data: Awaited<ReturnType<typeof getFinance>>
   let rates: Rates
   try {
@@ -99,7 +99,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const all = data.payouts.filter((p) => p.status !== CLOSED) // 종결(중복, 지급 아님)은 나가지 않을 행이라 정산 마스터에서 뺌
   const byId = new Map<string, Contract>(data.contracts.map((c) => [c.id, c]))
   const slots = new Map(all.map((p) => [p.id, slot(p, today)]))
-  const view = sp.sel ? 'creator' : (sp.v ?? 'todo')
+  const view = sp.sel ? 'creator' : ['cycles', 'creators', 'rows'].includes(sp.v ?? '') ? sp.v! : 'todo'
   const q = (over: Partial<Search>) => {
     const s = new URLSearchParams()
     for (const [k, v] of Object.entries({ ...sp, ...over })) if (v) s.set(k, v)
@@ -226,7 +226,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold text-neutral-50">정산 마스터</h1>
-          <div className="text-xs text-neutral-500">크리에이터 송금을 회차마다 챙기는 화면입니다. 노션 지급내역 DB 전체 {all.length}행, 오늘 {today}</div>
+          <div className="text-xs text-neutral-500">크리에이터 송금을 회차마다 챙기는 화면입니다. 노션 지급내역 DB(종결 뺌) {all.length}행, 오늘 {today}</div>
         </div>
         <div className="flex items-center gap-2">
           <Fetched t={data.fetchedAt} />
@@ -236,11 +236,11 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
-      {view === 'creator' ? null : view === 'todo' ? (
+      {view === 'todo' && (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Tile label="이번 회차 송금일" value={payday(cycle)} full={payday(cycle)} note={`묶음 생성일 ${bundleDay(cycle)}${rolled && cycle === thisYm ? `, 묶음 생성 뒤라 송금 가능은 다음 회차 ${payday(addMonth(thisYm, 1))}` : ''}`} />
         <Tile label="송금 진행 중 (모든 회차, 부가세 포함)" value={won2(plan.krw)} full={won(plan.krw)} note={`${plan.n}건(송금 가능 ${ready.length}건 포함), ${curText(plan)}`} />
-        <Tile label="미정 (대기, 보류, 부가세 포함)" value={won2(openSum.krw)} full={won(openSum.krw)} note={`${openSum.n}건(보류 ${open.filter((p) => p.status === '보류').length}건), ${curText(openSum)}`} />
+        <Tile label="대기, 보류 (부가세 포함)" value={won2(openSum.krw)} full={won(openSum.krw)} note={`${openSum.n}건(보류 ${open.filter((p) => p.status === '보류').length}건), ${curText(openSum)}`} />
         <Tile label={`${year}년 송금 완료 누적 (부가세 포함)`} value={won2(doneYear.krw)} full={won(doneYear.krw)} note={`${doneYear.n}건, ${curText(doneYear)}`} />
         <div className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
           <p className="text-xs text-neutral-400">막힌 사유 (송금 완료 제외)</p>
@@ -252,11 +252,6 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
           )) : <p className="text-sm text-neutral-500">없음</p>}
         </div>
       </div>
-      ) : (
-        <p className="text-xs text-neutral-400">
-          이번 회차 {payday(cycle)}, 금액은 부가세 포함, 송금 진행 중(모든 회차) {won2(plan.krw)}({plan.n}건), 미정 {won2(openSum.krw)}({openSum.n}건), {year}년 송금 완료 {won2(doneYear.krw)}({doneYear.n}건)
-          {reasons.length > 0 && <>, 막힌 사유 {reasons.map(([k, n], i) => <span key={k}>{i ? ', ' : ''}<Link href={go({ v: 'rows', bl: k, st: OPEN })} className="text-neutral-300 underline hover:text-neutral-100">{k} {n}</Link></span>)}</>}
-        </p>
       )}
 
       {view === 'creator' ? (
@@ -286,12 +281,12 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
               ))}
             </Table>
           </Panel>
-          <Panel title={`이번 회차: ${payday(cycle)} 송금 (진행 중 ${thisCycle.length}건, ${won2(total(thisCycle, rates).krw)})`} sub={`송금일이 오늘이거나 아직 오지 않은 가장 가까운 정기 송금일의 회차입니다. 송금일이 지나면 다음 달 회차로 넘어갑니다. 이 회차 송금 완료 ${doneThis.length}건은 회차별 탭에`}>
+          <Panel title={`이번 회차: ${payday(cycle)} 송금 (진행 중 ${thisCycle.length}건, ${won2(total(thisCycle, rates).krw)}, 부가세 포함, 원천세 공제 전)`} sub={`송금일이 오늘이거나 아직 오지 않은 가장 가까운 정기 송금일의 회차입니다. 송금일이 지나면 다음 달 회차로 넘어갑니다. 이 회차 송금 완료 ${doneThis.length}건은 회차별 탭에`}>
             {thisCycle.length ? STEP.map(([st, step]) => {
               const xs = thisCycle.filter((p) => p.status === st)
               return xs.length > 0 && (
                 <div key={st} className="space-y-2">
-                  <h3 className="text-sm font-semibold text-neutral-100">{st} {xs.length}건, {won2(total(xs, rates).krw)} <span className="ml-1 text-xs font-normal text-neutral-500">{step}</span></h3>
+                  <h3 className="text-sm font-semibold text-neutral-100">{st} {xs.length}건, {won2(total(xs, rates).krw)}(공제 전) <span className="ml-1 text-xs font-normal text-neutral-500">{step}</span></h3>
                   <RowsTable xs={xs} />
                 </div>
               )
@@ -336,7 +331,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
 
       {view === 'creators' && (
         <Panel title="크리에이터별" sub="금액은 원화 환산, 부가세 포함. 이름을 누르면 그 크리에이터의 지급 이력이 열립니다" action={<SearchBox q={q} f={sp.f} n={cRows.length} total={creators.length} placeholder="크리에이터 이름" />}>
-          <Table head={['이름', '건수', '송금 완료', '진행 중', '미정', '다음 송금일', '마지막 송금일']} tall
+          <Table head={['이름', '건수', '송금 완료', '진행 중', '대기, 보류', '다음 송금일', '마지막 송금일']} tall
             sort={{ keys: ['name', 'n', 'done', 'plan', 'open', 'next', 'last'], cur: s, href: (k) => q({ s: k }) }}>
             {cRows.map((x) => (
               <tr key={x.name}>
@@ -413,7 +408,7 @@ function CreatorPanel({ name, k, xs, back, rates, reason }: { name: string; k: s
       </div>
       <h2 className="text-base font-semibold text-neutral-50">{name}</h2>
       <p className="text-sm text-neutral-300">
-        이 크리에이터(부가세 포함): 송금 완료 {won2(done.krw)}({done.n}건), 진행 중 {won2(flight.krw)}({flight.n}건), 미정 {won2(held.krw)}({held.n}건)
+        이 크리에이터(부가세 포함): 송금 완료 {won2(done.krw)}({done.n}건), 진행 중 {won2(flight.krw)}({flight.n}건), 대기, 보류 {won2(held.krw)}({held.n}건)
         {blocked.length > 0 && <span className="text-amber-300">, 막힌 사유 {blocked.map(([k, n], i) => <span key={k}>{i ? ', ' : ''}<Link href={reason(k)} className="underline hover:text-amber-200">{k} {n}</Link></span>)}</span>}
       </p>
     </div>

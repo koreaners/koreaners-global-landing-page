@@ -19,13 +19,14 @@ export async function fixAttendance(fd: FormData) {
   if (!/^U[A-Z0-9]+$/.test(slack) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('잘못된 요청')
   const back = (o: Record<string, string> = {}) => {
     const p = new URLSearchParams()
-    for (const [k, v] of Object.entries({ m: s('m'), u: s('u'), d: s('d'), ...o })) if (v) p.set(k, v)
+    for (const [k, v] of Object.entries({ m: s('m'), u: s('u'), d: s('d'), st: s('st'), ...o })) if (v) p.set(k, v)
     return `/admin/attendance?${p}#att-list`
   }
 
   const db = createAdminClient()
   const { data: cur, error } = await db.from('hr_attendance').select('id, taps').eq('slack_id', slack).eq('workday', day).maybeSingle()
-  if (error) throw new Error(`근태 조회 실패: ${error.message}`)
+  // DB 실패는 그 줄 옆에 고정 문구로(원문은 서버 로그에만, 주소에 넣지 않음)
+  if (error) { console.error('[attendance] fix failed', error.message); redirect(back({ e: `${slack}:${day}`, err: '저장하지 못했습니다. 잠시 뒤 다시 시도하십시오' })) }
 
   if (s('op') === 'clear') {
     if (cur) {
@@ -34,7 +35,7 @@ export async function fixAttendance(fd: FormData) {
           ? db.from('hr_attendance').delete().eq('id', cur.id)
           : db.from('hr_attendance').update({ fix_first_at: null, fix_last_at: null, fix_by: null, fix_note: null }).eq('id', cur.id)
       const { error: e } = await q
-      if (e) throw new Error(`정정 지우기 실패: ${e.message}`)
+      if (e) { console.error('[attendance] fix failed', e.message); redirect(back({ e: `${slack}:${day}`, err: '저장하지 못했습니다. 잠시 뒤 다시 시도하십시오' })) }
     }
     redirect(back())
   }
@@ -59,6 +60,6 @@ export async function fixAttendance(fd: FormData) {
         source: 'fix',
         ...fix,
       })
-  if (e) throw new Error(`정정 저장 실패: ${e.message}`)
+  if (e) { console.error('[attendance] fix failed', e.message); redirect(back({ e: `${slack}:${day}`, err: '저장하지 못했습니다. 잠시 뒤 다시 시도하십시오' })) }
   redirect(back())
 }

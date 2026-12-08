@@ -52,9 +52,9 @@ type Edit = { e?: string; err?: string; emails: Record<string, string> }
 type OffRow = { slack_id: string; workday: string; off: true }
 type Line = Att | Absent | OffRow
 
-export function AttendanceView({ m, u, d, st, rows, absents, names, offs = {}, edit, at = Date.now() }: { m: string; u?: string; d?: string; st?: string; rows: Att[]; absents: Absent[] | null; names: Record<string, string>; offs?: Record<string, Off>; edit?: Edit; at?: number }) {
+export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {}, offs = {}, edit, at = Date.now() }: { m: string; u?: string; d?: string; st?: string; rows: Att[]; absents: Absent[] | null; names: Record<string, string>; fixers?: Record<string, string>; offs?: Record<string, Off>; edit?: Edit; at?: number }) {
   // auto8: 봇이 빠진 평일을 8시간 근무로 채운 줄(인혁, 건우, 보람, 사야카, 리카). '시간 연차': 연차 시작을 퇴근으로 채운 줄(봇 nfc.leave_fill)
-  const name = (id: string) => (id === 'auto8' ? '자동(8시간)' : names[id] ?? id)
+  const name = (id: string) => (id === 'auto8' ? '자동(8시간)' : names[id] ?? fixers[id] ?? id)
   const view = (r: Att) => view0(r, at)
   const state = (r: Line): St => {
     if ('off' in r) return 'leave'
@@ -111,7 +111,7 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, offs = {}, e
   const firstDef = tv ? (tv.first ? hm(tv.first) : '') : '09:00'
   const lastDef = tv && !tv.missing && !tv.open ? hm(tv.last) : '18:00'
   // 모바일 패널과 표 줄 확인 폼이 함께 씀
-  const hidden = edit && [['slack_id', es], ['workday', ed], ['email', edit.emails[es] ?? target?.member_email ?? ''], ['m', m], ['u', u ?? ''], ['d', day ?? '']].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)
+  const hidden = edit && [['slack_id', es], ['workday', ed], ['email', edit.emails[es] ?? target?.member_email ?? ''], ['m', m], ['u', u ?? ''], ['d', day ?? ''], ['st', st ?? '']].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)
   const memo = <input type="text" name="note" maxLength={200} defaultValue={target?.fix_note ?? ''} placeholder="메모(예: 외근, 리더기 고장)" className={`${inp} w-full`} />
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">

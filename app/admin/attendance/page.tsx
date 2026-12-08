@@ -1,10 +1,11 @@
+import { unstable_cache } from 'next/cache'
 import { notion } from '@/lib/notion/client'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { absent, addMonth, ATT_FROM, editorOf, HOURS, offDays, SKIP, thisMonth, type Absent, type Att, type Leave, type Member } from './time'
 import { AttendanceView } from './view'
 
-// 근태: Supabase hr_attendance(슬랙 출퇴근 봇이 씀, RLS로 service_role만 읽음) 조회 전용 (관리자 전용, proxy가 exec를 막음)
+// 근태: Supabase hr_attendance(슬랙 출퇴근 봇이 씀, RLS로 service_role만 읽음) 조회 전용 (admin 전체, exec는 근태 편집자만, proxy)
 export const dynamic = 'force-dynamic'
 
 const COLS = 'slack_id, member_email, workday, first_at, last_at, taps, source, fix_first_at, fix_last_at, fix_by, fix_note'
@@ -51,6 +52,8 @@ async function roster(): Promise<Member[]> {
   } while (cursor)
   return out
 }
+// 명단은 날짜, 칩 이동마다 노션을 다시 읽지 않게 10분 캐시(새 입사자는 최대 10분 뒤 반영)
+const cachedRoster = unstable_cache(roster, ['attendance-roster'], { revalidate: 600 })
 
 async function leaves(m: string): Promise<Leave[]> {
   const { data, error } = await createAdminClient()
@@ -119,7 +122,7 @@ async function slackNames(): Promise<Record<string, string>> {
 type SP = { m?: string; u?: string; d?: string; st?: string; e?: string; err?: string }
 // m: 달(YYYY-MM, 기본 이번 달), u: 사람(slack id), d: 고른 날(그날 목록), st: 상태 칩, e: 고치는 줄(slack id:날짜), err: 정정 입력 오류
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams
+  const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as SP // 같은 키가 반복된 주소는 Next가 배열로 넘김: 첫 값만
   const m0 = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.m ?? '') ? sp.m! : thisMonth()
   const m = m0 < ATT_FROM.slice(0, 7) ? ATT_FROM.slice(0, 7) : m0 // 11월 전은 기록이 없어 11월로
   const d = sp.d?.startsWith(m) && /^\d{4}-\d{2}-\d{2}$/.test(sp.d) ? sp.d : undefined
@@ -137,7 +140,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   // 미출근은 명단이나 휴가를 못 읽으면 빼고(null) 표는 그대로 보여 줌
   const [slack, absents, user] = await Promise.all([
     slackNames(),
-    Promise.all([roster(), leaves(m)]).then(
+    Promise.all([cachedRoster(), leaves(m)]).then(
       ([ms, ls]) => Promise.all([spans(ls), typeNames()]).then(([sx, tn]) => ({ list: absent(ms, rows, ls, m), ms, offs: offDays(ms, ls, sx, tn, m) })),
       (e) => {
         console.error('[attendance] absent failed', e)
@@ -151,8 +154,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   for (const r of rows) names[r.slack_id] = slack[r.slack_id] || r.member_email?.split('@')[0] || names[r.slack_id] || r.slack_id
   for (const p of absents?.ms ?? []) if (!SKIP.has(p.slack)) names[p.slack] ??= slack[p.slack] || p.name || p.slack
   if (sp.u) names[sp.u] ??= slack[sp.u] || sp.u
+  // 출퇴근을 찍지 않는 정정자는 인원 드롭다운(names)에 넣지 않고 정정자 이름에만
+  const fixers = Object.fromEntries(rows.filter((r) => r.fix_by && r.fix_by !== 'auto8' && !names[r.fix_by]).map((r) => [r.fix_by!, slack[r.fix_by!] || r.fix_by!]))
   const missed: Absent[] | null = absents?.list ?? null
   const emails = Object.fromEntries((absents?.ms ?? []).map((p) => [p.slack, p.email]))
   const edit = editorOf(user?.email) ? { e: sp.e, err: sp.err, emails } : undefined
-  return <AttendanceView m={m} u={sp.u || undefined} d={d} st={sp.st || undefined} rows={rows} absents={missed} names={names} offs={absents?.offs ?? {}} edit={edit} />
+  return <AttendanceView m={m} u={sp.u || undefined} d={d} st={sp.st || undefined} rows={rows} absents={missed} names={names} fixers={fixers} offs={absents?.offs ?? {}} edit={edit} />
 }

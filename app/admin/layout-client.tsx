@@ -1,11 +1,12 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, TrendingUp, Target, Banknote, Clock, HandCoins, Sun, Moon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
+import { gate } from '@/lib/admin-gate'
 
 // 사이드바 섹션(인혁 261204 재편). 키가 '/'로 시작하면 별도 페이지, 아니면 /admin/finance 의 tab 쿼리. 고른 연도(y), 월(m), 집계 기준(b)은 메뉴를 옮겨도 유지
 type Item = readonly [string, string, LucideIcon]
@@ -21,11 +22,16 @@ const item = (active: boolean) =>
     active ? 'bg-neutral-800/70 text-neutral-50' : 'text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200'
   }`
 
-function Nav({ onSignOut, role, theme, onTheme }: { onSignOut: () => void; role?: string; theme: Theme; onTheme: () => void }) {
+function Nav({ onSignOut, role, editor, theme, onTheme }: { onSignOut: () => void; role?: string; editor?: boolean; theme: Theme; onTheme: () => void }) {
   const pathname = usePathname()
   const sp = useSearchParams()
   const inFinance = pathname.startsWith('/admin/finance')
   const tab = sp.get('tab') ?? 'summary'
+  // 좁은 화면 가로 메뉴에서 현재 페이지가 밖에 있으면 보이게(넓은 화면은 이미 보여 그대로)
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    ref.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [pathname, tab])
   const href = (k: string) => {
     const s = new URLSearchParams({ tab: k })
     for (const key of ['y', 'm', 'b']) {
@@ -38,14 +44,14 @@ function Nav({ onSignOut, role, theme, onTheme }: { onSignOut: () => void; role?
     const page = k.startsWith('/')
     const active = page ? pathname.startsWith(k) : inFinance && (tab === k || (k === 'contracts' && tab === 'ongoing'))
     return (
-      <Link key={k} href={page ? k : href(k)} className={item(active)}>
+      <Link key={k} href={page ? k : href(k)} aria-current={active ? 'page' : undefined} className={item(active)}>
         <Icon className="h-4 w-4" />
         {label}
       </Link>
     )
   }
   return (
-    <nav className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-visible">
+    <nav ref={ref} className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-visible">
       {/* receivables 역할은 미수 탭만 들어갈 수 있어 메뉴도 그것만 */}
       {role === 'receivables' ? (<>
         <p className="hidden px-3 pb-1 pt-2 text-xs text-neutral-600 md:block">재무</p>
@@ -53,12 +59,16 @@ function Nav({ onSignOut, role, theme, onTheme }: { onSignOut: () => void; role?
           <HandCoins className="h-4 w-4" />
           미수
         </Link>
-      </>) : NAV.map(([name, items], i) => (
-        <div key={name} className="contents">
-          <p className={`hidden px-3 pb-1 ${i ? 'pt-4' : 'pt-2'} text-xs text-neutral-600 md:block`}>{name}</p>
-          {items.map(link)}
-        </div>
-      ))}
+      </>) : NAV.map(([name, items], i) => {
+        // 역할로 들어갈 수 없는 페이지는 메뉴에서도 뺌(판정은 proxy와 같은 gate). 다 빠진 섹션은 이름표까지 안 그림
+        const shown = items.filter(([k]) => !k.startsWith('/') || gate(role, k, editor) === null)
+        return shown.length > 0 && (
+          <div key={name} className="contents">
+            <p className={`hidden px-3 pb-1 ${i ? 'pt-4' : 'pt-2'} text-xs text-neutral-600 md:block`}>{name}</p>
+            {shown.map(link)}
+          </div>
+        )
+      })}
       <div className="flex gap-1 md:mt-auto md:flex-col md:border-t md:border-neutral-800 md:pt-3">
         {/* 기준은 집계 방식 설명이라 매일 여는 메뉴 아래, 도구 줄 맨 위 */}
         {role !== 'receivables' && link(['basis', '기준', ListChecks])}
@@ -81,7 +91,7 @@ function Nav({ onSignOut, role, theme, onTheme }: { onSignOut: () => void; role?
 
 type Theme = 'light' | 'dark'
 
-export function AdminLayoutClient({ children, role, theme: initial = 'dark' }: { children: React.ReactNode; role?: string; theme?: Theme }) {
+export function AdminLayoutClient({ children, role, editor, theme: initial = 'dark' }: { children: React.ReactNode; role?: string; editor?: boolean; theme?: Theme }) {
   const pathname = usePathname()
   const router = useRouter()
   const [theme, setTheme] = useState<Theme>(initial)
@@ -107,7 +117,7 @@ export function AdminLayoutClient({ children, role, theme: initial = 'dark' }: {
           KOREANERS
         </Link>
         <Suspense>
-          <Nav onSignOut={handleSignOut} role={role} theme={theme} onTheme={toggle} />
+          <Nav onSignOut={handleSignOut} role={role} editor={editor} theme={theme} onTheme={toggle} />
         </Suspense>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto px-4 py-8 sm:px-6 2xl:px-8">
