@@ -21,7 +21,7 @@ import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
 import { dealHeads, needsFix, ongoingDeals, OngoingTab, SETTLE, SettleTab, type Deal } from './ongoing'
 import type { FunnelTrend, LoadDeal, SettleDeal } from '@/lib/reports'
 import { COLOR, LOAD_OK, loadOk, loadTone } from './colors'
-import { at as stamp, Card, CUR_NAME, eok, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
+import { at as stamp, Card, CUR_NAME, eok, eok2, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
 
 // 관리자 대시보드: 노션 Contract DB, 지급내역 DB 기준 매출, 정산, 마진 (설계: 볼트 work/261010-설계-관리자대시보드)
 export const dynamic = 'force-dynamic'
@@ -936,10 +936,10 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
     margin: (o) => conf.get(o.owner)?.margin ?? null, rate: (o) => conf.get(o.owner)?.rate ?? null,
   })
   return (
-    <div className="space-y-2">
+    <div className="space-y-4">
       {!trend && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 운영 캐파, 매출 바텀업, 분기 한 장을 숨겼습니다. 담당자 표는 노션 「담당자(정)」 기준입니다.</p>}
       <Load people={people} gen={trend?.generated_at} today={trend?.today} />
-      <ReverseLive src={src} rates={rates} today={today} people={people} ongoing={ongoingDeals(trend)} />
+      <ReverseLive src={src} rates={rates} today={today} people={people} ongoing={ongoingDeals(trend)} isThin={isThin} gen={trend?.generated_at} />
       <Panel id="owners" title="담당자별 계약" sub={`${cur}, 계약일 기준(계약일자, 없으면 시작일, 없으면 첫 입금일), 여러 명이 맡은 계약은 n분의 1. 상단 기간 선택은 이 표에만 적용됩니다`}>
         {rows.length ? (
           <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']} pin
@@ -975,7 +975,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
           people && '담당자 이름을 누르면 아래에 그 사람의 분기 한 장이 나옵니다.',
         ]} />
       </Panel>
-      {trend && <Quarter model={model} q={q} people={people} actions={trend.actions ?? {}} sel={sel} qt={qt} />}
+      {trend && <Quarter model={model} q={q} people={people} actions={trend.actions ?? {}} sel={sel} qt={qt} gen={trend.generated_at} />}
     </div>
   )
 }
@@ -1085,7 +1085,7 @@ function BandMargin({ model, isThin, period }: { model: Model; isThin: (month: s
 
 /** 리소스 역산 · 지금 운영 중(인혁 261202 「지금 보여지는 건 누적 쪽으로」): 운영보드 진행 중 안건(ongoingDeals)을 유니크코드로 계약 공급가 구간에 넣어
  *  구간별 진행 중 건수와 동시 목표(월 목표 × 운영 기간), 지금 쓰는 몫, 진행 중 1명당 공급가. 건당, 1명당 공헌이익은 진행 중엔 지급이 덜 붙어 최근 9개월 실적을 씀 */
-function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; people: NonNullable<FunnelTrend['people']> | null; ongoing: Deal[] | null }) {
+function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; people: NonNullable<FunnelTrend['people']> | null; ongoing: Deal[] | null; isThin: (month: string) => boolean; gen?: string }) {
   const cap = people?.load_cap
   const team = (people?.rows ?? []).filter(opsOn)
   if (!cap || !team.length || !ongoing) return null
@@ -1108,14 +1108,21 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   // 지금 빈 자리: 운영팀마다 상한 − 지금 부담(운영 리소스 「지금」 칸과 같은 반올림), 초과는 0
   const free = team.reduce((a, r) => a + Math.max(0, cap - Math.round((r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0))), 0)
   const mixText = TARGET_MIX.map((m, i) => `${label(bands[i])} ${Math.round(m * 100)}%`).join(', ')
-  const capTip = `구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.\n`
-    + `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.\n`
-    + '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.\n'
-    + `월 최대 매출: 동시 상한 ${cap}석이 운영 기간 ${rm}개월마다 한 번 비니 한 달에 ${cnt(cap / R)}석 × 1석당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.\n`
-    + `운영 기간: 구간별로 운영보드 시작일(섭외 시작) ~ 종료일을 크리에이터 수로 가중한 평균입니다(3월 이후 계약, ${bands.map((b, i) => `${label(b)} ${ROTATE[i]}개월`).join(', ')}). 수주 기준 비중으로 가중하면 ${rm}개월입니다. 업로드 완료 날짜가 없어 보드 종료일로 잽니다.\n`
-    + `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${mixText}). 구간마다 1명당 값은 실적 그대로입니다.\n`
-    + `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.\n`
-    + '구간 목표 건수: 수주 기준 비중으로 캐파(상한의 75%)까지 채웠을 때 한 달 건수입니다. 「상한」 줄은 상한까지 채웠을 때입니다.'
+  // 9개월 창 안 지급 덜 붙은 달(하이라키 지도와 같은 isThin): 셈은 그대로 두고 대상 줄에 밝힘
+  const thinIn = [...new Set(src.contracts.map((c) => c.contractDate?.slice(0, 7)).filter((m): m is string => !!m && m >= from && m <= to))].filter(isThin).sort()
+  // 같은 창의 매출 계약 전체(resourceBands 와 같은 거름, 지급 연결 조건만 뺌): 「지급 붙은 계약 월평균」이 얼마나 담는지 비율용
+  const win = src.contracts.map((c) => ({ c, s: supplyKrw(c, rates), m: c.contractDate?.slice(0, 7) })).filter(({ c, s, m }) => c.code && !c.isExpense && !c.excluded && c.source !== 'sheet' && m && m >= from && m <= to && s != null && s >= 0)
+  const winS = win.reduce((a, x) => a + x.s!, 0)
+  // 이름표 줄은 말풍선 대신 「구간별 숫자 표로 보기」 아래 불렛(말풍선이 화면보다 길어 아래가 안 읽히던 것)
+  const capNotes = [
+    `대상: 계약일이 ${from} ~ ${to}이고 크리에이터 지급이 1건 이상 붙은 계약입니다. 지급이 덜 붙은 최근 두 달, 비용 계약, 매출 제외 계약은 뺍니다.${thinIn.length ? ` 이 가운데 ${monthSpan(thinIn)}은 하이라키 지도에서 지급이 덜 붙은 달이라 건당, 1명당 공헌이익이 실제보다 높게 나올 수 있습니다.` : ''}`,
+    '인원: 그 계약에 지급받은 크리에이터 수(같은 사람은 1명)입니다. 공헌이익: 공급가 − 연결된 크리에이터 지급.',
+    `월 최대 매출: 동시 상한 ${cap}석이 운영 기간 ${rm}개월마다 한 번 비니 한 달에 ${cnt(cap / R)}석 × 1석당 공급가입니다. 꽉 찬 상태가 이어지면 월 수주와 월 매출이 같습니다.`,
+    `운영 기간: 구간별로 운영보드 시작일(섭외 시작) ~ 종료일을 크리에이터 수로 가중한 평균입니다(3월 이후 계약, ${bands.map((b, i) => `${label(b)} ${ROTATE[i]}개월`).join(', ')}). 수주 기준 비중으로 가중하면 ${rm}개월입니다. 업로드 완료 날짜가 없어 보드 종료일로 잽니다.`,
+    `수주 기준: 300만 원 미만 계약 비중 목표 35%에 맞춘 구간 비중(${mixText}). 구간마다 1명당 값은 실적 그대로입니다.`,
+    `운영팀: 구성원 DB 기능 「운영」 재직자 ${team.length}명, 상한 합 ${pool}명입니다.`,
+    '구간 목표 건수: 수주 기준 비중으로 캐파(상한의 75%)까지 채웠을 때 한 달 건수입니다. 「상한」 줄은 상한까지 채웠을 때입니다.',
+  ]
   const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
   // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
   const seats = cnt(pool / R)
@@ -1123,15 +1130,27 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const man1 = (x: number) => `${(x / 1e4).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}만원` // 곱한 값이 카드 값과 맞게 소수 한 자리
   const steps = (lines: React.ReactNode[]) => lines.map((l, i) => <p key={i}>{'①②③④'[i]} {l}</p>)
   const tiles: [string, string, string, React.ReactNode][] = [
-    ['운영팀 월 최대 매출', eok(max.sales), `${team.length}명 상한 ${pool}석 기준, 적정 캐파 ${eok(max.sales * LOAD_OK)}`, [
+    ['운영팀 월 최대 매출', eok2(max.sales), `${team.length}명 상한 ${pool}석 기준, 적정 캐파 ${eok2(max.sales * LOAD_OK)}`, [
       // 구간별로 쪼갠 추산(인혁 261202): 구간 월 수주 목표 ÷ 운영 기간 = 월 신규 건수, × 건당 공급가 = 구간 월 매출. 합 = 카드 값
       ...steps([
         `운영팀 ${team.length}명 × 1인 상한 ${cap}석 = 동시 ${pool}석, 안건 운영 기간 ${rm}개월(구간별 기간을 인원으로 가중)이라 한 달에 비는 석 ${seats}석(월 빈 석)`,
         `월 빈 석을 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나눔, 구간 월 신규 건수 = 구간 월 빈 석 ÷ 건당 크리에이터`,
         '구간 월 매출 = 월 신규 건수 × 건당 공급가(최근 9개월 실적), 공헌이익도 같은 방식',
-        <>네 구간 합 = <b className="font-semibold text-neutral-50">{eok(max.sales)}</b></>,
+        <>네 구간 합 = <b className="font-semibold text-neutral-50">{eok2(max.sales)}</b></>,
       ]),
-      <Table key="t" head={['구간', '건당 크리에이터', '월 빈 석', '월 신규', '건당 공급가', '월 매출', '월 공헌이익']}>
+      // 합계 줄은 foot(tfoot)이라 머리글 정렬에서 빠짐. 월 매출은 억·만원이 섞여 원값(data-sort)으로 정렬
+      <Table key="t" head={['구간', '건당 크리에이터', '월 빈 석', '월 신규', '건당 공급가', '월 매출', '월 공헌이익']}
+        foot={(
+          <tr className="font-semibold">
+            <td className={tdl}>합계</td>
+            <td className={td} />
+            <td className={td}>{cnt(gaps.reduce((a, g) => a + g.goal.heads, 0))}명</td>
+            <td className={td}>{gaps.reduce((a, g) => a + g.goal.n, 0).toFixed(1)}건</td>
+            <td className={td} />
+            <td className={td}>{eok2(gaps.reduce((a, g) => a + g.goal.supply, 0))}</td>
+            <td className={td}>{eok(gaps.reduce((a, g) => a + g.goal.cm, 0))}</td>
+          </tr>
+        )}>
         {gaps.map((g, i) => (
           <tr key={bands[i].lo}>
             <td className={tdl}>{label(bands[i])}</td>
@@ -1139,19 +1158,10 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
             <td className={td}>{cnt(g.goal.heads)}명</td>
             <td className={td}>{g.goal.n.toFixed(1)}건</td>
             <td className={td}>{bands[i].n ? won2(bands[i].supply / bands[i].n) : '-'}</td>
-            <td className={td}>{eok(g.goal.supply)}</td>
+            <td className={td} data-sort={g.goal.supply}>{eok(g.goal.supply)}</td>
             <td className={td}>{won2(g.goal.cm)}</td>
           </tr>
         ))}
-        <tr className="font-semibold">
-          <td className={tdl}>합계</td>
-          <td className={td} />
-          <td className={td}>{cnt(gaps.reduce((a, g) => a + g.goal.heads, 0))}명</td>
-          <td className={td}>{gaps.reduce((a, g) => a + g.goal.n, 0).toFixed(1)}건</td>
-          <td className={td} />
-          <td className={td}>{eok(gaps.reduce((a, g) => a + g.goal.supply, 0))}</td>
-          <td className={td}>{eok(gaps.reduce((a, g) => a + g.goal.cm, 0))}</td>
-        </tr>
       </Table>,
       <p key="p" className="text-xs text-neutral-500">건당 공급가, 공헌이익: 최근 {MONTHS}개월 계약 {cnt(n)}건 실적, 지급이 붙은 계약만</p>,
     ]],
@@ -1163,10 +1173,10 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
       `한 달에 비는 석 ${seats}석`,
       <>× 1명당 공헌이익 {won2(max.cmPerHead)} (공급가 − 크리에이터 지급, 구간 비중 가중) = <b className="font-semibold text-neutral-50">{eok(max.cm)}</b></>,
     ])],
-    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `적정 캐파 ${Math.round(max.deals * LOAD_OK)}건, 최근 월평균 ${Math.round(n / MONTHS)}건`, steps([
+    ['꽉 채우는 데 필요한 월 수주', `${Math.round(max.deals)}건`, `적정 캐파 ${Math.round(max.deals * LOAD_OK)}건, 지급 붙은 계약 월평균 ${Math.round(n / MONTHS)}건`, steps([
       `한 달에 비는 석 ${seats}석`,
       <>÷ 건당 평균 인원 {(gh / goal.reduce((a, b) => a + b.n, 0)).toFixed(2)}명(수주 기준 비중) = <b className="font-semibold text-neutral-50">{Math.round(max.deals)}건</b></>,
-      `최근 월평균 ${Math.round(n / MONTHS)}건과 비교`,
+      `지급 붙은 계약 월평균 ${Math.round(n / MONTHS)}건과 비교`,
     ])],
   ]
   // 구간 넣기: 유니크코드로 계약 공급가를 찾음. 코드가 없거나 계약에 공급가가 없는 안건은 「구간 모름」
@@ -1209,22 +1219,22 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
   const marks: [string, number][] = [...(real ? [['지금 단가', real] as [string, number]] : []), ['적정', max.sales * LOAD_OK], ['최대', max.sales]]
   const total = running.reduce((a, xs) => a + xs.length, 0)
   const tip = '지금: 운영보드 상태 「진행 중」 안건입니다(운영 캐파 표 펼침과 같은 목록). 곧 시작(진행 전, 섭외 중)은 따로 셉니다.\n'
-    + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다.\n'
+    + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다. 하한 포함, 상한 미포함입니다.\n'
     + `목표: 캐파 ${okPool}석(1인 ${loadOk(cap)}석, 상한 ${pool}석의 75%)이 운영 기간 ${rm}개월마다 비니 월 빈 석 ${cnt(okPool / R)}석. 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나누고, 구간 월 빈 석 ÷ 건당 크리에이터 = 월 건수, × 건당 공급가 = 월 매출 목표입니다. 건당 값은 최근 9개월 실적입니다.\n`
     + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n'
-    + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 캐파 ${okPool}석. 지금 받은 안건의 1명당 공급가로 캐파를 채웠을 때 월 매출이라 적정 눈금과 같은 기준입니다.\n\n` + capTip
+    + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 캐파 ${okPool}석. 지금 받은 안건의 1명당 공급가로 캐파를 채웠을 때 월 매출이라 적정 눈금과 같은 기준입니다.`
   return (
-    <Panel id="reverse" title={<span className="flex items-center gap-1.5">매출 바텀업 <Info text={tip} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
+    <Panel id="reverse" title={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">매출 바텀업 <Info text={tip} /><AsOf t={gen} /></span>} sub={`운영 상한을 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
-          최근 월평균 <b className="font-semibold text-neutral-50">{eok(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
-          {real != null && <>. 지금 받은 안건 단가로 캐파를 채우면 <b className="font-semibold text-neutral-50">{eok(real)}</b></>}
+          지급 붙은 계약 월평균 <b className="font-semibold text-neutral-50">{eok2(actual)}</b>, 소액 35% 수주 기준 최대의 <b className="font-semibold text-neutral-50">{Math.round((100 * actual) / max.sales)}%</b>
+          {real != null && <>. 지금 받은 안건 단가로 캐파를 채우면 <b className="font-semibold text-neutral-50">{eok2(real)}</b></>}
         </p>
         {/* 눈금(인혁 261130 「눈금이 좀 보이면」): 막대 위아래로 넘는 4px 기둥 + 패널색 테두리, 아래에 이름과 금액 두 줄. 지금 실적 끝에도 같은 꼴 라벨 */}
         <div className="relative h-9">
           <div className="absolute inset-x-0 top-3 h-3 rounded-full bg-neutral-800" />
-          <div className="absolute left-0 top-3 h-3 rounded-full bg-neutral-300" style={{ width: at(actual) }} title={`최근 ${MONTHS}개월 월평균 계약 공급가 ${won(actual)}`} />
+          <div className="absolute left-0 top-3 h-3 rounded-full bg-neutral-300" style={{ width: at(actual) }} title={`최근 ${MONTHS}개월 월평균 계약 공급가 ${won(actual)}(지급 붙은 계약)`} />
           {marks.map(([k, v]) => (
             <span key={k} className="absolute top-0 h-9 w-1 -translate-x-1/2 rounded-full bg-blue-300 ring-2 ring-neutral-900 light:bg-blue-700" style={{ left: at(v) }} title={`${k} ${won(v)}`} />
           ))}
@@ -1232,9 +1242,10 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
         <div className="relative h-8 text-[11px] leading-tight">
           <span className="absolute left-0 text-neutral-500">0</span>
           {([['월평균', actual, false], ...marks.map(([k, v]) => [k, v, true])] as [string, number, boolean][]).map(([k, v, tick]) => (
-            <span key={k} className="absolute -translate-x-1/2 whitespace-nowrap text-center" style={{ left: at(v) }}>
+            // 좁은 화면은 월평균 라벨을 숨김(지금 단가 라벨과 겹침, 같은 값이 위 문장에 굵게 있음)
+            <span key={k} className={`absolute -translate-x-1/2 whitespace-nowrap text-center${k === '월평균' ? ' max-sm:hidden' : ''}`} style={{ left: at(v) }}>
               <span className={`block ${tick ? 'text-blue-300 light:text-blue-700' : 'text-neutral-400'}`}>{k}</span>
-              <span className="block text-xs font-semibold tabular-nums text-neutral-50">{eok(v)}</span>
+              <span className="block text-xs font-semibold tabular-nums text-neutral-50">{eok2(v)}</span>
             </span>
           ))}
         </div>
@@ -1303,7 +1314,7 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
       </details>
       <details className="rounded-lg border border-neutral-800 px-4 py-2.5">
         <summary className="cursor-pointer text-xs text-neutral-400">구간별 숫자 표로 보기</summary>
-        <div className="mt-3">
+        <div className="mt-3 space-y-3">
           <Table head={['구간(공급가)', '안건 수', '건당 인원', '단독 비율', '건당 공급가', '1명당 공급가', '1명당 공헌이익', '공헌이익 몫']}>
             {bands.map((b) => (
               <tr key={b.lo}>
@@ -1318,17 +1329,18 @@ function ReverseLive({ src, rates, today, people, ongoing }: { src: Pick<Finance
               </tr>
             ))}
           </Table>
+          <Notes items={capNotes} />
         </div>
       </details>
       <Notes items={[
         `지금 빈 석 ${cnt(free)}석을 한 번에 채우는 계약 총액은 ${eok(free * max.perHead)}입니다. 한 번만 생기는 여유라 월 매출이 아닙니다.`,
-        `「최근 월평균」은 최근 ${MONTHS}개월 월평균 계약 공급가(지급이 붙은 계약만)라 실제보다 조금 낮습니다.`,
+        `「지급 붙은 계약 월평균」은 최근 ${MONTHS}개월 계약 가운데 크리에이터 지급이 붙은 계약만 셉니다. 같은 기간 매출 계약의 건수 ${pct(win.length ? n / win.length : null)}, 공급가 ${pct(winS ? sum('supply') / winS : null)}입니다.`,
       ]} />
     </Panel>
   )
 }
 
-// 두 리소스 패널 제목 옆 계산 시각(261129). 매일 아침 갱신이라 26시간 넘으면 잡이 빠진 것으로 보고 노랑. 옛 파일에 generated_at 이 없으면 생략
+// 리소스 패널과 분기 한 장 제목 옆 계산 시각(261129). 매일 아침 갱신이라 26시간 넘으면 잡이 빠진 것으로 보고 노랑. 옛 파일에 generated_at 이 없으면 생략
 const RES_REFRESH = '매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다.'
 function AsOf({ t }: { t?: string }) {
   if (!t || Number.isNaN(Date.parse(t))) return null
@@ -1567,7 +1579,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
             busy: `지금 로드: 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 ${srcOn ? '계약 인원, 확보 인원, 지급내역 받는 사람 수' : '계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수'} 중 큰 값이고, 셋 다 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.`
               + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}세로선은 적정 캐파 ${cap ? loadOk(cap) : ''}석입니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
             owner: '안건: 운영보드 상태 「섭외 중」, 「진행 전」(곧 시작)과 「진행 중」입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 송금일, 입금일을 기다리는 일이 대부분이라 세지 않습니다.\n담당: 운영보드 「정:」에 적힌 사람이고 여러 명이면 n분의 1, 비어 있으면 미배정입니다. 계약 「담당자(정)」은 계약서를 올린 사람일 수 있어 쓰지 않습니다.',
-            now: `지금: 진행 중 + 곧 시작 안건 전부라 빈 석 = 상한 − 지금 로드입니다.\n${people?.past ? `지난 주 칸: ${md(people.hist?.[0]?.d ?? nowDay)} 이후는 그 주 계산 기록, 그 전은 운영보드 날짜로 다시 계산한 값(당시 상태는 모름).` : '지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음).'} 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다.`,
+            now: `지금: 진행 중 + 곧 시작 안건 전부라 빈 석 = 상한 − 지금 로드입니다.\n${people?.past ? `지난 주 칸: ${md(people.hist?.[0]?.d ?? nowDay)} 이후는 그 주 계산 기록, 그 전은 운영보드 날짜로 다시 계산한 값(당시 상태는 모름).` : '지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음).'} 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다. 빈 석이 마이너스(초과)인 사람은 0으로 더하고, 지금 초과한 석 수는 합계 줄 지금 로드 칸에 따로 적습니다.`,
             move: '넘기기: 표를 마우스로 끌거나 가로로 스크롤하면 넘어가고, 표를 눌러 고른 뒤 좌우 화살표 키로도 넘깁니다. 「오늘로」를 누르면 돌아옵니다.',
             week: `빈 석: 상한 ${cap}석에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다. 곧 시작 안건은 시작일부터 넣고, 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.\n기간: 안건 기간은 시작일부터 운영보드 종료일(캠페인 종료일), 없으면 계약 종료일까지입니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 셉니다. 둘 다 없으면 시작일 + ${est}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
             late: '이 뒤는 캠페인 종료일이 적힌 안건, 정리 필요, 곧 시작만 잡힌 구간입니다. 아직 보드에 없는 수주는 들어 있지 않습니다.',
@@ -1666,7 +1678,7 @@ function Items({ xs }: { xs: { code: string; name?: string; share?: number | nul
 }
 
 /** 담당자 탭 분기 한 장: 사람과 분기를 고르면 기여, 재계약, 절차, 흐름, 변화. 값은 주간 잡 사람 단면(추이 파일 people)의 석 달 합, 점수와 순위는 없음(설계 261125 결정 4) */
-function Quarter({ model, q, people, actions, sel, qt }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; actions: FunnelTrend['actions']; sel?: string; qt?: string }) {
+function Quarter({ model, q, people, actions, sel, qt, gen }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; actions: FunnelTrend['actions']; sel?: string; qt?: string; gen?: string }) {
   if (!people?.rows.length || !people.months.length) return <p id="quarter" className="text-sm text-neutral-500">{`사람 단면은 다음 아침 계산 뒤 표시됩니다. ${RES_REFRESH}`}</p>
   const qs = quarters(people)
   const cq = qt && qs.includes(qt) ? qt : defaultQuarter(people)
@@ -1677,7 +1689,7 @@ function Quarter({ model, q, people, actions, sel, qt }: { model: Model; q: (o: 
   const twikr = !!x && x.cur.twikr_est > 0
   const share = (r: number | null | undefined) => (x?.share && r != null ? `${x.roles.join(', ')} 담당 전체의 ${pct(r)}` : '')
   return (
-    <Panel id="quarter" title={x ? `${sel}, ${quarterTitle(people, cq)}` : '분기 한 장'} sub={x ? `계약일 기준 ${x.months.map((m) => `${Number(m.slice(5))}월`).join(', ')} 합` : '사람을 고르면 계약일 기준 석 달 합'}
+    <Panel id="quarter" title={<span className="flex flex-wrap items-center gap-x-2">{x ? `${sel}, ${quarterTitle(people, cq)}` : '분기 한 장'}<AsOf t={gen} /></span>} sub={x ? `계약일 기준 ${x.months.map((m) => `${Number(m.slice(5))}월`).join(', ')} 합` : '사람을 고르면 계약일 기준 석 달 합'}
       action={x && model.owners.some((o) => o.owner === sel) ? <Link href={q({ tab: 'contracts', o: sel })} className={MORE}>안건 목록 <Arrow /></Link> : undefined}>
       <div className="flex flex-wrap gap-1.5">
         {qs.map((k) => <Link key={k} href={`${q({ sel, qt: k })}#quarter`} className={chip(k === cq)}>{quarterTitle(people, k)}</Link>)}

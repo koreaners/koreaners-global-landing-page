@@ -13,6 +13,8 @@ export const won = (n: number | null | undefined) => (n == null ? '-' : `${Math.
 export const won2 = (n: number) => (Math.abs(n) >= 1e4 ? `${Math.round(n / 1e4).toLocaleString('ko-KR')}만원` : won(n))
 // 개요 큰 숫자만(인혁 261130 가독성): 1억 이상은 소수 한 자리 억(예: 1.5억), 아래는 won2. 표와 막대 목록은 won2 그대로
 export const eok = (n: number) => (Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : won2(n))
+// 월 매출 목표·실적은 소수 두 자리(주간 보고서 목표와 같은 자릿수로 읽히게). 매출 바텀업 패널 안에서 같은 금액이 한 형식으로 나오게 함께 씀
+export const eok2 = (n: number) => (Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(2)}억` : won2(n))
 // 표 링크: 강조색 대신 밝은 중립색, 마우스를 올리면 밑줄(261116 감사: 행마다 하늘색 링크가 깔려 강조가 묻힘). 강조색은 선택된 행, 날에만
 export const LINK = 'text-neutral-100 underline-offset-2 hover:underline'
 // 날짜, 시각 표기 한 벌(261116 감사: 한 줄에 「2026-11-09」와 「2026. 11. 16. 오전 7:01」이 섞임). 날짜는 2026-11-16, 시각은 2026-11-16 07:01, 모두 KST

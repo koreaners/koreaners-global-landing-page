@@ -30,12 +30,13 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const box = useRef<HTMLDivElement>(null)
   const tail = useRef<HTMLTableCellElement>(null) // 맨 끝 주 칸 머리글
   const edge = useRef<HTMLTableCellElement>(null) // 고정 칸 중 마지막(오른쪽 끝)
+  const first = useRef<HTMLTableCellElement>(null) // 고정 칸 첫째(담당). 좁은 화면에선 둘째 칸이 고정이 아니라 이 칸 끝이 기준
   const now = useRef<HTMLTableCellElement>(null)
   const drag = useRef<{ x: number; l: number } | null>(null)
   const moved = useRef(false) // 끌기 뒤 따라오는 click 으로 줄이 펼쳐지지 않게
   // 「지금」 열을 고정 칸 바로 오른쪽에(지난 주는 왼쪽으로 숨김). 목표 = 지금 칸 위치 − 고정 열 폭.
   // 고정 칸은 sticky라 offsetLeft가 스크롤 양과 페이지 위치에 따라 바뀌므로 쓰지 않고, 화면상 오른쪽 끝 − 상자 왼쪽 끝으로 폭을 잼(스크롤과 무관)
-  const gap = () => (box.current && edge.current && now.current ? now.current.offsetLeft - (edge.current.getBoundingClientRect().right - box.current.getBoundingClientRect().left) : 0)
+  const gap = () => { const e = edge.current && getComputedStyle(edge.current).position === 'sticky' ? edge.current : first.current; return box.current && e && now.current ? now.current.offsetLeft - (e.getBoundingClientRect().right - box.current.getBoundingClientRect().left) : 0 }
   const toNow = () => {
     if (box.current) box.current.scrollLeft = gap()
   }
@@ -77,7 +78,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const yy = (i: number) => ds[i].slice(2, 4)
   const td = 'py-1 pl-3 text-right tabular-nums'
   // 고정 칸: 담당 w-32(「와타나베 히로코」까지 말줄임 없이), 지금 부담 w-59(인원 | 막대 120px | %, 261130 막대 크게)
-  const fix = ['sticky left-0 z-10 w-32 min-w-32 max-w-32', 'sticky left-32 z-10 w-59 min-w-59 max-w-59']
+  // 640px 미만은 둘째 칸 고정을 풂(두 칸 합 364px가 390 화면 상자보다 넓어 주별 칸이 안 보이던 것)
+  const fix = ['sticky left-0 z-10 w-32 min-w-32 max-w-32', 'sticky left-32 z-10 w-59 min-w-59 max-w-59 max-sm:static']
   const span = fix.length + cols.length + 1
   // 묶음 머리글(261129: 작아서 구분이 약함). 끌어도 이름이 보이게 글자만 왼쪽에 붙임
   const sub = (t: string) => (
@@ -195,12 +197,12 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
               {/* z-30: 말풍선이 아래 고정 칸(z-10)과 둘째 머리글 줄 고정 칸(z-20)에 가리지 않게 */}
               {/* 주별 칸 ⓘ는 월 눈금 줄, 지금 부담 칸 오른쪽 끝(「지금」 ⓘ와 다른 줄이라 붙어 보이지 않게). 말풍선은 왼쪽으로(고정 열이 넓어 900px 창에서 오른쪽으로 펼치면 상자 밖으로 잘림) */}
               {fix.map((f, i) => <th key={i} className={`${f.replace('z-10', 'z-30')} bg-neutral-900 pr-3 text-right font-normal`}>{i === 1 && cols.length > 0 && <span className="inline-flex items-center gap-1">주별 칸<Info text={tips.week} align="right" /></span>}</th>)}
-              {/* 한 달 = 한 칸(colSpan), 글자는 묶음 안에서 고정 열 오른쪽 끝(left-91 = w-32 + w-59)에 붙어 보이는 구간 왼쪽 끝에 옴. pr-2: 밀려 나가는 글자와 다음 달 글자 사이 8px */}
-              {months.map((m, i) => m && <th key={i} colSpan={months.slice(i + 1).findIndex(Boolean) + 1 || months.length - i} className="text-left font-normal"><span className="sticky left-91 pr-2">{m}</span></th>)}
+              {/* 한 달 = 한 칸(colSpan), 글자는 묶음 안에서 고정 열 오른쪽 끝(left-91 = w-32 + w-59, 640px 미만은 w-32)에 붙어 보이는 구간 왼쪽 끝에 옴. pr-2: 밀려 나가는 글자와 다음 달 글자 사이 8px */}
+              {months.map((m, i) => m && <th key={i} colSpan={months.slice(i + 1).findIndex(Boolean) + 1 || months.length - i} className="text-left font-normal"><span className="sticky left-91 pr-2 max-sm:left-32">{m}</span></th>)}
               <th />
             </tr>
             <tr className="whitespace-nowrap text-xs text-neutral-500">
-              <th className={`${fix[0].replace('z-10', 'z-20')} bg-neutral-900 pb-1.5 pr-3 text-left font-normal`}><span className="inline-flex items-center gap-1">담당<Info text={tips.owner} /></span></th>
+              <th ref={first} className={`${fix[0].replace('z-10', 'z-20')} bg-neutral-900 pb-1.5 pr-3 text-left font-normal`}><span className="inline-flex items-center gap-1">담당<Info text={tips.owner} /></span></th>
               {/* 정렬 전환: 부담 큰 순 ↔ 여유 큰 순(같은 값의 역순). title 없이 aria-label 과 글자로 지금 순서를 보여 줌 */}
               <th ref={edge} className={`${fix[1].replace('z-10', 'z-20')} bg-neutral-900 pb-1.5 pl-3 pr-3 text-left font-normal`}>
                 <span className="flex items-center gap-1.5">
