@@ -174,7 +174,8 @@ export function Tile({ label, value, full, delta, note, side, hint, tipAlign = '
       <div className="flex h-6 items-start justify-between gap-2">
         <p className="whitespace-nowrap text-xs text-neutral-400">
           {label}
-          {hint && <span className="relative z-10 ml-1"><Info text={hint} align={tipAlign} /></span>}
+          {/* 펼친 ⓘ만 다른 카드 ⓘ(z-10) 위로: 좁은 화면 말풍선은 화면 아래 고정이라 뒤 카드와 겹침 */}
+          {hint && <span className="relative z-10 ml-1 hover:z-40 focus-within:z-40"><Info text={hint} align={tipAlign} /></span>}
         </p>
         {href && <ArrowRight aria-hidden className="h-4 w-4 shrink-0 text-neutral-500" />}
       </div>
