@@ -233,7 +233,7 @@ export function clientVat(c: Contract, paid: Map<string, number>): { vat: number
   const vat = c.vatKrw ?? (contractCurrency(c) === 'KRW' && c.supplyKrw != null ? Math.round(c.supplyKrw * 0.1) : 0)
   return { vat, got: sumPaid(paid, c.id, PARTS, ['부가세']) }
 }
-export type Inflow = { date: string | null; due: string | null; krw: number; label?: string; noTotal?: boolean; part?: '선금' | '잔금' }
+export type Inflow = { date: string | null; due: string | null; krw: number; label?: string; noTotal?: boolean; part?: '선금' | '잔금'; bankPaid?: number } // bankPaid: 입금 전 회차에서 이미 뺀 은행 원장 일부 입금 합
 
 /** 계약에서 들어올(들어온) 현금, 부가세 포함(Leo 261105). 회차 금액은 합계 칸 × 몫(엔화 합계와 외화 공급가는 입금된 회차면 입금일 환율, 입금 전이면 오늘 환율), 합계가 비면 공급가(영세율, 해외).
  * 입금 전 회차는 은행 원장 일부 입금(공급가, 부가세)을 뺀 남은 금액, 입금일 있는 회차는 다 받은 것으로 봄. 한 회차 계약은 원장 회차 이름과 무관하게 뺌.
@@ -267,6 +267,7 @@ function cashIn(c: Contract, r: Rates, today: string, paid: Map<string, number>,
     krw: baseOn(x.date)! * x.share - (x.date ? banked(x) : got(partsOf(x), kinds)),
     noTotal: !c.voucher && c.totalKrw == null && c.totalJpy == null,
     part: x.part,
+    bankPaid: x.date ? undefined : got(partsOf(x), kinds) || undefined,
   }))
   if (dated) {
     for (const x of recs) for (const p of partsOf(x)) for (const k of kinds) for (const b of dated.get(`${c.id}:${p}:${k}`) ?? []) out.push({ date: b.at, due: null, krw: b.amount, label: `은행 일부 입금(${k})`, part: x.part })
@@ -330,7 +331,7 @@ export function priorPeriod(p: Period, today: string): Period | null {
 }
 
 export type Bucket = { label: string; count: number; krw: number; alert: boolean }
-export type OpenItem = { c: Contract; due: string | null; krw: number; label?: string; part?: '선금' | '잔금' } // label: 수출바우처 「부가세(고객사)」 줄
+export type OpenItem = { c: Contract; due: string | null; krw: number; label?: string; part?: '선금' | '잔금'; bankPaid?: number } // label: 수출바우처 「부가세(고객사)」 줄
 
 export type ContractRow = {
   c: Contract
@@ -485,7 +486,8 @@ export const nameKey = (s: string) => (s ?? '').normalize('NFKC').replace(/\s+/g
 export const creatorKey = (p: Payout) => p.payeeId || nameKey(p.name)
 // 크리에이터 대표 이름: 같은 키 지급 가운데 가장 최근(송금일, 없으면 요청일, 같으면 지급 ID 큰 것)의 이름. 재무와 정산 마스터가 같이 씀
 const recency = (p: Payout) => (p.sentDate ?? p.reqDate ?? '') + String(p.pid ?? 0).padStart(6, '0')
-export const latestName = (ps: Payout[]) => ps.reduce((a, p) => (recency(p) > recency(a) ? p : a)).name
+export const latestPayout = (ps: Payout[]) => ps.reduce((a, p) => (recency(p) > recency(a) ? p : a))
+export const latestName = (ps: Payout[]) => latestPayout(ps).name
 
 export function payoutDay(p: Payout, byId: Map<string, Contract>): string | null {
   const c = p.contractId ? byId.get(p.contractId) : undefined
@@ -642,7 +644,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     for (const x of inflows(c, r, today, paid)) {
       if (x.date) continue
       receivable += x.krw
-      open.push({ c, due: x.due, krw: x.krw, label: x.label, part: x.part }) // part: 회차 이름(선금, 잔금). 고객사 부가세 줄은 label만
+      open.push({ c, due: x.due, krw: x.krw, label: x.label, part: x.part, bankPaid: x.bankPaid }) // part: 회차 이름(선금, 잔금). 고객사 부가세 줄은 label만
     }
     if (c.twikr) for (const x of cashIn(c, r, today, paid)) if (!x.date) twikr.push({ c, due: x.due, krw: x.krw, label: x.label, part: x.part })
     const d = contractDay(c)
@@ -774,11 +776,11 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
       row.paid += v
       row.paidCount += 1
       row.payouts.push(p)
-      if (p.currency && !row.currencies.includes(p.currency)) row.currencies.push(p.currency)
       if (p.status === DONE) row.done += v
       else if (IN_FLIGHT.includes(p.status)) row.inFlight += v
       else row.held += v
     }
+    if (p.currency && !row.currencies.includes(p.currency)) row.currencies.push(p.currency) // 기간 밖 지급도 매출 몫이 있으면 통화를 보임
     const share = (so?.share ?? 0) * revMul
     const on = !!(c && so && frac)
     row.lines.push({ p, c, krw: v, share: on ? share : 0, cost: on ? v * frac : 0, inP, why: on || !c ? null : !so ? '제외' : basis === 'cash' && !cashSupply(c, r, today, dated).length ? '입금 전' : '기간 밖' })

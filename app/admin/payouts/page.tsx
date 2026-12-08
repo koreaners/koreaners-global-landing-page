@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { getFinance } from '@/lib/finance/data'
 import { getRates } from '@/lib/finance/fx'
-import { addMonth, bundleDay, CLOSED, creatorKey, grossPayoutKrw, nameKey, latestName, needsLink, netPayoutKrw, payday, payoutDue, type Contract, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, bundleDay, CLOSED, creatorKey, grossPayoutKrw, nameKey, latestName, latestPayout, needsLink, netPayoutKrw, payday, payoutDue, type Contract, type Payout, type Rates } from '@/lib/finance/model'
 import { refreshFinance } from '../finance/actions'
 import { RefreshButton } from '../finance/refresh-button'
 import { CleanForm } from '../finance/auto-form'
@@ -260,7 +260,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
       )}
 
       {view === 'creator' ? (
-        <CreatorPanel name={selName!} k={sp.sel!} xs={base} back={go({ v: 'creators' })} rates={rates} reason={(k) => go({ sel: sp.sel, bl: k, st: OPEN })} />
+        <CreatorPanel name={selName!} k={base.some((p) => creatorKey(p) === sp.sel) ? sp.sel! : base.length ? creatorKey(latestPayout(base)) : sp.sel!} xs={base} back={go({ v: 'creators' })} rates={rates} reason={(k) => go({ sel: sp.sel, bl: k, st: OPEN })} />
       ) : (
         <nav className="flex flex-wrap gap-2 border-b border-neutral-800 pb-3">
           {TABS.map(([k, label, note]) => (
