@@ -53,7 +53,7 @@ export function ReverseLadder({ team, nowTotal, ok, hi }: { team: number; nowTot
             <b className="block text-base font-semibold">{txt(i)}</b>
             <span className="block text-[11px] opacity-75">상한 {sub(i)}</span>
           </span>
-          {side && <span className={`absolute right-2.5 top-2 text-[11px] tabular-nums ${w >= 0.85 ? b.text : 'text-neutral-400'}`}>{side(i)}</span>}
+          {side && <span className="absolute right-2.5 top-2 rounded bg-neutral-900/80 px-1 text-[11px] tabular-nums text-neutral-300">{side(i)}</span>}
         </span>
       )
     })

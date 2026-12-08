@@ -388,14 +388,34 @@ export type Gaps = {
   bankOverpaidVat: number // 원장 부가세 입금이 계약 부가세보다 많은 수출바우처 계약(부가세 더 들어옴, 받을 돈 줄 없음)
 }
 
+// 원가 확정 계약 판정: confirmedMargin, ownerConfirmed가 같이 씀
+const isSure = (x: ContractRow, isThin: (month: string) => boolean) => x.supply != null && x.margin != null && !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7))
+
 /** 원가 확정 마진(개요 타일, 인혁 261204): 지급이 연결된 계약 가운데 원가 미확정, 누락 의심(costFlag), 수출바우처 계약과
  * 지급이 덜 붙은 달(isThin(YYYY-MM): 하이라키 지도 partial_cost 달과 진행 중인 달)의 계약을 뺌. out = 지급 연결 계약 가운데 빠진 건수, thin = 그중 빠진 달 */
 export function confirmedMargin(rows: ContractRow[], isThin: (month: string) => boolean) {
   const linked = rows.filter((x) => x.supply != null && x.margin != null)
-  const sure = linked.filter((x) => !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7)))
+  const sure = linked.filter((x) => isSure(x, isThin))
   const supply = sure.reduce((a, x) => a + (x.supply ?? 0), 0), margin = sure.reduce((a, x) => a + (x.margin ?? 0), 0)
   const months = [...new Set(linked.map((x) => (x.day ?? '').slice(0, 7)))].filter(isThin).sort()
   return { margin, rate: supply ? margin / supply : null, supply, n: sure.length, out: linked.length - sure.length, thin: months }
+}
+
+/** 담당자별 원가 확정 마진: confirmedMargin과 같은 계약을 정담당 n분의 1로 나눔. 담당자 합 = confirmedMargin의 margin, supply */
+export function ownerConfirmed(rows: ContractRow[], alias: Record<string, string>, dealOwner: Record<string, string[]>, isThin: (month: string) => boolean) {
+  const out = new Map<string, { margin: number; supply: number; rate: number | null }>()
+  for (const x of rows) {
+    if (!isSure(x, isThin)) continue
+    const keys = ownersOf(x.c, alias, dealOwner)
+    for (const key of keys) {
+      const o = out.get(key) ?? { margin: 0, supply: 0, rate: null }
+      o.margin += x.margin! / keys.length
+      o.supply += x.supply! / keys.length
+      o.rate = o.supply ? o.margin / o.supply : null
+      out.set(key, o)
+    }
+  }
+  return out
 }
 
 export type Model = {
@@ -444,7 +464,7 @@ export function ownerAlias(members: { name: string; aka: string[] }[]): Record<s
 }
 /** 안건 정담당 목록: 주간 잡 담당 표(dealOwner, 운영보드 우선, 퇴사자 인계 반영)에 유니크코드가 있으면 그 목록.
  * 없으면 계약 담당자(정)를 「,」와 「/」로 나누고 앞뒤 공백을 지워 별칭 표(ownerAlias)로 맞춘 뒤 중복 없이, 표에 없으면 원문 그대로, 비면 미배정(주간 잡 사람 단면 행 이름과 같게)
- * ponytail: 담당 표가 주 1회(월요일 07:00 주간 잡) 갱신이라 주중 운영보드 담당 변경은 다음 월요일 반영, 새 계약은 계약 담당자(정)로 먼저 표시 */
+ * ponytail: 담당 표가 매일 아침(화~일 06:50, 월 07:00) 갱신이라 그 뒤 운영보드 담당 변경은 다음 날 아침 반영, 새 계약은 계약 담당자(정)로 먼저 표시 */
 export const ownersOf = (c: Contract, alias: Record<string, string>, dealOwner: Record<string, string[]> = {}): string[] => {
   const d = dealOwner[c.code]
   if (d?.length) return [...new Set(d)]
@@ -501,11 +521,15 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
   const by = new Map<string, Payout[]>()
   for (const p of payouts) if (p.contractId && !isDead(p)) by.set(p.contractId, [...(by.get(p.contractId) ?? []), p])
   const bands: Band[] = BANDS.map((lo, i) => ({ lo, hi: BANDS[i + 1] ?? null, n: 0, heads: 0, solo: 0, supply: 0, cm: 0 }))
+  const all = { n: 0, supply: 0 } // 같은 창의 매출 계약 전체(지급 연결 조건만 뺌): 구간 표가 얼마나 담는지 비율용
   for (const c of contracts) {
     const m = c.contractDate?.slice(0, 7)
     const ps = by.get(c.id)
     const s = supplyKrw(c, r)
-    if (!c.code || c.isExpense || c.excluded || c.source === 'sheet' || !m || m < from || m > to || !ps || s == null || s < 0) continue
+    if (!c.code || c.isExpense || c.excluded || c.source === 'sheet' || !m || m < from || m > to || s == null || s < 0) continue
+    all.n++
+    all.supply += s
+    if (!ps) continue
     const b = [...bands].reverse().find((x) => s >= x.lo)!
     const h = new Set(ps.map(creatorKey)).size
     b.n++
@@ -514,7 +538,7 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
     b.supply += s
     b.cm += s - ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
   }
-  return { from, to, bands }
+  return { from, to, bands, all }
 }
 
 /** 월 최대 매출 역산: 동시 상한 cap 명이 운영 기간(rotateOf, 구간 인원 가중)마다 한 번 비니 월 cap ÷ 운영 기간 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
@@ -658,7 +682,8 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
       // 보류도 원가(11/30로 밀림, 단건 송금 대기 등 결국 나갈 돈). 비고에 해제 금지가 적힌 보류(중복, 반송 종결)만 뺌(Leo 261102)
       const costPs = ps.filter((p) => !isDead(p))
       const cost = costPs.reduce((a, p) => a + krw(p), 0)
-      const received = supply == null ? 0 : recs.filter((x) => x.date).reduce((a, x) => a + supplyKrw(c, r, x.date)! * x.share, 0)
+      // 개요 현금 매출과 같은 cashSupply(은행 원장 공급가 일부 입금 포함, 날짜 상한 없음)
+      const received = supply == null ? 0 : cashSupply(c, r, today, dated).reduce((a, x) => a + x.krw, 0)
       // 지급이 하나도 연결되지 않은 계약(시트 계약 포함)은 비용을 몰라 마진을 셈하지 않음(공급가 전액이 마진으로 부풀려짐, Leo 261012).
       // 「크리에이터 지급 없음」 계약은 원가 0이 정상이라 마진에 넣음(인혁 261105)
       const margin = supply == null || c.source === 'sheet' || (!costPs.length && !c.noPayout) ? null : supply - cost

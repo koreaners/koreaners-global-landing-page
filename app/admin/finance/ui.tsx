@@ -13,6 +13,8 @@ export const won = (n: number | null | undefined) => (n == null ? '-' : `${Math.
 export const won2 = (n: number) => (Math.abs(n) >= 1e4 ? `${Math.round(n / 1e4).toLocaleString('ko-KR')}만원` : won(n))
 // 개요 큰 숫자만(인혁 261130 가독성): 1억 이상은 소수 한 자리 억(예: 1.5억), 아래는 won2. 표와 막대 목록은 won2 그대로
 export const eok = (n: number) => (Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : won2(n))
+// 월 매출 목표·실적은 소수 두 자리(주간 보고서 목표와 같은 자릿수로 읽히게). 매출 바텀업 패널 안에서 같은 금액이 한 형식으로 나오게 함께 씀
+export const eok2 = (n: number) => (Math.abs(n) >= 1e8 ? `${(n / 1e8).toFixed(2)}억` : won2(n))
 // 표 링크: 강조색 대신 밝은 중립색, 마우스를 올리면 밑줄(261116 감사: 행마다 하늘색 링크가 깔려 강조가 묻힘). 강조색은 선택된 행, 날에만
 export const LINK = 'text-neutral-100 underline-offset-2 hover:underline'
 // 날짜, 시각 표기 한 벌(261116 감사: 한 줄에 「2026-11-09」와 「2026. 11. 16. 오전 7:01」이 섞임). 날짜는 2026-11-16, 시각은 2026-11-16 07:01, 모두 KST
@@ -51,12 +53,13 @@ export function Notes({ items, className = 'text-neutral-500' }: { items: React.
   return <ul className={`list-disc space-y-0.5 pl-4 text-xs marker:text-neutral-600 ${className}`}>{items.filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ul>
 }
 
-/** 설명 툴팁: 원 안 i 아이콘에 마우스를 올리거나(키보드, 모바일은 눌러서 포커스) 설명을 띄움. align은 말풍선이 붙는 쪽(오른쪽 정렬 칸은 right) */
-export function Info({ text, align = 'left', up }: { text: string; align?: 'left' | 'right' | 'center'; up?: boolean }) {
+/** 설명 툴팁: 원 안 i 아이콘에 마우스를 올리거나(키보드, 모바일은 눌러서 포커스) 설명을 띄움. align은 말풍선이 붙는 쪽(오른쪽 정렬 칸은 right).
+ * sheet: 640px 미만에서 말풍선을 화면 아래에 고정(가로 스크롤 상자 안 아이콘은 말풍선이 상자 밖으로 잘림, 표 머리글용) */
+export function Info({ text, align = 'left', up, sheet }: { text: string; align?: 'left' | 'right' | 'center'; up?: boolean; sheet?: boolean }) {
   return (
     <span tabIndex={0} aria-label={text} className="group relative inline-flex shrink-0 cursor-help align-middle text-neutral-500 outline-none hover:text-neutral-200 focus:text-neutral-200">
       <InfoIcon className="h-3.5 w-3.5" aria-hidden />
-      <span aria-hidden className={`pointer-events-none invisible absolute z-30 w-80 max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-0'}`}>
+      <span aria-hidden className={`pointer-events-none invisible absolute z-30 w-80 max-w-[calc(100vw-2rem)] ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} whitespace-pre-line break-keep rounded-lg border border-neutral-600 bg-neutral-950 px-3.5 py-3 text-left text-[13px] font-normal leading-relaxed text-neutral-100 opacity-0 shadow-xl shadow-black/60 transition-opacity group-hover:visible group-hover:opacity-100 group-focus:visible group-focus:opacity-100 ${align === 'right' ? 'right-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'left-0'}${sheet ? ' max-sm:fixed max-sm:top-auto max-sm:right-4 max-sm:bottom-4 max-sm:left-4 max-sm:w-auto max-sm:max-w-none' : ''}`}>
         <TipBody text={text} />
       </span>
     </span>
@@ -86,18 +89,21 @@ function TipBody({ text }: { text: string }) {
 
 export type Sort = { keys: (string | null)[]; cur: string; href: (s: string) => string }
 
-/** 표. cols를 주면 칸 폭 고정(table-fixed, 위아래로 쌓인 같은 구성의 표끼리 칸 위치를 맞춤), sort를 주면 머리글을 눌러 정렬(같은 칸을 다시 누르면 반대로), tall이면 화면 높이 안에서 스크롤하고 머리글 고정(높이는 표가 화면 아래로 넘치지 않게 화면 높이에서 머리 부분을 뺀 값), tips는 머리글 옆 ⓘ 설명(칸 이름은 정렬, 설명은 아이콘으로 나눔), foot은 표 아래 합계 줄, groups는 머리글 위 칸 묶음 이름과 칸 수 */
-export function Table({ head, left = 1, sort, tall, tips, foot, groups, cols, children }: { head: string[]; left?: number; cols?: string[]; sort?: Sort; tall?: boolean; tips?: (string | undefined)[]; foot?: React.ReactNode; groups?: [string, number][]; children: React.ReactNode }) {
+/** 표. cols를 주면 칸 폭 고정(table-fixed, 위아래로 쌓인 같은 구성의 표끼리 칸 위치를 맞춤), sort를 주면 머리글을 눌러 정렬(같은 칸을 다시 누르면 반대로), tall이면 화면 높이 안에서 스크롤하고 머리글 고정(높이는 표가 화면 아래로 넘치지 않게 화면 높이에서 머리 부분을 뺀 값), tips는 머리글 옆 ⓘ 설명(칸 이름은 정렬, 설명은 아이콘으로 나눔), foot은 표 아래 합계 줄, groups는 머리글 위 칸 묶음 이름과 칸 수,
+ * pin이면 640px 이상에서 상자 가로 스크롤을 풀어 머리글이 페이지(main) 스크롤에 붙음, 칸이 적어 넘치지 않는 표만 */
+export function Table({ head, left = 1, sort, tall, pin, tips, foot, groups, cols, children }: { head: string[]; left?: number; cols?: string[]; sort?: Sort; tall?: boolean; pin?: boolean; tips?: (string | undefined)[]; foot?: React.ReactNode; groups?: [string, number][]; children: React.ReactNode }) {
   const Box = tall ? FitBox : 'div'
   // sort가 없으면 화면 안 정렬(auto-sort.tsx): 모든 표는 머리글을 눌러 정렬할 수 있어야 함(인혁 261125)
   const Wrap = sort ? Fragment : AutoSort
+  const cur = typeof sort?.cur === 'string' ? sort.cur : '' // 주소 값이라 배열(?s=a&s=b)이 올 수 있음(정산 마스터는 sp.s를 그대로 넘김)
   return (
     <Wrap>
-    <Box className={`tbl overflow-auto rounded-xl border border-neutral-800 bg-neutral-900 ${tall ? 'sm:max-h-[calc(100dvh-16rem)]' : ''}`}>
+    <Box className={`tbl ${pin ? 'max-sm:overflow-auto' : 'overflow-auto'} rounded-xl border border-neutral-800 bg-neutral-900 ${tall ? 'sm:max-h-[calc(100dvh-16rem)]' : ''}`}>
       {/* 좁은 화면에선 칸 수 × 6rem 아래로 줄이지 않고 가로 스크롤(칸이 찌그러져 숫자, 날짜가 여러 줄로 꺾이던 것) */}
       <table style={{ '--tmin': `${head.length * 6}rem` } as React.CSSProperties} className={`w-full max-sm:min-w-(--tmin) ${cols ? 'table-fixed' : ''} text-[13px] 2xl:text-sm [&_tbody_td:first-child]:sticky [&_tbody_td:first-child]:left-0 [&_tbody_td:first-child]:bg-neutral-900 [&_thead_th:first-child]:sticky [&_thead_th:first-child]:left-0 [&_thead_th:first-child]:z-20 [&_thead_th:first-child]:bg-neutral-900`}>
         {cols && <colgroup>{cols.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>}
-        <thead className="sticky top-0 z-10 bg-neutral-900 text-[12px] text-neutral-500 max-sm:[&_th]:whitespace-nowrap">
+        {/* pin: main의 위 여백(py-8)만큼 올려 붙여야 머리글 위로 행이 비치지 않음 */}
+        <thead className={`sticky top-0 ${pin ? 'sm:-top-8' : ''} z-10 bg-neutral-900 text-[12px] text-neutral-500 max-sm:[&_th]:whitespace-nowrap`}>
           {groups && (
             <tr>
               {groups.map(([g, n], i) => (
@@ -109,8 +115,8 @@ export function Table({ head, left = 1, sort, tall, tips, foot, groups, cols, ch
           <tr>
             {head.map((h, i) => {
               const k = sort?.keys[i]
-              const on = k != null && sort!.cur.replace('-', '') === k
-              const desc = on && sort!.cur.startsWith('-')
+              const on = k != null && cur.replace('-', '') === k
+              const desc = on && cur.startsWith('-')
               return (
                 <th key={h} className={`break-keep px-1.5 2xl:px-2 py-2 font-medium ${i < left ? 'text-left' : 'text-right'}`}>
                   <span className="inline-flex items-center gap-1">
@@ -119,7 +125,7 @@ export function Table({ head, left = 1, sort, tall, tips, foot, groups, cols, ch
                         {h}{on ? (desc ? '\u00a0↓' : '\u00a0↑') : ''}
                       </Link>
                     )}
-                    {tips?.[i] && <Info text={tips[i]!} align={i < left ? 'left' : 'right'} />}
+                    {tips?.[i] && <Info text={tips[i]!} align={i < left ? 'left' : 'right'} sheet />}
                   </span>
                 </th>
               )
@@ -134,19 +140,7 @@ export function Table({ head, left = 1, sort, tall, tips, foot, groups, cols, ch
   )
 }
 
-/** 정렬 키(앞에 -면 내림차순)로 행 정렬. 빈 값은 항상 끝 */
-export function sortRows<T>(rows: T[], s: string, get: Record<string, (x: T) => string | number | null | undefined>) {
-  const f = get[s.replace('-', '')]
-  if (!f) return rows
-  const dir = s.startsWith('-') ? -1 : 1
-  return [...rows].sort((a, b) => {
-    const x = f(a)
-    const y = f(b)
-    if (x == null || x === '') return y == null || y === '' ? 0 : 1
-    if (y == null || y === '') return -1
-    return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true })) * dir
-  })
-}
+export { sortRows } from './sort-rows'
 
 /** 표 위 검색창: 같은 주소 쿼리를 유지한 채 f만 바꿈(폼 주소는 q가 만드는 경로) */
 export function SearchBox({ q, f, n, total, placeholder, anchor }: { q: (o: { f?: string; sel?: string; d?: string }) => string; f?: string; n: number; total: number; placeholder: string; anchor?: string }) {
@@ -163,7 +157,7 @@ export function SearchBox({ q, f, n, total, placeholder, anchor }: { q: (o: { f?
   )
 }
 
-export const hit = (f: string | undefined, ...xs: (string | null | undefined)[]) => !f || xs.some((x) => x?.toLowerCase().includes(f.trim().toLowerCase()))
+export const hit = (f: string | undefined, ...xs: (string | null | undefined)[]) => !f || typeof f !== 'string' || xs.some((x) => x?.toLowerCase().includes(f.trim().toLowerCase()))
 
 /** 표 금액 칸: 만원, 억원으로 줄이고 원 단위는 마우스를 올리면 */
 export function Money({ n }: { n: number | null | undefined }) {

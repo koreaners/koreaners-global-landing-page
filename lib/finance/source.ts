@@ -128,6 +128,7 @@ export type FinanceData = {
   bankLinks: BankLink[] // 은행 원장 입금 줄의 계약 연결(일부 입금 차감, 바우처 고객사 부가세)
   bankError: string | null
   alias: Record<string, string> // 계약 담당자 표기 → 구성원 전체 이름(ownerAlias). 구성원 DB를 못 읽으면 빈 표(이름 원문 그대로)
+  aliasError?: string | null // 구성원 DB를 못 읽어 담당자 이름을 별칭으로 묶지 못한 이유(이 칸이 없던 캐시 값은 undefined)
 }
 
 /** 은행 원장(Supabase bank_transactions, RLS로 service_role만 읽음) 입금 줄 가운데 계약 연결이 있는 줄의 links를 펼침.
@@ -152,6 +153,7 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   }
   const notion = new Client({ auth: token })
   let igError: string | null = null
+  let aliasError: string | null = null
   const [c, p, cr, mb] = await Promise.all([
     queryAll(notion, contractDs).catch((e) => {
       throw new Error(`Contract DB 조회 실패: ${e?.status ?? ''} ${e?.code ?? e?.message ?? e}`)
@@ -167,6 +169,7 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
     // 담당자 별칭 표만 쓰므로 못 읽어도 나머지는 계속. 출퇴근 화면과 같은 DB, 같은 토큰(NOTION_TOKEN). 퇴사자 이름으로 남은 계약이 있어 재직 필터 없이 전부
     queryAll(new Client({ auth: env.NOTION_TOKEN }), MEMBER_DS).catch((e) => {
       console.error(`구성원 DB 조회 실패, 담당자 이름 원문 그대로: ${e?.status ?? ''} ${e?.code ?? e?.message ?? e}`)
+      aliasError = `구성원 DB 조회 실패: ${e?.status ?? ''} ${e?.code ?? e?.message ?? e}`
       return [] as Page[]
     }),
   ])
@@ -185,7 +188,7 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   } catch (e) {
     bankError = e instanceof Error ? e.message : String(e)
   }
-  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError,
+  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError,
     alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))) }
 }
 
