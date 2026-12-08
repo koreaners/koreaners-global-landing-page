@@ -118,7 +118,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <div className="space-y-1">
           <h1 className="text-xl font-semibold text-neutral-50">{TABS.find(([k]) => k === tab)?.[1]}</h1>
           <div className="text-xs text-neutral-500">
-            노션 계약 DB, 지급내역 DB 기준{tab === 'summary' && labels.prev ? `, 비교 ${labels.prev}` : ''}
+            {tab === 'owners' ? '운영보드(매일 아침 계산), 노션 계약 DB, 지급내역 DB 기준' : '노션 계약 DB, 지급내역 DB 기준'}{tab === 'summary' && labels.prev ? `, 비교 ${labels.prev}` : ''}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -143,10 +143,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <option key={i + 1} value={i + 1}>{i + 1}월</option>
             ))}
           </select>
-          <select name="b" defaultValue={basis} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
-            <option value="cash">현금 기준(입금)</option>
-            <option value="contract">발생 기준(계약)</option>
-          </select>
+          {/* 담당자 탭 숫자는 기준과 무관(계약일 기준)이라 상자를 숨기고, 다른 탭으로 옮겨도 고른 기준이 남게 값만 넘김 */}
+          {tab === 'owners' ? basis === 'contract' && <input type="hidden" name="b" value="contract" /> : (
+            <select name="b" defaultValue={basis} className="rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-neutral-200">
+              <option value="cash">현금 기준(입금)</option>
+              <option value="contract">발생 기준(계약)</option>
+            </select>
+          )}
         </AutoForm>}
         </div>
       </div>
@@ -161,7 +164,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} n={ongoingDeals(trend)?.length ?? null} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} />}
-      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} />}
+      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} cur={labels.cur} />}
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
       {tab === 'receivables' && tw.length > 0 && (
         <details className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-2.5 text-xs text-neutral-400">
@@ -693,7 +696,7 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today }: { mode
       {o && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href={q({ tab: 'owners' })} className={`text-sm ${LINK}`}>← 담당자 목록</Link>
-          <span className="text-sm text-neutral-200">담당자 {o}의 안건</span>
+          <span className="text-sm text-neutral-200">담당자 {o}의 안건 <span className="text-xs text-neutral-500">공동 담당 계약은 전액으로 보입니다(담당자 표는 n분의 1)</span></span>
           <Link href={q({ o: undefined })} className="text-xs text-neutral-400 hover:text-neutral-200">전체 안건 보기</Link>
         </div>
       )}
@@ -918,12 +921,18 @@ function ownerRate(r: number | null | undefined) {
 // 2025 계약은 대부분 백필이라 원천 자료에 담당자가 없음(261113 감사: 2025년 공급가 83%가 담당자 없음)
 const OWNER_GAP = '2025년까지의 계약은 대부분 담당자(정)가 비어 있어 「미배정」으로 잡힙니다.'
 
-function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, today, isThin }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string; src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; isThin: (month: string) => boolean }) {
+function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, today, isThin, cur }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string; src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; isThin: (month: string) => boolean; cur: string }) {
   const conf = ownerConfirmed(model.contracts, model.alias, model.dealOwner, isThin) // 마진, 마진율은 개요 마진 카드와 같은 원가 확정 계약만
+  const sure = confirmedMargin(model.contracts, isThin) // 합계 줄: 담당자 줄 합(ownerConfirmed 합)과 같은 계약
+  const tot = (k: 'count' | 'supply' | 'received' | 'cost') => model.owners.reduce((a, o) => a + o[k], 0)
+  const tw = model.contracts.filter((x) => x.supply != null && x.c.twikr).length
   const people = Array.isArray(trend?.people?.months) && Array.isArray(trend?.people?.rows) ? trend!.people! : null
   const inPeople = (n: string) => !!people?.rows.some((r) => r.name === n)
+  const out = (n: string) => !!people?.rows.some((r) => r.name === n && r.status === '퇴사')
+  // 지급 연결도 「지급 없음」 계약도 없는 줄(rate null)의 변동비 0은 「원가 0」이 아니라 「모름」이라 「-」
+  const costOf = (o: Model['owners'][number]) => (o.rate == null && !o.cost ? null : o.cost)
   const rows = sortRows(model.owners, s, {
-    owner: (o) => o.owner, count: (o) => o.count, supply: (o) => o.supply, received: (o) => o.received, cost: (o) => o.cost,
+    owner: (o) => o.owner, count: (o) => o.count, supply: (o) => o.supply, received: (o) => o.received, cost: costOf,
     margin: (o) => conf.get(o.owner)?.margin ?? null, rate: (o) => conf.get(o.owner)?.rate ?? null,
   })
   return (
@@ -931,33 +940,41 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
       {!trend && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 운영 캐파, 매출 바텀업, 분기 한 장을 숨겼습니다. 담당자 표는 노션 「담당자(정)」 기준입니다.</p>}
       <Load people={people} gen={trend?.generated_at} today={trend?.today} />
       <ReverseLive src={src} rates={rates} today={today} people={people} ongoing={ongoingDeals(trend)} />
-      <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']}
-        sort={{ keys: ['owner', 'count', 'supply', 'received', 'cost', 'margin', 'rate'], cur: s, href: (k) => q({ s: k, sel }) }}>
-        {rows.map((o) => (
-          <tr key={o.owner} className={o.owner === sel ? 'bg-neutral-800/60' : ''}>
-            <td className={tdl}>
-              {/* 사람 단면에 있는 이름은 분기 한 장으로, 없으면(주간 잡 전, 사람 단면에 없는 이름) 지금처럼 그 사람 안건 목록으로 */}
-              <Link href={inPeople(o.owner) ? `${q({ sel: o.owner })}#quarter` : q({ tab: 'contracts', o: o.owner })} className={LINK}>{o.owner}</Link>
-            </td>
-            <td className={td}>{cnt(o.count)}</td>
-            <Money n={o.supply} />
-            <Money n={o.received} />
-            <Money n={o.cost} />
-            <Money n={conf.get(o.owner)?.margin ?? null} />
-            <td className={td}>{pct(conf.get(o.owner)?.rate)}</td>
-          </tr>
-        ))}
-      </Table>
-      {(year == null || year < 2026) && <p className="text-xs text-amber-200/90">{OWNER_GAP}</p>}
-      <Notes items={[
-        Object.keys(model.dealOwner).length
-          ? '주간 잡 안건별 정담당(운영보드 우선, 퇴사자 인계 반영) 기준입니다. 담당 표에 없는 계약은 노션 계약 DB 「담당자(정)」 기준입니다. 세일즈 담당자 칸은 아직 없습니다.'
-          : '노션 계약 DB 「담당자(정)」 기준입니다. 세일즈 담당자 칸은 아직 없습니다.',
-        Object.keys(model.dealOwner).length > 0 && '담당 표는 매일 아침(화~일 06:50, 월 07:00) 갱신해 그 뒤에 바뀐 운영보드 담당은 다음 날 아침에 반영됩니다.',
-        '공급가가 없는 계약은 빠집니다.',
-        '여러 명이 맡은 계약은 계약 수, 공급가, 입금액, 변동비, 마진을 정담당 n분의 1씩 나눕니다. 계약 수는 정수가 아니면 소수 한 자리입니다.',
-        people && '담당자 이름을 누르면 아래에 그 사람의 분기 한 장이 나옵니다.',
-      ]} />
+      <Panel id="owners" title="담당자별 계약" sub={`${cur}, 계약일 기준(계약일자, 없으면 시작일, 없으면 첫 입금일), 여러 명이 맡은 계약은 n분의 1. 상단 기간 선택은 이 표에만 적용됩니다`}>
+        {rows.length ? (
+          <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']} pin
+            sort={{ keys: ['owner', 'count', 'supply', 'received', 'cost', 'margin', 'rate'], cur: s, href: (k) => `${q({ s: k, sel })}#owners` }}
+            tips={[undefined, undefined, '계약 기준일이 고른 기간에 든 계약의 공급가(부가세 제외)입니다. 외화 계약은 입금된 회차는 입금일 환율, 입금 전 회차는 오늘 환율이라 개요의 계약일 기준 매출과 조금 다를 수 있습니다.', '공급가 가운데 들어온 몫(부가세 제외)입니다. 노션 입금일이 있는 회차와 은행 원장 공급가 일부 입금을 셉니다. 입금일이 기간 밖이어도 셉니다. 트위커 공급 계약은 대금이 트위커 계좌로 가 입금일이 비어 있는 경우가 많습니다.', '연결된 크리에이터 지급 합계입니다. 송금 완료, 대기, 진행 중, 보류를 넣고 종결과 해제 금지 보류는 뺍니다. 마진을 세지 않는 계약의 지급도 들어 있습니다.', '개요 마진 타일과 같은 원가 확정 계약만 셉니다(공급가 − 연결 지급). 지급이 하나도 없는 계약, 원가 미확정·누락 의심, 수출바우처, 지급이 덜 붙은 달(하이라키 지도 표시 달과 이번 달부터)의 계약은 빠져서 공급가 − 변동비와 다릅니다. 「크리에이터 지급 없음」 계약은 원가 0으로 넣습니다.', '마진 ÷ 그 원가 확정 계약들의 공급가입니다. 원가 확정 계약이 없으면 「-」입니다.']}
+            foot={<tr className="font-semibold"><td className={tdl}>합계</td><td className={td}>{cnt(tot('count'))}</td><Money n={tot('supply')} /><Money n={tot('received')} /><Money n={tot('cost')} /><Money n={sure.n ? sure.margin : null} /><td className={td}>{pct(sure.rate)}</td></tr>}>
+            {rows.map((o) => (
+              <tr key={o.owner} className={o.owner === sel ? 'bg-neutral-800/60' : ''}>
+                <td className={tdl}>
+                  {/* 사람 단면에 있는 이름은 분기 한 장으로, 없으면(주간 잡 전, 사람 단면에 없는 이름) 지금처럼 그 사람 안건 목록으로 */}
+                  <Link href={inPeople(o.owner) ? `${q({ sel: o.owner })}#quarter` : q({ tab: 'contracts', o: o.owner })} className={LINK}>{o.owner}{out(o.owner) ? ' (퇴사)' : ''}</Link>
+                </td>
+                <td className={td}>{cnt(o.count)}</td>
+                <Money n={o.supply} />
+                <Money n={o.received} />
+                <Money n={costOf(o)} />
+                <Money n={conf.get(o.owner)?.margin ?? null} />
+                <td className={td}>{pct(conf.get(o.owner)?.rate)}</td>
+              </tr>
+            ))}
+          </Table>
+        ) : <p className="text-sm text-neutral-500">이 기간에 공급가가 있는 계약이 없습니다.</p>}
+        {(year == null || year < 2026) && <p className="text-xs text-amber-200/90">{OWNER_GAP}</p>}
+        <Notes items={[
+          Object.keys(model.dealOwner).length
+            ? '주간 잡 안건별 정담당(운영보드 우선, 퇴사자 인계 반영) 기준입니다. 담당 표에 없는 계약은 노션 계약 DB 「담당자(정)」 기준입니다. 세일즈 담당자 칸은 아직 없습니다.'
+            : '노션 계약 DB 「담당자(정)」 기준입니다. 세일즈 담당자 칸은 아직 없습니다.',
+          Object.keys(model.dealOwner).length > 0 && '담당 표는 매일 아침(화~일 06:50, 월 07:00) 갱신해 그 뒤에 바뀐 운영보드 담당은 다음 날 아침에 반영됩니다.',
+          '공급가가 없는 계약은 빠집니다.',
+          '여러 명이 맡은 계약은 계약 수, 공급가, 입금액, 변동비, 마진을 정담당 n분의 1씩 나눕니다. 계약 수는 정수가 아니면 소수 한 자리입니다.',
+          rows.length > 0 && `마진, 마진율은 원가 확정 계약 ${sure.n}건(공급가의 ${pct(tot('supply') ? sure.supply / tot('supply') : null)})만 셉니다. 그래서 공급가 − 변동비와 마진이 다르고, 이번 달처럼 지급이 덜 붙은 달만 고르면 비어 있습니다.`,
+          tw > 0 && `트위커 공급 계약 ${tw}건은 대금이 트위커 계좌로 가서 입금액이 잘 잡히지 않고, 지급이 연결되지 않으면 마진에서 빠집니다. 아래 분기 한 장의 공헌이익은 트위커 정산 추정 원가를 넣어 셉니다.`,
+          people && '담당자 이름을 누르면 아래에 그 사람의 분기 한 장이 나옵니다.',
+        ]} />
+      </Panel>
       {trend && <Quarter model={model} q={q} people={people} actions={trend.actions ?? {}} sel={sel} qt={qt} />}
     </div>
   )
@@ -1650,7 +1667,7 @@ function Items({ xs }: { xs: { code: string; name?: string; share?: number | nul
 
 /** 담당자 탭 분기 한 장: 사람과 분기를 고르면 기여, 재계약, 절차, 흐름, 변화. 값은 주간 잡 사람 단면(추이 파일 people)의 석 달 합, 점수와 순위는 없음(설계 261125 결정 4) */
 function Quarter({ model, q, people, actions, sel, qt }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; actions: FunnelTrend['actions']; sel?: string; qt?: string }) {
-  if (!people?.rows.length || !people.months.length) return <p id="quarter" className="text-sm text-neutral-500">사람 단면은 다음 주간 잡(월요일 07:00) 뒤에 표시됩니다</p>
+  if (!people?.rows.length || !people.months.length) return <p id="quarter" className="text-sm text-neutral-500">{`사람 단면은 다음 아침 계산 뒤 표시됩니다. ${RES_REFRESH}`}</p>
   const qs = quarters(people)
   const cq = qt && qs.includes(qt) ? qt : defaultQuarter(people)
   const x = sel ? quarterSheet(people, sel, cq, actions, model.alias) : null
