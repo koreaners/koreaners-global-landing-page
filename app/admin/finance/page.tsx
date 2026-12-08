@@ -1836,7 +1836,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
               const body = (
                 <>
                   <span className="flex min-w-0 items-center gap-1.5 text-neutral-400">
-                    <span className="truncate" title={label}>{label}</span>
+                    <span className="break-keep">{label}</span>
                     <Info text={tip} />
                   </span>
                   <span className="flex shrink-0 items-center gap-1 font-medium text-neutral-100">{val}{href && <Arrow />}</span>
