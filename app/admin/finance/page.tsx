@@ -12,7 +12,7 @@ import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { igHandle } from './text'
 import { DOT } from './signal-table'
@@ -113,6 +113,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     return `/admin/finance?${s}`
   }
 
+  // 자금 캘린더 출금 예정에서 뺀(사람 확인으로 막힌) 그 달 지급: 카드 note에 건수, 금액
+  const byCode = new Map(data.contracts.filter((c) => c.code).map((c) => [c.id, c]))
+  const held = tab === 'calendar' ? data.payouts.filter((p) => calBlocked(p) && payoutDue(p, byCode, today)?.startsWith(calYm)) : []
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -160,7 +164,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} isThin={isThin} />}
       {(tab === 'owners' || tab === 'contracts' || tab === 'receivables') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
-      {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st} />}
+      {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
+        overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
+        blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
       {tab === 'calendar' && <CashTrend />}
       {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} ongoing={q({ tab: 'ongoing' })} settle={q({ tab: 'ongoing', st: 'settle' })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
@@ -2049,7 +2055,7 @@ function CalSub({ x, q }: { x: CalItem; q: (o: Partial<Search>) => string }) {
 const man = (n: number) => (n >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : n < 1e4 ? '<1' : Math.round(n / 1e4).toLocaleString('ko-KR'))
 
 /** 자금 캘린더: 날짜별 들어오고 나가는 돈, 아래 표는 그 달 안건별 입출금 전체(날짜를 누르면 그날만, 안건명 검색) */
-function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { items: CalItem[]; ym: string; today: string; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; k?: string; st?: string }) {
+function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue, blocked }: { items: CalItem[]; ym: string; today: string; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; k?: string; st?: string; overdue?: { krw: number; n: number; href: string }; blocked?: { n: number; krw: number } }) {
   const [y, m] = cur.split('-').map(Number)
   const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay() // 일요일 0
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate()
@@ -2074,6 +2080,8 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { ite
   // 칩 글자는 중립색, 고른 칩만 표면 한 단계(261116 감사: 상태 칩마다 다른 색이라 강조가 묻힘)
   const chip = (on: boolean) => `rounded-full border border-neutral-800 px-2 py-0.5 ${on ? 'bg-neutral-800 text-neutral-100' : 'text-neutral-400 hover:text-neutral-200'}`
   const states = [...new Map(byKind.map((x) => [sk(x), x])).values()]
+  const [inLate, inGuess, unsigned] = [sum(items, 'in', ['late']), sum(items, 'in', ['guess']), sum(items, 'in', ['unsigned'])]
+  const [outLate, outGuess] = [sum(items, 'out', ['late']), sum(items, 'out', ['guess'])]
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2091,10 +2099,11 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { ite
       </div>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card label="입금" value={won2(sum(items, 'in', ['done']))} note="부가세 포함, 입금일(노션 계약 DB). 공급가, 부가세를 나눠 받은 회차는 은행 입금일별로" />
-        <Card label="입금 예정" value={won2(sum(items, 'in', ['due', 'late', 'guess']))} note={`부가세 포함, 그중 예정일 지남 ${won2(sum(items, 'in', ['late']))}, 정산일 임의 ${won2(sum(items, 'in', ['guess']))}, 서명 전 계약 ${won2(sum(items, 'in', ['unsigned']))}은 따로(합계 제외)`} />
+        <Card label="입금 예정" value={won2(sum(items, 'in', ['due', 'late', 'guess']))} note={`부가세 포함${inLate > 0 ? `, 그중 예정일 지남 ${won2(inLate)}` : ''}${inGuess > 0 ? `, 정산일 임의 ${won2(inGuess)}(잔고에는 뺌)` : ''}.${unsigned > 0 ? ` 서명 전 계약 ${won2(unsigned)}은 합계 밖.` : ''}`} />
         <Card label="출금" value={won2(sum(items, 'out', ['done']))} note="실지급액(3.3% 공제 뒤), 송금일" />
-        <Card label="출금 예정" value={won2(sum(items, 'out', ['flight', 'due', 'wait', 'late', 'guess', 'docs']))} note={`실지급액, 그중 예정일 지남 ${won2(sum(items, 'out', ['late']))}, 정산일 임의 ${won2(sum(items, 'out', ['guess']))}, 보류, 사람 확인으로 막힌 행 제외`} />
+        <Card label="출금 예정" value={won2(sum(items, 'out', ['flight', 'due', 'wait', 'late', 'guess', 'docs']))} note={`실지급액${outLate > 0 ? `, 그중 예정일 지남 ${won2(outLate)}` : ''}${outGuess > 0 ? `, 정산일 임의 ${won2(outGuess)}(잔고에는 뺌)` : ''}. 보류와 사람 확인으로 막힌 행은 뺌${blocked?.n ? `(막힌 ${blocked.n}건 ${won2(blocked.krw)}은 정산 마스터에)` : ''}`} />
       </div>
+      {overdue && overdue.n > 0 && cur === today.slice(0, 7) && <p className="text-xs"><Link href={overdue.href} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 매출채권 전체(기간 무관) {won2(overdue.krw)}, {overdue.n}건</Link></p>}
       <div className="overflow-hidden rounded-xl border border-neutral-800">
         <div className="grid grid-cols-7 bg-neutral-900 text-center text-xs text-neutral-500">
           {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
@@ -2115,7 +2124,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { ite
                 <span className={`self-start ${date === today ? 'rounded bg-neutral-100 px-1 font-semibold text-neutral-900' : 'text-neutral-500'}`}>{i + 1}</span>
                 {CAL_LINES.map(([kind, states, label]) => {
                   const k = sum(xs, kind, states)
-                  return k > 0 && <span key={label} className="block break-keep tabular-nums leading-snug" style={{ color: CAL_COLOR[kind][states[0]] }} title={`${label} ${won(k)}`}>{kind === 'in' ? '+' : '−'}<span className="sm:hidden">{man(k)}</span><span className="hidden sm:inline"> {won2(k)}{states.includes('guess') ? ' 임의' : states.includes('unsigned') ? ' 서명 전' : states.includes('late') ? (kind === 'in' ? ' 입금 예정일 지남' : ' 출금 예정일 지남') : ''}<Overdue show={date < today && xs.some((x) => x.kind === kind && states.includes(x.state) && ODD.includes(x.state))} short /></span></span>
+                  return k > 0 && <span key={label} className="block break-keep tabular-nums leading-snug" style={{ color: CAL_COLOR[kind][states[0]] }} title={`${label} ${won(k)}`}>{kind === 'in' ? '+' : '−'}<span className="sm:hidden">{man(k)}{states.some((s) => s === 'guess' || s === 'unsigned') ? '*' : ''}</span><span className="hidden sm:inline"> {won2(k)}{states.includes('guess') ? ' 임의' : states.includes('unsigned') ? ' 서명 전' : states.includes('late') ? (kind === 'in' ? ' 입금 예정일 지남' : ' 출금 예정일 지남') : ''}</span><Overdue show={date < today && xs.some((x) => x.kind === kind && states.includes(x.state) && ODD.includes(x.state))} short /></span>
                 })}
                 <span className="mt-auto block border-t border-neutral-700 pt-1 tabular-nums leading-snug" style={{ color: b < 0 ? ALERT : 'var(--color-neutral-300)' }} title={`잔고(월초 0 기준) ${won(b)}`}>
                   {b < 0 ? '−' : ''}<span className="sm:hidden">{b === 0 ? '0' : man(Math.abs(b))}</span><span className="hidden sm:inline">{b === 0 ? '0원' : won2(Math.abs(b))} 잔고{(gin > 0 || gout > 0) && <> <Info up align={(lead + i) % 7 >= 4 ? 'right' : 'left'} text={`정산일 임의는 잔고에 넣지 않았습니다.${gin > 0 ? ` 입금 +${won2(gin)}` : ''}${gout > 0 ? ` 출금 −${won2(gout)}` : ''}`} /></>}</span>
@@ -2123,16 +2132,17 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { ite
               </Link>
             )
           })}
+          {Array.from({ length: (7 - ((lead + days) % 7)) % 7 }, (_, i) => <div key={`t${i}`} className="bg-neutral-950" />)}
         </div>
       </div>
-      <p className="text-xs text-neutral-500 sm:hidden">칸 금액 단위는 만원이고, 줄 아래 숫자는 잔고입니다.</p>
+      <p className="text-xs text-neutral-500 sm:hidden">칸 금액 단위는 만원이고, 줄 아래 숫자는 잔고입니다. *는 정산일 임의 또는 서명 전입니다.</p>
       <section id={LIST} className="scroll-mt-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-neutral-100">
             {day ?? `${m}월 전체`} 안건별 입출금
             {day && <Link href={`${go(y, m)}#${LIST}`} className="ml-2 text-xs font-normal text-neutral-400 hover:text-neutral-200">월 전체 보기</Link>}
           </h3>
-          <SearchBox q={q} f={f} n={rows.length} total={day ? (byDay.get(day) ?? []).length : items.length} placeholder="안건, 크리에이터" anchor={LIST} />
+          <SearchBox q={q} f={f} n={rows.length} total={(day ? byDay.get(day) ?? [] : items).filter((x) => (!k || x.kind === k) && (!st || sk(x) === st)).length} placeholder="안건, 크리에이터" anchor={LIST} />
         </div>
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {([[undefined, '전체'], ['in', '입금'], ['out', '출금']] as const).map(([v, l]) => (
@@ -2157,7 +2167,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { ite
                 </div>
                 <div className="shrink-0 text-right">
                   <span className="block tabular-nums text-neutral-100">{x.kind === 'in' ? '+' : '−'}{won(x.krw)}</span>
-                  <span className="block text-xs text-neutral-400"><span style={x.state === 'late' ? { color: ALERT } : undefined}>{CAL_STATE[x.kind][x.state].replace(/\(.*\)/, '')}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></span>
+                  <span className="block text-xs text-neutral-400"><span style={x.state === 'late' ? { color: ALERT } : undefined}>{['guess', 'unsigned'].includes(x.state) ? CAL_STATE[x.kind][x.state] : CAL_STATE[x.kind][x.state].replace(/\(.*\)/, '')}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></span>
                 </div>
               </li>
             ))}
@@ -2167,12 +2177,12 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { ite
             </li>
           </ul>
           <div className="hidden sm:block">
-          <Table head={['날짜', '안건', '구분', '상태', '금액']} left={2}
+          <Table head={['날짜', '안건', '구분', '상태', '금액']} left={4} pin
             sort={{ keys: ['date', 'title', 'kind', 'state', 'krw'], cur: s, href: (v) => here({ s: v }) }}
             foot={
               <tr>
                 <td className={tdl} colSpan={2}>합계 {rows.length}건</td>
-                <td className={td}>{tin.n > 0 && <span className="block">입금 {tin.n}건</span>}{tout.n > 0 && <span className="block">출금 {tout.n}건</span>}</td>
+                <td className={tdl}>{tin.n > 0 && <span className="block">입금 {tin.n}건</span>}{tout.n > 0 && <span className="block">출금 {tout.n}건</span>}</td>
                 <td className={td} />
                 <td className={`${td} tabular-nums`}>{tin.n > 0 && <span className="block">{won(tin.krw)}</span>}{tout.n > 0 && <span className="block">{won(tout.krw)}</span>}</td>
               </tr>
@@ -2186,16 +2196,16 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st }: { ite
                   <CalTitle x={x} q={q} />
                   <CalSub x={x} q={q} />
                 </td>
-                <td className={td}>{x.kind === 'in' ? '입금' : '출금'}</td>
+                <td className={tdl}>{x.kind === 'in' ? '입금' : '출금'}</td>
                 {/* 상태 칸은 중립색, 예정일 지남만 빨강(261116 감사) */}
-                <td className={`${td} text-neutral-400`}><span style={x.state === 'late' ? { color: ALERT } : undefined}>{CAL_STATE[x.kind][x.state]}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></td>
+                <td className={`${tdl} whitespace-nowrap text-neutral-400`}><span style={x.state === 'late' ? { color: ALERT } : undefined}>{CAL_STATE[x.kind][x.state]}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></td>
                 <td className={td}>{won(x.krw)}</td>
               </tr>
             ))}
           </Table>
           </div>
         </>) : (
-          <p className="text-sm text-neutral-500">{f ? '찾는 안건이 없습니다.' : day ? '이 날짜에 입출금이 없습니다.' : '이 달에 입출금이 없습니다.'}</p>
+          <p className="text-sm text-neutral-500">{f ? '찾는 안건이 없습니다.' : k || st ? '고른 구분, 상태에 맞는 입출금이 없습니다.' : day ? '이 날짜에 입출금이 없습니다.' : '이 달에 입출금이 없습니다.'}</p>
         )}
       </section>
       <p className="text-xs text-neutral-500">

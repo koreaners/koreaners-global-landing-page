@@ -30,8 +30,8 @@ export function ongoingDeals(t: FunnelTrend | null): Deal[] | null {
 // 안건 칸: 노션 행 링크 + 유니크코드(계약 목록 링크). 진행 중 표와 정산 중 표가 같이 씀
 const dealCell = (x: { code: string; name: string; page_id?: string }) => (
   <td className={`${tdl} max-w-[26rem]`}>
-    {x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={`block truncate ${LINK}`} title={x.name}>{x.name || x.code}</a> : <span className="block truncate" title={x.name}>{x.name || x.code}</span>}
-    {x.code && <a href={`/admin/finance?tab=contracts&y=all&f=${encodeURIComponent(x.code)}`} className="block truncate text-[11px] text-neutral-500 hover:text-neutral-200 hover:underline" title="계약 목록에서 보기">{x.code}</a>}
+    {x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={`block truncate max-sm:max-w-[9rem] ${LINK}`} title={x.name}>{x.name || x.code}</a> : <span className="block truncate max-sm:max-w-[9rem]" title={x.name}>{x.name || x.code}</span>}
+    {x.code && <a href={`/admin/finance?tab=contracts&y=all&f=${encodeURIComponent(x.code)}`} className="block truncate text-[11px] text-neutral-500 max-sm:max-w-[9rem] hover:text-neutral-200 hover:underline" title="계약 목록에서 보기">{x.code}</a>}
   </td>
 )
 export const SETTLE = ['클라이언트 정산 중', '인플루언서 정산 중']
@@ -39,6 +39,7 @@ export const dealHeads = (x: Deal) => Math.round(x.heads || 1)
 export const needsFix = (x: Deal) => x.stale || x.nodate || x.unknown || !x.heads
 
 export function OngoingTab({ t }: { t: FunnelTrend | null }) {
+  if (!t) return <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못했습니다. 잠시 뒤 다시 열어 보십시오.</p>
   const deals = ongoingDeals(t)
   if (!deals) {
     return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">진행 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
@@ -89,6 +90,7 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
 
 /** 정산 중 안건 보기(인혁 261201 「정산 중은 따로 셈」): brain people.settle(261202 이후). 진행 중 안건과 따로 세고 리소스 게이지에도 넣지 않음 */
 export function SettleTab({ t }: { t: FunnelTrend | null }) {
+  if (!t) return <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못했습니다. 잠시 뒤 다시 열어 보십시오.</p>
   const settle = t?.people?.settle
   if (!settle) {
     return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">정산 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>

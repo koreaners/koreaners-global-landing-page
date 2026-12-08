@@ -950,6 +950,11 @@ export function payoutDue(p: Payout, byId: Map<string, Contract>, today: string)
 // 나감 due: 송금 가능(고객사 입금 끝남), wait: 대기(고객사 입금 전, 계약 입금 예정일로 잡은 날짜)
 export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string } // notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey)
 
+// 이미 나갔는지 모르는 행(출금 확인 필요)과 사람이 풀어야 하는 사유(계약서, 문서, 업로드, 계좌 등)로 막힌 대기, 송금 가능 행은
+// 자금 캘린더 출금 예정에서 뺌(보류처럼). 고객사 입금, 송금 예정일만 기다리는 대기는 그대로. 사유가 지워지면 다시 잡힘
+// 모인 만료는 재신청을 기다리는 행이라 그대로 둠. 캘린더 출금 예정 카드가 같은 판정으로 뺀 건수, 금액을 셈
+export const calBlocked = (p: Payout) => p.status !== DONE && (p.blocked.includes('출금 확인 필요') || ((p.status === '대기' || p.status === '송금 가능') && p.blocked.some((b) => b !== '수금 미완료' && b !== '송금 예정일 전' && b !== '모인 만료')))
+
 /** 자금 캘린더: 그 달(YYYY-MM)의 들어온 돈, 들어올 돈(입금 예정일), 나간 돈, 나갈 돈(지급 예정일). 기간 필터와 무관하게 전체 행에서 고름.
  * 들어옴은 inflows(합계 칸, 부가세 포함, 영세율과 엔화는 공급가와 같음, 은행 원장 일부 입금은 그 은행 입금일에 따로, 회차 줄은 그만큼 뺀 남은 금액, 수출바우처는 기관 공급가와 고객사 부가세 줄).
  * 합계가 비면 공급가로 대신하고 표시. 나감은 실지급액(3.3% 공제 뒤, 세금계산서 VAT 별도는 부가세 더함). VAT 칸이 빈 세금계산서 행은 그대로 두고 표시 */
@@ -969,11 +974,7 @@ export function calendarMonth(contracts: Contract[], payouts: Payout[], r: Rates
     }
   }
   for (const p of payouts) {
-    // 이미 나갔는지 모르는 행(출금 확인 필요)과 사람이 풀어야 하는 사유(계약서, 문서, 업로드, 계좌 등)로 막힌 대기, 송금 가능 행은
-    // 출금 예정에서 뺌(보류처럼, 인혁 261117). 고객사 입금, 송금 예정일만 기다리는 대기는 그대로. 사유가 지워지면 다시 잡힘
-    // 모인 만료는 재신청을 기다리는 행이라 그대로 둠(11/20 재진행 17건)
-    const humanBlock = p.blocked.some((b) => b !== '수금 미완료' && b !== '송금 예정일 전' && b !== '모인 만료')
-    if (p.status !== DONE && (p.blocked.includes('출금 확인 필요') || ((p.status === '대기' || p.status === '송금 가능') && humanBlock))) continue
+    if (calBlocked(p)) continue
     const date = payoutDue(p, byId, today)
     if (!date?.startsWith(ym)) continue
     const c = p.contractId ? byId.get(p.contractId) : undefined

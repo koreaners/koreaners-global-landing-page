@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { REPORTS_BUCKET, TREND_KEY, parseReportKey, type FunnelTrend, type WeeklyReport } from '@/lib/reports'
 import { TrendChart, type TrendPoint } from './charts'
 import { COLOR } from './colors'
-import { at, Info, won2 } from './ui'
+import { at, eok2, Info, won2 } from './ui'
 import { Dot, Goal, SignalLegend, SignalTable, goal, plain, split, type Row } from './signal-table'
 
 // 재무 탭 「하이라키」(탭 키 funnel 유지, 마감 달 손익 지도)와 「팀별 관리지표」(탭 키 teams, 이번 달 진도). 구 지표 모니터링을 대상별로 나눔(261130): brain-weekly 가 주간 리포트 신호등과 같은 계산으로 올린 월별 값(설계: 볼트 work/261028-정리-퍼널신호등-지표)
@@ -20,7 +20,7 @@ function Stats({ rows, title }: { rows: Row[]; title: string }) {
   if (!rows.length) return <div className="min-h-[3.75rem]" /> // 신호등 줄이 없는 카드도 같은 높이를 비워 차트 시작선을 맞춤
   const one = rows.length === 1 && rows[0].label === title
   return (
-    <div className={`grid min-h-[3.75rem] content-start gap-x-4 gap-y-3 ${one ? '' : 'grid-cols-2'}`}>
+    <div className={`grid min-h-[3.75rem] content-start gap-x-4 gap-y-3 ${rows.length > 1 ? 'grid-cols-2' : ''}`}>
       {rows.map((r) => {
         const [big, sub] = split(r.value)
         const [t, tail] = goal(r.target)
@@ -98,7 +98,7 @@ const rowOf = (by: Map<string, Row>, l: string) => by.get(l) ?? by.get(OLD_LABEL
 // 액션의 「지표 칸」이 이 줄 것인가: 이름이 같거나, 경로별 줄(「수주율: 아웃바운드 영업」)의 앞 이름(「수주율」)
 const actOn = (label: string) => (a: Act) => a.box === label || label.startsWith(`${a.box}:`) || label.startsWith(`${a.box}(`)
 
-function TeamLights({ rows, acts = [] }: { rows: Row[]; acts?: Act[] }) {
+function TeamLights({ rows, acts = [], failed }: { rows: Row[]; acts?: Act[]; failed?: boolean }) {
   const by = new Map(rows.map((r) => [r.label, r]))
   return (
     <section id="t-lights" className="scroll-mt-6 rounded-xl border border-neutral-800 bg-neutral-900">
@@ -113,7 +113,7 @@ function TeamLights({ rows, acts = [] }: { rows: Row[]; acts?: Act[] }) {
         <SignalTable groups={TEAMS.map(([team, items]) => [team, items.map(([code, label]) => {
           const row = rowOf(by, label)
           return { code, label, row, badge: <ActBadge acts={acts.filter(actOn(label))} red={row?.light === 'red'} /> }
-        })])} missing="다음 주간 리포트부터" />
+        })])} missing={failed ? '주간 리포트를 읽지 못했습니다' : '다음 주간 리포트부터'} />
       </div>
     </section>
   )
@@ -221,7 +221,7 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
   const tip = [r?.define && `정의: ${r.define}`, r?.imply && `함의: ${r.imply}`, r?.note && `기준: ${r.note}`].filter(Boolean).join('\n')
   const right = b.col >= 3 ? 'right' : 'left'
   const pre = !!r && r.value == null // 정본 전 달의 정본 칸: 숫자, 목표 대신 「n월 정본 전」
-  const [t, tail] = pre ? ['', ''] : goal(r?.target)
+  const [t, tail] = pre || none(r) ? ['', ''] : goal(r?.target)
   return (
     // 높이 h 는 최소값: 좁은 폭(1280 창 칸 폭 약 150px)에서 「실제 / 목표」가 두 줄이 되면 칸이 늘어남(고정 높이였을 땐 overflow 줄이 눌려 겹침, 261130).
     // 높이 0 줄(top = cy)에서 세로 가운데 맞춤이라 늘어나도 선이 칸 가운데에 닿음. transform 은 ⓘ 말풍선을 이웃 칸 밑에 가둬 안 씀
@@ -239,7 +239,7 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs }: { b: MapBox; r
         {pre ? <span className="text-sm font-normal text-neutral-500">{cur}월 정본 전</span> : none(r) ? <span className="text-sm font-normal text-neutral-500">값 없음</span> : split(r!.value)[0]}
         {t && <>{' '}<Goal t={t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음) */}
       </p>
-      <p className="text-xs text-neutral-500">{t ? tail || ' ' : pre ? ' ' : '목표 없음(참고 값)'}</p>
+      <p className="text-xs text-neutral-500">{t ? tail || ' ' : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
       {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">{PARTIAL}</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
       <p className="flex items-center gap-1.5 text-xs text-neutral-600">
@@ -270,8 +270,8 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
   const sales = by.get('매출(계약 단위)') // 공헌이익 칸 아래 한 줄(인혁 261203 「매출도 있어야」), 칸은 노션 구조도 그대로
   // 공헌이익 쪽 금액 칸은 전부 계약 단위가 큰 숫자(인혁 261123: 현금 공헌이익 − 고정비가 영업이익과 안 맞아 노이즈), 통장 기준은 영업이익 칸 참고 한 줄
   const real = (b: MapBox) => {
-    const k = `${b.label}(계약 단위)`
-    return CB_BOX.includes(b.label) && by.get(k) && !none(by.get(k)) ? { ...b, label: k, book: true } : b // 계약 단위 줄은 추이 파일 tree
+    const cb = by.get(`${b.label}(계약 단위)`) // 계약 단위 줄은 추이 파일 tree. 값이 없어도 현금 줄도 비면 계약 단위 칸으로(「값 없음」)
+    return CB_BOX.includes(b.label) && cb && (!none(cb) || none(by.get(b.label))) ? { ...b, label: `${b.label}(계약 단위)`, book: true } : b
   }
   const red = BOXES.filter((b) => by.get(real(b).label)?.light === 'red').map((b) => b.label)
   // 빨간 1열 칸의 앞 단계(261207): 같은 슬롯 팀 상자 줄들의 색. 줄 안 경로가 여럿이면 가장 나쁜 색
@@ -295,7 +295,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
           하이라키 지도
           <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라 왼쪽 팀 지표(이번 달 값은 팀별 관리지표 탭)로 가면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선(조직 안정 뒤 2분기 시작 무렵부터, 12/7 보류)\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약일 기준(계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 마감 달 한 달 값입니다. +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
         </h2>
-        <p className="text-sm text-neutral-300">{red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
+        <p className="text-sm text-neutral-300">{upto ? '진행 중인 달이라 색 판정 안 함' : red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
         <SignalLegend className="sm:ml-auto" />
       </div>
       {/* 월 선택: 재무 탭 공통 y, m 쿼리. tree_months 의 달, 진행 중인 달은 「(m/d까지)」. 그 달 지도와 전달 비교, 그 달 액션 */}
@@ -304,7 +304,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
           <Link key={m} href={`/admin/finance?tab=funnel&y=${m.slice(0, 4)}&m=${+m.slice(5)}`}
             className={`rounded-md px-2.5 py-1 ${m === sel.month ? 'bg-neutral-800 font-semibold text-neutral-50' : 'text-neutral-400 hover:bg-neutral-800/60 hover:text-neutral-200'}`}>{mo(m)}{meta?.[m]?.upto ? ` (${md(meta[m]!.upto!)}까지)` : ''}</Link>
         ))}
-        {missing && <span className="ml-2 text-neutral-500">{mo(missing)} 자료가 없어 {mo(sel.month)}을 보여 줍니다</span>}
+        {missing && <span className="ml-2 text-neutral-500">{missing.slice(0, 4)}년 {mo(missing)} 자료가 없어 {mo(sel.month)}을 보여 줍니다</span>}
         {upto && <span className="ml-2 text-neutral-500">{mo(sel.month)}은 {+sel.month.slice(5)}/1~{md(upto)} 진도입니다. 금액 칸은 월 목표와 비교하지 않습니다</span>}
         <a href={ACT_URL} target="_blank" rel="noreferrer" className="ml-auto text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline">액션 기록하기(노션)</a>
       </div>
@@ -399,7 +399,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
   )
 }
 
-const CB_TIMING = '공헌이익은 계약일 기준: 계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약마다 붙은 크리에이터 지급을 송금 시점과 관계없이 모두 원가로 잡음(보류 제외, 아마네님 통과 매출 제외). 최근 달은 지급이 덜 붙어 실제보다 좋게 나올 수 있음. 주황 선은 그 달까지 3개월을 합쳐 낸 값'
+const CB_TIMING = '공헌이익은 계약일 기준: 계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약마다 붙은 크리에이터 지급을 송금 시점과 관계없이 모두 원가로 잡음(보류 제외, 통과 매출 제외). 최근 달은 지급이 덜 붙어 실제보다 좋게 나올 수 있음. 주황 선은 그 달까지 3개월을 합쳐 낸 값(건당 값은 3개월 평균)'
 
 /** 주간 잡이 올린 추이 파일(version 1만). 없거나 못 읽으면 null. 재무 담당자 탭도 이 파일의 deal_owner, people, actions 를 읽음 */
 export async function readTrend(): Promise<FunnelTrend | null> {
@@ -417,18 +417,26 @@ export async function readTrend(): Promise<FunnelTrend | null> {
 // 주간 보고서 파일 목록과 신호등 줄 읽기. 신호등은 가장 최근 보고서에서, 못 읽으면 빈 줄(신호등 없이 차트만)
 async function reports() {
   const supabase = await createClient()
-  const { data: files } = await supabase.storage.from(REPORTS_BUCKET).list('', { sortBy: { column: 'name', order: 'desc' } })
+  const { data: files, error } = await supabase.storage.from(REPORTS_BUCKET).list('', { limit: 1000, sortBy: { column: 'name', order: 'desc' } })
+  let bad = !!error // 목록이나 파일을 못 읽음: 「다음 주간 리포트부터」 대신 읽기 실패로 표시
   const keys = (files ?? []).map((f) => f.name).filter((n) => parseReportKey(n)).sort()
-  const load = async (key?: string): Promise<Row[]> => {
-    if (!key) return []
+  const read = async (key: string): Promise<Row[]> => {
     try {
-      const { data: r } = await supabase.storage.from(REPORTS_BUCKET).download(key)
+      const { data: r, error: e } = await supabase.storage.from(REPORTS_BUCKET).download(key)
+      if (e) bad = true
       return r ? ((JSON.parse(await r.text()) as WeeklyReport).funnel?.rows ?? []) : []
     } catch {
+      bad = true
       return []
     }
   }
-  return { keys, latest: keys.at(-1), load }
+  const memo = new Map<string, Promise<Row[]>>() // 기본 화면은 최신 보고서와 지도 달 보고서가 같은 파일
+  const load = (key?: string): Promise<Row[]> => {
+    if (!key) return Promise.resolve([])
+    if (!memo.has(key)) memo.set(key, read(key))
+    return memo.get(key)!
+  }
+  return { keys, latest: keys.at(-1), load, failed: () => bad }
 }
 
 // 월 축 점: 이번 달이 진행 중이면 툴팁 머리에 「(m/d까지)」
@@ -445,13 +453,15 @@ function ptsOf(t: FunnelTrend) {
 // 자금 캘린더 탭 아래 「입금, 송금」 추이(현금 축이라 지표 모니터링의 손익 지도와 분리, 261130)
 export async function CashTrend() {
   const t = await readTrend().catch(() => null)
-  if (!t) return null
+  if (!t) return <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 입금, 송금 추이를 숨겼습니다.</p>
   const { latest, load } = await reports()
   const rows = await load(latest)
   const pick = (...labels: string[]) => labels.flatMap((l) => rows.filter((r) => r.label === l))
   const { pts } = ptsOf(t)
+  // 송금 처리율 머리 값은 보고서 줄이 건수라 마지막 달 %를 괄호로 붙임(split 이 괄호 안을 큰 값으로)
+  const head = pick('기한 내 회수율', '송금 처리율').map((r) => r.label === '송금 처리율' && t.remit.k.at(-1) ? { ...r, value: `${r.value} (${rate(t.remit.a.at(-1)!, t.remit.k.at(-1)!)!.toFixed(1)}%)` } : r)
   return (
-    <Panel title="입금, 송금 추이" rows={pick('기한 내 회수율', '송금 처리율')} note="기한 내 회수율: 입금 예정일이 그 달인 회차의 공급가 중 예정일까지 들어온 금액. 송금 처리율: 그 달 말일 기준, 고객 전액 입금 뒤 30일 지난 지급(그 앞 90일) 중 송금 완료">
+    <Panel title={`입금, 송금 추이${t.months.length ? ` (${+t.months.at(-1)!.slice(5)}월까지)` : ''}`} rows={head} note="기한 내 회수율: 입금 예정일이 그 달인 회차의 공급가 중 예정일까지 들어온 금액. 송금 처리율: 그 달 말일 기준, 고객 전액 입금 뒤 30일 지난 지급(그 앞 90일) 중 송금 완료">
       <TrendChart
         unit="%"
         goal={100}
@@ -471,18 +481,18 @@ export async function CashTrend() {
 // view: funnel = 하이라키(경영진, 마감 달), teams = 팀별 관리지표(팀장, 이번 달 진도). 같은 추이 파일과 같은 보고서 줄을 읽고 화면만 나눔
 export async function FunnelTrendTab({ y, m, view = 'funnel' }: { y?: string; m?: string; view?: 'funnel' | 'teams' } = {}) {
   const t = await readTrend()
-  if (!t) return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">지표 파일이 아직 없습니다. 주간 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
-  const { keys, latest, load } = await reports()
+  if (!t) return <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">지표 파일을 읽지 못했습니다. 잠시 뒤 다시 열어 보십시오.</p>
+  const { keys, latest, load, failed } = await reports()
   const rows = await load(latest)
   // 지도 달: tree_months 의 달(261202부터 정본 전 달과 진행 중인 달도, tree_meta 로 구분). 값은 그 달 정본 + 그 달에 시작한 마지막 주간 보고서(퍼널은 그 주 월요일의 달)
   const lastOf = (mm: string) => keys.filter((k) => parseReportKey(k)!.start.slice(0, 7) === mm).at(-1)
   const months = Object.keys(t.tree_months ?? {}).sort()
   const done = months.filter((mm) => !t.tree_meta?.[mm]?.upto).at(-1) ?? months.at(-1) // 기본은 끝난 달(진행 중인 달은 버튼으로만)
-  const want = y && m ? `${y}-${m.padStart(2, '0')}` : done
+  const want = y && /^\d{4}$/.test(y) && m && /^(?:[1-9]|1[0-2])$/.test(m) ? `${y}-${m.padStart(2, '0')}` : done
   const selM = months.includes(want!) ? want! : done
   const mapOf = async (mm: string): Promise<MapMonth> => ({ month: mm, rows: await load(lastOf(mm)), tree: t.tree_months![mm] })
   const map = view === 'funnel' && selM ? { sel: await mapOf(selM), months, missing: want !== selM ? want : undefined, actions: t.actions?.[selM] ?? [], meta: t.tree_meta } : null
-  return <FunnelTrendView t={t} rows={rows} map={map} view={view} period={latest ? parseReportKey(latest)!.title.replace('주간 경영 리포트 ', '') : null} />
+  return <FunnelTrendView t={t} rows={rows} map={map} view={view} failed={failed()} period={latest ? parseReportKey(latest)!.title.replace('주간 경영 리포트 ', '') : null} />
 }
 
 // 지난주 약속(고위드 「숫자로 일하는 방법」 반영, 261207): 매주 노랑, 빨강 지표마다 팀 과업을 완료일과 함께 적고 다음 주에 이행을 확인.
@@ -548,13 +558,13 @@ function Pace({ rows, upto }: { rows: Row[]; upto?: string }) {
     <section className="rounded-xl border border-neutral-800 bg-neutral-900 px-5 py-3.5">
       <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-neutral-200">
         {parts.join(' ')}
-        <Info text={'이번 달 누적, 목표는 월 목표를 경과일로 나눈 값. 안건은 계약 기준일의 달로 셉니다(하이라키 탭 안건 수와 같은 기준, 하이라키는 아마네님 통과 매출을 뺌). 지표별 값은 아래 표'} />
+        <Info text={'이번 달 누적, 목표는 월 목표를 경과일로 나눈 값. 안건은 계약 기준일의 달로 셉니다(하이라키 탭 안건 수와 같은 기준, 하이라키는 통과 매출을 뺌). 지표별 값은 아래 표'} />
       </p>
     </section>
   )
 }
 
-export function FunnelTrendView({ t, rows = [], period = null, map = null, view = 'funnel' }: { t: FunnelTrend; rows?: Row[]; period?: string | null; map?: React.ComponentProps<typeof HierarchyMap> | null; view?: 'funnel' | 'teams' }) {
+export function FunnelTrendView({ t, rows = [], period = null, map = null, view = 'funnel', failed = false }: { t: FunnelTrend; rows?: Row[]; period?: string | null; map?: React.ComponentProps<typeof HierarchyMap> | null; view?: 'funnel' | 'teams'; failed?: boolean }) {
   const teams = view === 'teams'
   const pick = (...labels: string[]) => labels.flatMap((l) => rows.filter((r) => r.label === l))
   // 하이라키 차트 머리 값은 지도에서 고른 달(261204): 최신 보고서 줄이 그 달 값이면 그대로, 아니면 그 달 tree_months 줄(계약 단위 우선, 차트 선과 같은 기준). 진행 중인 달과 줄 없는 지표는 비움
@@ -575,7 +585,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
       <TrendChart
         unit={h.unit}
         goal={h.unit === '%' ? h.goal * 100 : h.goal}
-        series={[{ key: 'v', name: h.adj ? '그 달' : h.label, color: C1, kind: 'line' }, ...(h.adj ? [{ key: 'a', name: h.label === '매출' ? '3개월 평균' : '3개월 합', color: C2, kind: 'line' as const }] : [])]}
+        series={[{ key: 'v', name: h.adj ? '그 달' : h.label, color: C1, kind: 'line' }, ...(h.adj ? [{ key: 'a', name: h.unit === '원' ? '3개월 평균' : '3개월 합', color: C2, kind: 'line' as const }] : [])]}
         data={pts((i) => {
           const f = (x: number | null | undefined) => (x == null ? null : h.unit === '%' ? x * 100 : x)
           return { v: f(h.v[i]), a: f(h.adj?.[i]) }
@@ -600,6 +610,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
           {teams && period && <span>신호등: {period} 주간 집계</span>}
           <span>{at(t.generated_at)} 계산{teams && !closed ? `, 이번 달은 ${t.today}까지` : ''}</span>
           <span>매일 아침 갱신(화~일 06:50, 월 07:00)</span>
+          {failed && <span className="text-red-400">주간 리포트를 읽지 못해 신호등 값이 비었습니다</span>}
         </p>
       </div>
 
@@ -610,7 +621,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
       {/* 공헌이익률은 옛 보고서에 줄이 없어(261117 전 이름 변동비율) 정본 칸 값으로. 보고서 줄이 있으면 그쪽이 이김 */}
       {teams && <Promises t={t} />}
 
-      {teams && <TeamLights rows={[...(t.tree ?? []), ...rows]} acts={[...new Set([t.today.slice(0, 7), t.generated_at.slice(0, 7)])].flatMap((k) => t.actions?.[k] ?? [])} />}{/* 표 값의 달 + 생성 달(월초 주에 이번 달 완료일 액션도) */}
+      {teams && <TeamLights rows={[...(t.tree ?? []), ...rows]} failed={failed} acts={[...new Set([t.today.slice(0, 7), t.generated_at.slice(0, 7)])].flatMap((k) => t.actions?.[k] ?? [])} />}{/* 표 값의 달 + 생성 달(월초 주에 이번 달 완료일 액션도) */}
 
       {/* 차트는 지도 순서. 하이라키: 결과(고정비 ÷ 공헌이익) → 구성요소(인건비, 안건당 공헌이익, 인당 매출, 기타 고정비). 팀별 관리지표: 안건, 재계약 금액, 리드, 수주율.
           지도 칸을 누르면 해당 차트로(CHART_OF, 다른 탭 차트는 그 탭 주소로). 입금, 송금(현금 축)은 자금 캘린더 탭(CashTrend). lg 부터 한 줄에 두 장(인혁 261130) */}
@@ -618,7 +629,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         {!teams && (t.health ? <>{H(order[0])}{H(order[1])}</> : (
           <p className="col-span-full text-sm text-neutral-500">월간파이낸스 정본 읽기 실패로 건전성 추이가 없습니다.</p>
         ))}
-        {teams && <Panel id="c-deals" title="안건 수" href="/admin/finance?tab=contracts" rows={pick('안건 수')} note={`계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)의 달. 목표 ${d.goal}건은 신규 ${+(d.goal - d.repeat_goal).toFixed(1)}건과 재계약 ${d.repeat_goal}건(4~9월 평균 유지 가정)`}>
+        {teams && <Panel id="c-deals" title="안건 수" href={`/admin/finance?tab=contracts&y=${t.today.slice(0, 4)}&m=${+t.today.slice(5, 7)}&b=contract`} rows={pick('안건 수')} note={`계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)의 달. 목표 ${d.goal}건은 신규 ${+(d.goal - d.repeat_goal).toFixed(1)}건과 재계약 ${d.repeat_goal}건(4~9월 평균 유지 가정)`}>
           <TrendChart
             unit="건"
             goal={d.goal}
@@ -630,7 +641,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
           />
         </Panel>}
         {teams && d.repeat_amt && (
-          <Panel id="c-repeat" title="재계약 금액" rows={pick('재계약 금액', '재계약 금액 배수')} note={`재계약(전에 계약한 법인의 추가 계약)의 공급가 합. 목표 ${won2(d.repeat_amt_goal ?? 0)}은 4~9월 평균 유지 가정. 배수는 같은 법인 바로 앞 계약 대비`}>
+          <Panel id="c-repeat" title="재계약 금액" rows={pick('재계약 금액', '재계약 금액 배수')} note={`재계약(전에 계약한 법인의 추가 계약)의 공급가 합. 목표 ${eok2(d.repeat_amt_goal ?? 0)}은 4~9월 평균 유지 가정. 배수는 같은 법인 바로 앞 계약 대비`}>
             <TrendChart
               unit="원"
               goal={d.repeat_amt_goal}

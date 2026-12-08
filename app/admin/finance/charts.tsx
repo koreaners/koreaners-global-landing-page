@@ -97,7 +97,7 @@ export function TrendChart({ data, series, unit, goal }: { data: TrendPoint[]; s
           {goal != null && (
             <span className="inline-flex items-center gap-1.5">
               <i className="block w-3 border-t border-dashed border-neutral-500" />
-              목표 {fmt(goal)}
+              목표 {unit === '원' && goal >= 1e8 ? `${+(goal / 1e8).toFixed(2)}억` : unit === '%' ? `${Math.round(goal)}%` : fmt(goal)}
             </span>
           )}
         </div>
