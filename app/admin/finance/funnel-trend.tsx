@@ -399,7 +399,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
   )
 }
 
-const CB_TIMING = '공헌이익은 계약일 기준: 계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약마다 붙은 크리에이터 지급을 송금 시점과 관계없이 모두 원가로 잡음(보류 제외, 통과 매출 제외). 최근 달은 지급이 덜 붙어 실제보다 좋게 나올 수 있음. 주황 선은 그 달까지 3개월을 합쳐 낸 값(건당 값은 3개월 평균)'
+const CB_TIMING = '공헌이익은 계약일 기준: 계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약마다 붙은 크리에이터 지급을 송금 시점과 관계없이 모두 원가로 잡음(보류 제외, 통과 매출 제외). 최근 달은 지급이 덜 붙어 실제보다 좋게 나올 수 있음. 주황 선은 그 달까지 3개월을 합쳐 낸 값'
 
 /** 주간 잡이 올린 추이 파일(version 1만). 없거나 못 읽으면 null. 재무 담당자 탭도 이 파일의 deal_owner, people, actions 를 읽음 */
 export async function readTrend(): Promise<FunnelTrend | null> {
@@ -458,8 +458,11 @@ export async function CashTrend() {
   const rows = await load(latest)
   const pick = (...labels: string[]) => labels.flatMap((l) => rows.filter((r) => r.label === l))
   const { pts } = ptsOf(t)
-  // 송금 처리율 머리 값은 보고서 줄이 건수라 마지막 달 %를 괄호로 붙임(split 이 괄호 안을 큰 값으로)
-  const head = pick('기한 내 회수율', '송금 처리율').map((r) => r.label === '송금 처리율' && t.remit.k.at(-1) ? { ...r, value: `${r.value} (${rate(t.remit.a.at(-1)!, t.remit.k.at(-1)!)!.toFixed(1)}%)` } : r)
+  // 송금 처리율 머리 값은 보고서 줄이 건수라 같은 줄의 건수로 %를 괄호로 붙임(split 이 괄호 안을 큰 값으로). 추이 파일은 매일 다시 올라가 보고서와 시점이 달라 섞지 않음
+  const head = pick('기한 내 회수율', '송금 처리율').map((r) => {
+    const [, a, k] = (r.label === '송금 처리율' && /^(\d+)\/(\d+)건$/.exec(r.value ?? '')) || []
+    return a && +k ? { ...r, value: `${r.value} (${rate(+a, +k)!.toFixed(1)}%)` } : r
+  })
   return (
     <Panel title={`입금, 송금 추이${t.months.length ? ` (${+t.months.at(-1)!.slice(5)}월까지)` : ''}`} rows={head} note="기한 내 회수율: 입금 예정일이 그 달인 회차의 공급가 중 예정일까지 들어온 금액. 송금 처리율: 그 달 말일 기준, 고객 전액 입금 뒤 30일 지난 지급(그 앞 90일) 중 송금 완료">
       <TrendChart
@@ -488,7 +491,7 @@ export async function FunnelTrendTab({ y, m, view = 'funnel' }: { y?: string; m?
   const lastOf = (mm: string) => keys.filter((k) => parseReportKey(k)!.start.slice(0, 7) === mm).at(-1)
   const months = Object.keys(t.tree_months ?? {}).sort()
   const done = months.filter((mm) => !t.tree_meta?.[mm]?.upto).at(-1) ?? months.at(-1) // 기본은 끝난 달(진행 중인 달은 버튼으로만)
-  const want = y && /^\d{4}$/.test(y) && m && /^(?:[1-9]|1[0-2])$/.test(m) ? `${y}-${m.padStart(2, '0')}` : done
+  const want = y && /^\d{4}$/.test(y) && m && /^(?:0?[1-9]|1[0-2])$/.test(m) ? `${y}-${m.padStart(2, '0')}` : done
   const selM = months.includes(want!) ? want! : done
   const mapOf = async (mm: string): Promise<MapMonth> => ({ month: mm, rows: await load(lastOf(mm)), tree: t.tree_months![mm] })
   const map = view === 'funnel' && selM ? { sel: await mapOf(selM), months, missing: want !== selM ? want : undefined, actions: t.actions?.[selM] ?? [], meta: t.tree_meta } : null
@@ -581,7 +584,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
   const leads = t.leads ? Object.entries(t.leads) : null
   // 건전성 차트 한 장(지도 순서대로 골라 씀)
   const hp = (h: NonNullable<FunnelTrend['health']>[number]) => (
-    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? selTree.filter((r) => r.label === '매출(계약 단위)') : pickSel(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약의 공급가 합, 통과 매출 뺌. 지도 매출 줄과 같은 값' : h.label === '안건당 공헌이익' ? '계약일 기준' : '공헌이익은 계약일 기준, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? CB_TIMING : undefined}>
+    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? selTree.filter((r) => r.label === '매출(계약 단위)') : pickSel(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약의 공급가 합, 통과 매출 뺌. 지도 매출 줄과 같은 값' : h.label === '안건당 공헌이익' ? '계약일 기준' : '공헌이익은 계약일 기준, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? `${CB_TIMING}${h.label === '안건당 공헌이익' ? '(건당 값은 3개월 평균)' : ''}` : undefined}>
       <TrendChart
         unit={h.unit}
         goal={h.unit === '%' ? h.goal * 100 : h.goal}
