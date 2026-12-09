@@ -11,6 +11,7 @@ import { BAND_TEXT, BAND_TONE, ladderSets } from './reverse-sets'
 import { AutoSort, SortBody, SortHead } from './auto-sort'
 import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
+import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
 import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
@@ -46,9 +47,9 @@ type Search = { tab?: string; y?: string; m?: string; sel?: string; b?: string; 
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search // 같은 키가 반복된 주소(?s=a&s=b)는 Next가 배열로 넘김: 첫 값만
-  // receivables 역할(경영지원 미수 확인용)은 주소의 tab 값과 무관하게 미수 탭만 본다. proxy는 경로만 막으므로 탭은 여기서 고정
-  const only = (await adminRole()) === 'receivables'
-  const tab: Tab = only ? 'receivables' : ((TABS.find(([k]) => k === sp.tab)?.[0] ?? 'summary') as Tab)
+  // 탭 고정 역할(lib/admin-gate.ts PINNED: 미수, 크리에이터)은 주소의 tab 값과 무관하게 그 탭만 본다. proxy는 경로만 막으므로 탭은 여기서 고정
+  const only = pinnedTab(await adminRole()) as Tab | null
+  const tab: Tab = only ?? ((TABS.find(([k]) => k === sp.tab)?.[0] ?? 'summary') as Tab)
   if (tab === 'funnel' || tab === 'teams') return <FunnelTrendTab y={sp.y} m={sp.m} view={tab} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
   if (tab === 'ongoing') {
     const t = await readTrend().catch(() => null)
