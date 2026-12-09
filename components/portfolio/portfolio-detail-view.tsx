@@ -139,7 +139,7 @@ export function PortfolioDetailView({ portfolio, otherPortfolios }: PortfolioDet
             <div className="mt-8 text-center">
               <Link href="/portfolio" className="inline-block">
                 <Button
-                  className="px-12 py-6 text-lg font-bold rounded-[var(--radius-sm)] gradient-warm text-white hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+                  className="px-12 py-6 text-lg font-bold rounded-[var(--radius-sm)] gradient-warm text-[#1C1917] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
                 >
                   {t('portfolioViewAll')}
                 </Button>

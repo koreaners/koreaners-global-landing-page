@@ -160,7 +160,7 @@ export function CreatorTrackSection({
                 </a>
                 <Button
                   onClick={() => onSelectTrack("exclusive")}
-                  className="w-full h-12 px-8 text-base font-bold gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+                  className="w-full h-12 px-8 text-base font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
                 >
                   {locale === "ja" ? "合流申し込む" : "합류 신청하기"}
                 </Button>
@@ -262,7 +262,7 @@ export function CreatorTrackSection({
                 </a>
                 <Button
                   onClick={() => onSelectTrack("partner")}
-                  className="w-full h-12 px-8 text-base font-bold gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+                  className="w-full h-12 px-8 text-base font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
                 >
                   {locale === "ja" ? "合流申し込む" : "합류 신청하기"}
                 </Button>
@@ -319,7 +319,7 @@ export function CreatorTrackSection({
             <div className="pt-6 border-t border-border">
               <Link
                 href="/tripbridge/creator"
-                className="w-full h-12 px-8 text-base font-bold gradient-warm text-white rounded-[var(--radius-sm)] inline-flex items-center justify-center hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+                className="w-full h-12 px-8 text-base font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] inline-flex items-center justify-center hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
               >
                 {t("creatorTrackTripbridgeCta")}
               </Link>

@@ -9,9 +9,9 @@ import { CheckCircle2, ChevronDown, Loader2 } from "lucide-react";
 
 // footer-cta.tsx (문의 폼) 와 같은 필드·라벨·체크박스·버튼 스타일 (내보내지 않는 상수라 복사)
 const FIELD =
-  "w-full bg-surface-2 rounded-[var(--radius-sm)] text-white px-4 py-3 border border-white/10 transition-all duration-300 outline-none placeholder:text-white/20 focus:ring-1 focus:ring-[#FF4500]/30 focus:border-[#FF4500]";
+  "w-full bg-surface-2 rounded-[var(--radius-sm)] text-white px-4 py-3 border border-white/10 transition-all duration-300 outline-none placeholder:text-white/50 focus:ring-1 focus:ring-[#FF4500]/30 focus:border-[#FF4500]";
 const LABEL = "block text-xs uppercase tracking-wider text-white/60 mb-2";
-const HINT = "mt-1.5 text-xs text-white/30";
+const HINT = "mt-1.5 text-xs text-white/50";
 const CHECKBOX =
   "w-5 h-5 rounded-[var(--radius-sm)] border-2 border-white/30 bg-transparent checked:bg-white checked:border-white focus:ring-2 focus:ring-white transition-all cursor-pointer shrink-0";
 // 선택지는 입력칸과 같은 면·테두리, 선택 시 포커스 색
@@ -207,7 +207,7 @@ export default function BriefForm() {
           className="absolute! [mask-image:linear-gradient(to_bottom,black_35%,transparent_100%)]"
         />
         <div className="relative z-10 max-w-3xl mx-auto">
-          <p className="inline-block rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[#FF4500] bg-white/10 mb-6">
+          <p className="inline-block rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[#FF8A5C] bg-white/10 mb-6">
             Brand Brief
           </p>
           <h1 className="heading-kr font-display font-bold uppercase text-4xl md:text-5xl leading-[1.05] text-[var(--foreground)] mb-6">
@@ -309,7 +309,7 @@ export default function BriefForm() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex-1 gradient-warm text-white py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+                    className="flex-1 gradient-warm text-[#1C1917] py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                   >
                     <span className="flex items-center justify-center gap-2">
                       {submitting && <Loader2 className="h-4 w-4 animate-spin" />}

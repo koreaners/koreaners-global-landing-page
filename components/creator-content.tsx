@@ -272,7 +272,7 @@ function CreatorContent() {
             )}
             <Button
               onClick={() => setApplyModalOpen(true)}
-              className="group px-12 py-5 text-lg font-bold uppercase tracking-wider gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+              className="group px-12 py-5 text-lg font-bold uppercase tracking-wider gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
             >
               {locale === "ja" ? "合流する" : "합류하기"}
             </Button>
@@ -462,7 +462,7 @@ function CreatorContent() {
                                 onClick={() => router.push(`/creator?page=${page}`)}
                                 className={`min-w-[44px] ${
                                   page === currentPage
-                                    ? "gradient-warm text-white hover:opacity-90"
+                                    ? "gradient-warm text-[#1C1917] hover:opacity-90"
                                     : "border-border bg-card text-white hover:bg-white/10 hover:text-white hover:border-border"
                                 }`}
                               >
@@ -885,7 +885,7 @@ function CreatorContent() {
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting
                     ? t("formSubmitting")
@@ -932,7 +932,7 @@ function CreatorContent() {
                   track_type: "exclusive",
                 });
               }}
-              className="w-full sm:w-auto px-8 font-bold gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+              className="w-full sm:w-auto px-8 font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
             >
               {t("dialogConfirm")}
             </Button>

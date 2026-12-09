@@ -135,7 +135,7 @@ function BlogContent({ initialPosts, currentPage }: BlogContentProps) {
                             href={`/blog?page=${page}`}
                             className={`inline-flex items-center justify-center min-w-[44px] h-10 px-4 rounded-md text-sm ${
                               isActive
-                                ? 'gradient-warm text-white hover:opacity-90'
+                                ? 'gradient-warm text-[#1C1917] hover:opacity-90'
                                 : 'border border-border bg-surface-1 text-white hover:bg-white/10 hover:text-white hover:border-border'
                             }`}
                           >

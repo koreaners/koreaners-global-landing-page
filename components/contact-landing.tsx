@@ -49,7 +49,7 @@ export default function ContactLanding() {
         {/* 서브 히어로 셰이더 (다른 서브페이지와 동일 애니메이션 + absolute! 로 .hero-glow > * 붕괴 방지) */}
         <ShaderBackdrop variant="hero-sub" seed={9} className="absolute!" />
         <div className="relative z-10 max-w-3xl mx-auto">
-          <p className="inline-block rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[#FF4500] bg-white/10 mb-6">
+          <p className="inline-block rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-[#FF8A5C] bg-white/10 mb-6">
             {t("voucherOfficialAgency")}
           </p>
           <h1 className="heading-kr font-display font-bold uppercase text-4xl md:text-5xl leading-[0.95] text-[var(--foreground)] mb-6">
@@ -64,7 +64,7 @@ export default function ContactLanding() {
           <Button
             size="lg"
             onClick={scrollToForm}
-            className="gradient-warm text-white uppercase tracking-wider hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
+            className="gradient-warm text-[#1C1917] uppercase tracking-wider hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
           >
             {t("contactHeroCta")}
           </Button>

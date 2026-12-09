@@ -32,7 +32,7 @@ export function MarketingCTA({ shaderSeed }: { shaderSeed?: number }) {
         <div className="pt-2 text-center">
           <Link href="/contact" className="inline-block">
             <Button
-              className="px-12 py-6 text-lg font-bold gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+              className="px-12 py-6 text-lg font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
             >
               {t('marketingCtaButton')}
             </Button>

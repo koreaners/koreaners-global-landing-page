@@ -128,7 +128,7 @@ export default function AboutContent() {
           </p>
           <Link
             href="/contact"
-            className="inline-block px-10 py-4 text-base font-bold rounded-[var(--radius-sm)] gradient-warm text-white hover:opacity-90 hover:scale-[1.02] transition-all duration-300"
+            className="inline-block px-10 py-4 text-base font-bold rounded-[var(--radius-sm)] gradient-warm text-[#1C1917] hover:opacity-90 hover:scale-[1.02] transition-all duration-300"
           >
             {t('contact')}
           </Link>

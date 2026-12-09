@@ -138,7 +138,7 @@ export function WelcomePopup() {
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="w-full gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 font-bold"
+                  className="w-full gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 font-bold"
                 >
                   {submitting ? t('welcomePopupSubmitting') : t('welcomePopupSubmit')}
                 </Button>

@@ -162,7 +162,7 @@ export default function TripbridgeCreatorContent() {
           <button
             type="button"
             onClick={() => setApplyOpen(true)}
-            className="inline-block mt-10 gradient-warm text-white px-8 py-4 text-sm font-bold tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
+            className="inline-block mt-10 gradient-warm text-[#1C1917] px-8 py-4 text-sm font-bold tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
           >
             {c.cta}
           </button>
@@ -226,7 +226,7 @@ export default function TripbridgeCreatorContent() {
           <button
             type="button"
             onClick={() => setApplyOpen(true)}
-            className="inline-block gradient-warm text-white px-8 py-4 text-sm font-bold tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
+            className="inline-block gradient-warm text-[#1C1917] px-8 py-4 text-sm font-bold tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
           >
             {c.cta}
           </button>
@@ -242,7 +242,7 @@ export default function TripbridgeCreatorContent() {
         <button
           type="button"
           onClick={() => setApplyOpen(true)}
-          className="flex w-full items-center justify-center gradient-warm text-white py-4 text-sm font-bold rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300"
+          className="flex w-full items-center justify-center gradient-warm text-[#1C1917] py-4 text-sm font-bold rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300"
         >
           {c.cta}
         </button>
@@ -289,7 +289,7 @@ export default function TripbridgeCreatorContent() {
           <DialogFooter className="sm:justify-center">
             <Button
               onClick={() => setSuccessOpen(false)}
-              className="w-full sm:w-auto px-8 font-bold gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+              className="w-full sm:w-auto px-8 font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
             >
               {t('dialogConfirm')}
             </Button>

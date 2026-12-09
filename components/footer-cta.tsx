@@ -24,7 +24,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 
 // 폼 필드 공통 스타일 — bg-surface-2 + accent focus ring (Task 3.1 프레젠테이션)
 const FIELD_BASE =
-  "w-full bg-surface-2 rounded-[var(--radius-sm)] text-white px-4 py-3 border transition-all duration-300 outline-none placeholder:text-white/20 focus:ring-1 focus:ring-[#FF4500]/30 focus:border-[#FF4500]";
+  "w-full bg-surface-2 rounded-[var(--radius-sm)] text-white px-4 py-3 border transition-all duration-300 outline-none placeholder:text-white/50 focus:ring-1 focus:ring-[#FF4500]/30 focus:border-[#FF4500]";
 const fieldClass = (hasError = false) =>
   `${FIELD_BASE} ${hasError ? "border-[#FF4500]" : "border-white/10"}`;
 
@@ -407,7 +407,7 @@ export function FooterCTA({ headingLevel = "h2", instanceId = "consult-form", co
                 {phoneError ? (
                   <p className="mt-1.5 text-xs text-[#FF4500]">{phoneError}</p>
                 ) : (
-                  <p className="mt-1.5 text-xs text-white/30">
+                  <p className="mt-1.5 text-xs text-white/50">
                     {t("formPhoneHint")}
                   </p>
                 )}
@@ -553,7 +553,7 @@ export function FooterCTA({ headingLevel = "h2", instanceId = "consult-form", co
                         marketingConsent: false,
                       });
                     }}
-                    className="w-full sm:w-auto px-8 font-bold rounded-[var(--radius-sm)] gradient-warm text-white hover:opacity-90"
+                    className="w-full sm:w-auto px-8 font-bold rounded-[var(--radius-sm)] gradient-warm text-[#1C1917] hover:opacity-90"
                   >
                     {t("dialogConfirm")}
                   </Button>
@@ -565,7 +565,7 @@ export function FooterCTA({ headingLevel = "h2", instanceId = "consult-form", co
             <button
               type="submit"
               disabled={submitting}
-              className="w-full gradient-warm text-white py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+              className="w-full gradient-warm text-[#1C1917] py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
             >
               <span className="flex items-center justify-center gap-2">
                 {submitting && <Loader2 className="h-4 w-4 animate-spin" />}

@@ -52,7 +52,7 @@ export function SiteFooter() {
             </p>
             <Link
               href="/contact"
-              className="gradient-warm mt-1 inline-flex items-center justify-center rounded-[var(--radius-sm)] px-6 py-3 text-sm font-bold text-white transition-all duration-300 hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
+              className="gradient-warm mt-1 inline-flex items-center justify-center rounded-[var(--radius-sm)] px-6 py-3 text-sm font-bold text-[#1C1917] transition-all duration-300 hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20"
             >
               {t('contact')}
             </Link>

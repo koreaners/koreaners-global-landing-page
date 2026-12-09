@@ -22,7 +22,7 @@ export default function NotFound() {
       </p>
       <Link
         href="/"
-        className="mt-8 inline-flex items-center justify-center gradient-warm text-white rounded-[var(--radius-sm)] px-8 py-3 text-sm font-bold hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
+        className="mt-8 inline-flex items-center justify-center gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] px-8 py-3 text-sm font-bold hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300"
       >
         홈으로 돌아가기
       </Link>
