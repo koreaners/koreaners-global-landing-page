@@ -434,6 +434,7 @@ export type Model = {
   payables: Bucket[] // 줄 돈 상태 묶음(부가세 포함, grossPayoutKrw)
   alias: Record<string, string> // owners 를 묶은 담당자 별칭 표(ownerAlias), 화면이 ownersOf 에 같은 표를 넘김
   dealOwner: Record<string, string[]> // 주간 잡 안건별 정담당 표(추이 파일 deal_owner), 화면이 ownersOf 에 같은 표를 넘김
+  departed: string[] // 구성원 DB 「재직」이 퇴사인 사람 이름(FinanceData.departed), 담당자 표 퇴사 표시
 }
 
 const DAY = 86_400_000
@@ -591,7 +592,7 @@ export function bandGaps(bands: Band[], mix: number[], cap: number, months: numb
   return bands.map((b, i) => ({ now: pick(b, 1 / months), goal: pick(goal[i], k) }))
 }
 
-export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, period: Period, today = new Date().toISOString().slice(0, 10), basis: Basis = 'cash', links: BankLink[] = [], alias: Record<string, string> = {}, dealOwner: Record<string, string[]> = {}): Model {
+export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, period: Period, today = new Date().toISOString().slice(0, 10), basis: Basis = 'cash', links: BankLink[] = [], alias: Record<string, string> = {}, dealOwner: Record<string, string[]> = {}, departed: string[] = []): Model {
   // 봇 계약은 서명 전에 유니크코드 없이 행을 만들고 서명완료 때 코드를 발급한다. 코드 없는 행은 아직 계약이 아니라 뺀다
   const unsigned = contracts.filter((c) => !c.code).length
   const dayById = new Map(contracts.map((c) => [c.id, c])) // 서명 전 계약 포함: 지급 기준일(payoutDay)에만 씀(서명 전 계약에 걸린 지급이 기간을 고르면 사라지던 문제, 261113 감사)
@@ -897,6 +898,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     payables,
     alias,
     dealOwner,
+    departed,
   }
 }
 

@@ -129,6 +129,7 @@ export type FinanceData = {
   bankError: string | null
   alias: Record<string, string> // 계약 담당자 표기 → 구성원 전체 이름(ownerAlias). 구성원 DB를 못 읽으면 빈 표(이름 원문 그대로)
   aliasError?: string | null // 구성원 DB를 못 읽어 담당자 이름을 별칭으로 묶지 못한 이유(이 칸이 없던 캐시 값은 undefined)
+  departed?: string[] // 구성원 DB 「재직」이 퇴사인 사람의 「이름」(담당자 표 퇴사 표시). 구성원 DB를 못 읽으면 빈 목록, 이 칸이 없던 캐시 값은 undefined
 }
 
 /** 은행 원장(Supabase bank_transactions, RLS로 service_role만 읽음) 입금 줄 가운데 계약 연결이 있는 줄의 links를 펼침.
@@ -189,7 +190,8 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
     bankError = e instanceof Error ? e.message : String(e)
   }
   return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError,
-    alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))) }
+    alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))),
+    departed: mb.filter((x) => str(x, '재직') === '퇴사').map((x) => str(x, '이름')).filter(Boolean) }
 }
 
 /** 수취인 관계가 빈 지급(2025 소급 행 등)은 같은 제목의 수취인이 전체에서 하나뿐일 때만 그 수취인으로 묶음. 둘 이상이면 동명이인일 수 있어 그대로(261113 감사 #12).
