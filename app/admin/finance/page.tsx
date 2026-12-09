@@ -174,7 +174,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'calendar' && <CashTrend />}
       {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} ongoing={q({ tab: 'ongoing' })} settle={q({ tab: 'ongoing', st: 'settle' })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
-      {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} isThin={isThin} />}
+      {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} isThin={isThin} pinned={!!only} />}
       {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} cur={labels.cur} />}
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
       {tab === 'receivables' && tw.length > 0 && (
@@ -578,7 +578,7 @@ function PayoutTable({ payouts, rates }: { payouts: Payout[]; rates: Rates }) {
 type Line = Model['creators'][number]['lines'][number]
 
 /** 크리에이터 상세: 지급 행마다 매출 몫, 원가, 마진. 흐린 행은 지급 기준일이 기간 밖이라 정산 합계에서 빠지고 몫만 듦 */
-function CreatorLines({ lines, flags, q }: { lines: Line[]; flags: Map<string, CostFlag>; q: (o: Partial<Search>) => string }) {
+function CreatorLines({ lines, flags, q }: { lines: Line[]; flags: Map<string, CostFlag>; q?: (o: Partial<Search>) => string }) {
   const ym = (x: Line) => (x.c && contractDay(x.c)?.slice(0, 7)) ?? ''
   const rows = [...lines].sort((a, b) => ym(b).localeCompare(ym(a)) || (b.p.pid ?? 0) - (a.p.pid ?? 0))
   const sum = (f: (x: Line) => number) => rows.reduce((a, x) => a + f(x), 0)
@@ -840,7 +840,8 @@ const CREATOR_TIPS = [
   '상태가 대기(송금 신청 전)이거나 보류인 지급 합(그 밖의 상태 포함). 부가세 제외',
 ]
 
-function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f, s = '-revenue', basis, isThin }: { model: Model; rates: Rates; all: Payout[]; contracts: Contract[]; ig: Record<string, string>; igError: string | null; today: string; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; basis: Basis; isThin: (month: string) => boolean }) {
+// pinned: 크리에이터 탭 전용 역할(lib/admin-gate.ts PINNED). 다른 탭, 정산 마스터로 가는 링크는 못 들어가니 숨김
+function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f, s = '-revenue', basis, isThin, pinned }: { pinned?: boolean; model: Model; rates: Rates; all: Payout[]; contracts: Contract[]; ig: Record<string, string>; igError: string | null; today: string; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; basis: Basis; isThin: (month: string) => boolean }) {
   // sel: 크리에이터 키(수취인 id, 없으면 이름). 이름으로 온 옛 링크는 대표 이름과 다른 이름으로 한 번 더 찾음
   const picked = sel ? (model.creators.find((x) => x.key === sel) ?? model.creators.find((x) => x.name === sel || x.aliases.includes(sel))) : undefined
   // 지급 행의 크리에이터 관계로 이름별 인스타 URL(기간과 무관하게 전체 행)
@@ -875,7 +876,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
       <div className="space-y-4">
         <div className="flex flex-wrap justify-between gap-3">
           <Link href={q({ sel: undefined })} className={`text-sm ${LINK}`}>← 크리에이터 목록</Link>
-          <Link href={`/admin/payouts?sel=${encodeURIComponent(picked.key)}`} className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-neutral-400 hover:text-neutral-200">정산 마스터에서 보기 <Arrow /></Link>
+          {!pinned && <Link href={`/admin/payouts?sel=${encodeURIComponent(picked.key)}`} className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-neutral-400 hover:text-neutral-200">정산 마스터에서 보기 <Arrow /></Link>}
         </div>
         <div className="space-y-3 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
           <h2 className="text-base font-semibold text-neutral-50">{picked.name}{picked.aliases.length > 0 && <span className="ml-2 text-xs font-normal text-neutral-500">다른 이름 {picked.aliases.join(', ')}</span>} <Insta urls={igs.get(picked.key)} /></h2>
@@ -898,8 +899,8 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
               <CashflowChart data={creatorFlow(picked.months)} inColor={REV} outColor={SET} names={{ in: '매출 몫', out: '정산액', net: '', count: '안건 수' }} />
             </div>
           )}
-          <h3 className="pt-2 text-sm font-semibold text-neutral-100">지급 행 <span className="ml-1 text-xs font-normal text-neutral-500">노션 지급내역 DB, 계약월 최근순. 매출 몫은 계약 공급가를 정산금 비중으로 나눈 몫(「매출 단가」가 있는 행은 그 값), 원가는 그 몫에 대응하는 지급. 합계 줄이 위 카드와 같음. 송금 처리는 <Link href={`/admin/payouts?sel=${encodeURIComponent(picked.key)}`} className="underline hover:text-neutral-300">정산 마스터</Link>에서</span></h3>
-          <CreatorLines lines={picked.lines} flags={new Map(picked.shares.map((s) => [s.c.id, s.flag]))} q={q} />
+          <h3 className="pt-2 text-sm font-semibold text-neutral-100">지급 행 <span className="ml-1 text-xs font-normal text-neutral-500">노션 지급내역 DB, 계약월 최근순. 매출 몫은 계약 공급가를 정산금 비중으로 나눈 몫(「매출 단가」가 있는 행은 그 값), 원가는 그 몫에 대응하는 지급. 합계 줄이 위 카드와 같음. 송금 처리는 {pinned ? '정산 마스터' : <Link href={`/admin/payouts?sel=${encodeURIComponent(picked.key)}`} className="underline hover:text-neutral-300">정산 마스터</Link>}에서</span></h3>
+          <CreatorLines lines={picked.lines} flags={new Map(picked.shares.map((s) => [s.c.id, s.flag]))} q={pinned ? undefined : q} />
         </div>
       </div>
     )
@@ -913,7 +914,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SearchBox q={q} f={f} n={rows.length} total={model.creators.length} placeholder="크리에이터 이름, 인스타 아이디" />
-        <Link href="/admin/payouts" className={MORE}>정산 마스터에서 보기 <Arrow /></Link>
+        {!pinned && <Link href="/admin/payouts" className={MORE}>정산 마스터에서 보기 <Arrow /></Link>}
       </div>
       <Table head={['이름, 인스타', '통화', '매출 몫', '매출 건수', '참여당 평균 매출', '원가', '마진', '참여당 평균 마진', '마진율', '정산 합계', '정산 건수', '건당 평균 정산', '송금 완료', '진행 중', '대기, 보류']} tall tips={CREATOR_TIPS}
         groups={[['', 2], ['수익성', 7], ['지급 현황', 6]]}
@@ -956,7 +957,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
         basis === 'contract'
           ? '개요 마진(계약 단위)은 원가 확정 계약만 셉니다(지급 덜 붙은 달, 원가 미확정, 원가 누락 의심, 수출바우처 제외). 그래서 이 표 마진과 합이 다릅니다.'
           : '개요 마진(현금)은 매출 − 정산(회사 전체)이라 이 표 마진과 합이 다릅니다.',
-        <Link key="b" href={q({ tab: 'basis' })} className="text-neutral-400 underline hover:text-neutral-200">전체 기준은 기준 탭</Link>,
+        ...(pinned ? [] : [<Link key="b" href={q({ tab: 'basis' })} className="text-neutral-400 underline hover:text-neutral-200">전체 기준은 기준 탭</Link>]),
       ]} />
         </div>
       </details>
