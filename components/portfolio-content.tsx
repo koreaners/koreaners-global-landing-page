@@ -92,7 +92,7 @@ export default function PortfolioContent({ initialPortfolios }: PortfolioContent
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-4 sm:px-6 py-2 sm:py-3 rounded-[var(--radius-sm)] font-bold transition-all text-sm sm:text-base min-h-[44px] ${
                   activeTab === tab.id
-                    ? 'gradient-warm text-white'
+                    ? 'gradient-warm text-[#1C1917]'
                     : 'bg-surface-1 text-[#A8A29E] hover:bg-white/10 border border-[var(--border)]'
                 }`}
               >

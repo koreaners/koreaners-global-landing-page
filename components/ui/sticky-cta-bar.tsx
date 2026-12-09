@@ -51,7 +51,7 @@ export function StickyCtaBar() {
         <button
           type="button"
           onClick={() => setInquiryOpen(true)}
-          className="gradient-warm block w-full rounded-lg py-3.5 text-center font-bold text-white shadow-xl"
+          className="gradient-warm block w-full rounded-lg py-3.5 text-center font-bold text-[#1C1917] shadow-xl"
         >
           {getTranslation(effectiveLocale, 'contact') /* 기존 '문의하기' 번역 키 재사용 */}
         </button>

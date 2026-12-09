@@ -205,7 +205,7 @@ export default function Navigation() {
               )
             })}
             <Link href="/contact" className="ml-1">
-              <Button size="default" className="px-6 py-2.5 font-bold whitespace-nowrap gradient-warm text-white border-0 hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300">
+              <Button size="default" className="px-6 py-2.5 font-bold whitespace-nowrap gradient-warm text-[#1C1917] border-0 hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300">
                 {t('contact')}
               </Button>
             </Link>
@@ -314,7 +314,7 @@ export default function Navigation() {
                     <Link
                       href="/contact"
                       onClick={() => setMobileMenuOpen(false)}
-                      className="mt-6 flex w-full items-center justify-center rounded-[var(--radius-sm)] gradient-warm py-4 px-5 font-bold text-white transition-all duration-200 hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 active:scale-[0.98]"
+                      className="mt-6 flex w-full items-center justify-center rounded-[var(--radius-sm)] gradient-warm py-4 px-5 font-bold text-[#1C1917] transition-all duration-200 hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 active:scale-[0.98]"
                       style={{
                         animation: `fadeInSlide 0.3s ease-out ${menuItems.filter((m) => m.href !== '/contact').length * 60}ms both`,
                       }}

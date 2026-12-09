@@ -336,7 +336,7 @@ export default function CareersContent({ initialJobs }: CareersContentProps) {
                             </a>
                           )}
                           <a href={job.applyUrl || 'mailto:sales@koreaners.com'} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto">
-                            <Button size="lg" className="w-full sm:w-auto px-8 font-bold gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300">
+                            <Button size="lg" className="w-full sm:w-auto px-8 font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300">
                               {t('careersApply')}
                             </Button>
                           </a>
@@ -357,7 +357,7 @@ export default function CareersContent({ initialJobs }: CareersContentProps) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <Button size="lg" className="px-8 font-bold gradient-warm text-white rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300">
+              <Button size="lg" className="px-8 font-bold gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300">
                 {t('careersNoPositionCta')}
               </Button>
             </a>

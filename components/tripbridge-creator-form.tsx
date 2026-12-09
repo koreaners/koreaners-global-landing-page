@@ -372,7 +372,7 @@ export function TripbridgeCreatorForm({
       <Button
         type="submit"
         disabled={submitting}
-        className="w-full sm:w-auto sm:px-8 min-h-[44px] gradient-warm text-white rounded-[var(--radius-sm)] py-4 text-base font-bold hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full sm:w-auto sm:px-8 min-h-[44px] gradient-warm text-[#1C1917] rounded-[var(--radius-sm)] py-4 text-base font-bold hover:opacity-90 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {submitting ? t("formSubmitting") : t("tbFormSubmit")}
       </Button>

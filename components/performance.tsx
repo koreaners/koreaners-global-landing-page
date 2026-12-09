@@ -95,7 +95,7 @@ export function Performance() {
                       <h3 className="mt-1 truncate text-xl font-bold text-[var(--kn-light)] transition-colors duration-300 group-hover/card:text-[#FF4500]">
                         {getPortfolioTitle(item, locale)}
                       </h3>
-                      <p className="mt-1 truncate text-sm text-[#78716C]">
+                      <p className="mt-1 truncate text-sm text-[#A8A29E]">
                         {getPortfolioClientName(item, locale)}
                       </p>
                     </div>

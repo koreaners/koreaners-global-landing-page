@@ -225,7 +225,7 @@ const CARD_LIGHT =
   'bg-[var(--kn-card-light)] rounded-[var(--radius)] border border-[var(--kn-dark)]/5 p-8 hover:border-[#FF4500]/40 transition-all duration-300'
 const PILL = 'px-3 py-1.5 rounded-full bg-[#FF4500]/10 border border-[#FF4500]/20 text-[#FF4500] text-xs font-semibold break-keep'
 const BTN_PRIMARY =
-  'inline-block gradient-warm text-white px-8 py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 text-center'
+  'inline-block gradient-warm text-[#1C1917] px-8 py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 text-center'
 // utm-tracking.ts 가 URL 파라미터를 first-touch 로 저장하고 footer-cta 문의에 실어 보낸다.
 const CTA_PRIMARY_HREF = '/contact?utm_source=tripbridge&utm_medium=landing'
 // process-timeline.tsx 의 도트 + 연결선 어휘 (라이트 섹션 색으로만 치환).

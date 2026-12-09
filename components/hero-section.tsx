@@ -40,7 +40,7 @@ export default function HeroSection() {
           <button
             type="button"
             onClick={() => setInquiryOpen(true)}
-            className="gradient-warm text-white px-8 py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 cursor-pointer text-center"
+            className="gradient-warm text-[#1C1917] px-8 py-4 text-sm font-bold uppercase tracking-wider rounded-[var(--radius-sm)] hover:opacity-90 transition-all duration-300 hover:scale-[1.02] hover:shadow-lg hover:shadow-[#FF4500]/20 cursor-pointer text-center"
           >
             {t('heroCtaFreeConsult')}
           </button>
