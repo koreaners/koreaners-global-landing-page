@@ -145,7 +145,7 @@ const TONE: Record<string, [string, string]> = {
   'PM': ['border-sky-800', 'text-sky-300'], 운영: ['border-violet-800', 'text-violet-300'], 전략실: ['border-pink-800', 'text-pink-300'], // 261203: 신호등 노랑, 초록과 안 겹치게 파랑, 보라, 분홍
 }
 // 옛 팀 이름(노션 「하이라키 액션」 팀 칸 등에 남은 값) -> 지금 묶음 이름
-const TEAM_ALIAS: Record<string, string> = { 영업팀: 'PM', 운영팀: '운영', '영업팀, 운영팀 공동': '공동' }
+const TEAM_ALIAS: Record<string, string> = { 영업팀: 'PM', 운영팀: '운영', Ops: '운영', '영업팀, 운영팀 공동': '공동' }
 const teamName = (t: string) => TEAM_ALIAS[t] ?? t
 const tone = (t: string) => TONE[teamName(t)] ?? TONE['공동']
 const BOX_H = (n: number) => 44 + 25 * n // 팀 상자 높이: 머리 + 줄 수
@@ -224,6 +224,9 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto }: { b: Map
   const right = b.col >= 3 ? 'right' : 'left'
   const pre = !!r && r.value == null // 정본 전 달의 정본 칸: 숫자, 목표 대신 「n월 정본 전」
   const [t, tail] = pre || none(r) ? ['', ''] : goal(r?.target)
+  // 진행 중인 달: t 는 경과일 비례 목표라 tail 「(월 28.2)」의 월 목표를 씀. 숫자로 끝나면 t 의 단위(건, 곳)를 붙임
+  const mon = /\(월 ([^)]+)\)/.exec(tail)?.[1]
+  const monthGoal = mon ? (/\d$/.test(mon) ? mon + t.replace(/^[\d.,]+/, '') : mon) : t
   return (
     // 높이 h 는 최소값: 좁은 폭(1280 창 칸 폭 약 150px)에서 「실제 / 목표」가 두 줄이 되면 칸이 늘어남(고정 높이였을 땐 overflow 줄이 눌려 겹침, 261130).
     // 높이 0 줄(top = cy)에서 세로 가운데 맞춤이라 늘어나도 선이 칸 가운데에 닿음. transform 은 ⓘ 말풍선을 이웃 칸 밑에 가둬 안 씀
@@ -241,7 +244,7 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto }: { b: Map
         {pre ? <span className="text-sm font-normal text-neutral-500">{cur}월 정본 전</span> : none(r) ? <span className="text-sm font-normal text-neutral-500">값 없음</span> : split(r!.value)[0]}
         {t && !upto && <>{' '}<Goal t={t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음) */}
       </p>
-      <p className="text-xs text-neutral-500">{t ? (upto ? `월 목표 ${t}(진행 중, 비교 안 함)` : tail || ' ') : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
+      <p className="text-xs text-neutral-500">{t ? (upto ? `월 목표 ${monthGoal}(진행 중, 비교 안 함)` : tail || ' ') : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
       {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">{PARTIAL}</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
       <p className="flex items-center gap-1.5 text-xs text-neutral-600">

@@ -103,10 +103,12 @@ assert.equal(editorOf('daniel@koreaners.com'), null)
 assert.equal(editorOf('constructor'), null)
 assert.equal(editorOf(null), null)
 
-// 지우기: ATT_FROM 전 옮겨 온 탭 0 줄은 막고, 정정이 있는 줄과 ATT_FROM 뒤 탭 0 줄은 그대로
-assert.equal(clearable({ workday: '2026-11-06', taps: 0, fix_by: null }), false)
-assert.equal(clearable({ workday: '2026-11-06', taps: 0, fix_by: 'UTEST' }), true)
-assert.equal(clearable({ workday: '2026-11-09', taps: 0, fix_by: null }), true)
-assert.equal(clearable({ workday: '2026-11-10', taps: 2, fix_by: 'UTEST' }), true)
-assert.equal(clearable({ workday: '2026-11-10', taps: 2, fix_by: null }), false)
+// 지우기: ATT_FROM 뒤 탭 0 줄은 줄째, 정정이 있는 그 밖의 줄은 정정만(ATT_FROM 전 옮겨 온 원본은 정정이 있어도 남김), 정정 없는 옮겨 온 줄은 막음
+assert.equal(clearable({ workday: '2026-11-06', taps: 0, fix_by: null }), null)
+assert.equal(clearable({ workday: '2026-11-06', taps: 0, fix_by: 'UTEST' }), 'fix')
+assert.equal(clearable({ workday: '2026-11-09', taps: 0, fix_by: null }), 'row')
+assert.equal(clearable({ workday: '2026-11-09', taps: 0, fix_by: 'UTEST' }), 'row')
+assert.equal(clearable({ workday: '2026-11-06', taps: 3, fix_by: 'UTEST' }), 'fix')
+assert.equal(clearable({ workday: '2026-11-10', taps: 2, fix_by: 'UTEST' }), 'fix')
+assert.equal(clearable({ workday: '2026-11-10', taps: 2, fix_by: null }), null)
 console.log('attendance time ok')

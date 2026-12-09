@@ -7,7 +7,7 @@ import { gate } from '@/lib/admin-gate'
 import { clearable, editorOf, fixTimes } from './time'
 
 // 근태 정정(인혁, 건우만). 정정 칸(fix_*)에만 쓰고 봇이 쓰는 처음 기록(first_at, last_at)은 두므로 봇 탭과 겹치지 않음.
-// 기록이 없는 날(미출근)은 source 'fix', taps 0 줄을 새로 만듦. 지우기: 탭이 0인 줄(정정, auto8로 만든 줄)은 줄째 지우고, 탭이 있으면 정정 칸만 비움
+// 기록이 없는 날(미출근)은 source 'fix', taps 0 줄을 새로 만듦. 지우기: ATT_FROM 뒤 탭이 0인 줄(정정, auto8로 만든 줄)은 줄째 지우고, 그 밖은 정정 칸만 비움(ATT_FROM 전 옮겨 온 원본은 남김). 탭 있는 줄의 정정이 이미 비었으면 그대로 돌아감
 export async function fixAttendance(fd: FormData) {
   const {
     data: { user },
@@ -31,10 +31,11 @@ export async function fixAttendance(fd: FormData) {
   if (error) { console.error('[attendance] fix failed', error.message); redirect(back({ e: `${slack}:${day}`, err: '저장하지 못했습니다. 잠시 뒤 다시 시도하십시오' })) }
 
   if (s('op') === 'clear') {
-    if (cur && !clearable({ workday: day, taps: cur.taps, fix_by: cur.fix_by })) throw new Error('잘못된 요청') // 화면은 버튼을 숨김, 옮겨 온 원본 줄
-    if (cur) {
+    const how = cur && clearable({ workday: day, taps: cur.taps, fix_by: cur.fix_by })
+    if (cur && !how && cur.taps === 0) throw new Error('잘못된 요청') // 화면은 버튼을 숨김, 옮겨 온 원본 줄
+    if (cur && how) {
       const q =
-        cur.taps === 0
+        how === 'row'
           ? db.from('hr_attendance').delete().eq('id', cur.id)
           : db.from('hr_attendance').update({ fix_first_at: null, fix_last_at: null, fix_by: null, fix_note: null }).eq('id', cur.id)
       const { error: e } = await q

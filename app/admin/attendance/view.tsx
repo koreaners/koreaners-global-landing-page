@@ -118,11 +118,11 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
       <button name="op" value="save" className="rounded-md border border-neutral-600 bg-neutral-800 px-3 py-1 text-neutral-100 hover:bg-neutral-700">저장</button>
       {target && clearable(target) && (
         <button name="op" value="clear" formNoValidate className="rounded-md border border-neutral-800 px-3 py-1 text-neutral-300 hover:bg-neutral-800">
-          {target.taps === 0 ? '줄 지우기' : '정정 지우기'}
+          {clearable(target) === 'row' ? '줄 지우기' : '정정 지우기'}
         </button>
       )}
       <Link href={link({ d: day }, `#${LIST}`)} className="px-2 text-neutral-400 hover:text-neutral-200">취소</Link>
-      <span className="text-xs text-neutral-500">퇴근이 05:00 전이면 다음 날입니다. {target?.taps === 0 ? '탭 기록이 없는 줄이라 지우면 미출근으로 돌아갑니다.' : '정정 지우기는 처음 탭 기록으로 되돌립니다.'}</span>
+      <span className="text-xs text-neutral-500">퇴근이 05:00 전이면 다음 날입니다. {target && clearable(target) === 'row' ? '탭 기록이 없는 줄이라 지우면 미출근으로 돌아갑니다.' : '정정 지우기는 처음 탭 기록으로 되돌립니다.'}</span>
     </div>
   )
   const head = ['날짜', '이름', '휴가', '출근', '퇴근', '근로시간(휴게 제외)', '합계', '탭 수', '상태', ...(edit ? [''] : [])]
@@ -333,7 +333,7 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
                                 <button form={f} name="op" value="save" className="text-sky-300 hover:text-sky-100">확인</button>
                                 {target && clearable(target) && (
                                   <button form={f} name="op" value="clear" formNoValidate className="text-neutral-400 hover:text-red-300">
-                                    {target.taps === 0 ? '줄 지우기' : '정정 지우기'}
+                                    {clearable(target) === 'row' ? '줄 지우기' : '정정 지우기'}
                                   </button>
                                 )}
                                 <Link href={link({ d: day }, `#${LIST}`)} className="text-neutral-400 hover:text-neutral-100">취소</Link>
