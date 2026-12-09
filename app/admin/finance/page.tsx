@@ -91,7 +91,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
   const period = { year, month }
   const model = buildModel(data.contracts, data.payouts, rates, period, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {})
-  const tw = model.receivables.twikr.filter((x) => x.due && x.due < today) // 트위커 표시라 받을 돈에서 뺀 회차 가운데 예정일이 지난 것(미수 탭 안내, 미수 표의 지남과 같은 조건)
+  // 트위커 표시라 받을 돈에서 뺀 회차 가운데 예정일이 지난 것과 예정일 없는 것(미수 탭 안내, 미수 표의 noDue 범위와 같은 조건)
+  const twLate = model.receivables.twikr.filter((x) => x.due && x.due < today)
+  const twNone = model.receivables.twikr.filter((x) => !x.due)
+  const tw = [...twLate, ...twNone]
   // 진행 중인 달과 아직 오지 않은 기간은 견주지 않음(덜 찬 기간이라 증감이 늘 크게 빠져 보임)
   const pp = (month != null ? ym(year!, month) >= today.slice(0, 7) : year != null && year > thisYear) ? null : priorPeriod(period, today)
   const prior = pp && tab === 'summary' ? buildModel(data.contracts, data.payouts, rates, pp, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}) : null
@@ -175,7 +178,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
       {tab === 'receivables' && tw.length > 0 && (
         <details className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-2.5 text-xs text-neutral-400">
-          <summary className="cursor-pointer">트위커 공급 계약 예정일이 지난 회차 <span className="text-neutral-200">{tw.length}건</span>(<span title={won(tw.reduce((a, x) => a + x.krw, 0))}>{won2(tw.reduce((a, x) => a + x.krw, 0))}</span>)은 미수에서 제외</summary>
+          <summary className="cursor-pointer">트위커 공급 계약 {([['예정일이 지난 회차', twLate], ['예정일 없는 회차', twNone]] as const).filter(([, l]) => l.length > 0).map(([k, l], i) => (
+            <span key={k}>{i > 0 && ', '}{k} <span className="text-neutral-200">{l.length}건</span>(<span title={won(l.reduce((a, x) => a + x.krw, 0))}>{won2(l.reduce((a, x) => a + x.krw, 0))}</span>)</span>
+          ))}은 미수에서 제외</summary>
           <p className="mt-2">공급자가 트위커이고 대금을 트위커 계좌로 받는 계약이라 코리너스 미수가 아닙니다. 노션 계약 비고의 「공급자 트위커」로 판정합니다.</p>
           <div className="mt-2 space-y-1 overflow-x-auto tabular-nums">
             {tw.map((x, i) => (
