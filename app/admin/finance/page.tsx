@@ -363,7 +363,7 @@ function Overview({ model, prior, isThin, all, labels, year, month, today, rates
   if (overdueN) todo.push(['입금 예정일이 지난 매출채권', `${overdueN}건`, overdueKrw, q({ tab: 'contracts', st: 'overdue' }), true])
   if (held?.count) todo.push(['보류 중인 지급', `${held.count}행`, held.krw, '/admin/payouts?v=rows&st=보류', true])
   if (noDue.count) todo.push(['입금 예정일이 없는 매출채권', `${noDue.count}건`, noDue.krw, q({ tab: 'contracts', st: 'receivable' }), false])
-  if (model.gaps.unlinked.count) todo.push(['수입 계약에 연결되지 않은 지급', `${model.gaps.unlinked.count}행, 부가세 제외`, model.gaps.unlinked.krw, '/admin/payouts?v=rows&nc=none', false])
+  if (model.gaps.unlinkedOpen.count) todo.push(['수입 계약에 연결되지 않은 지급', `송금 전 ${model.gaps.unlinkedOpen.count}행, 부가세 제외`, model.gaps.unlinkedOpen.krw, '/admin/payouts?v=rows&st=송금%20완료%20제외&nc=none', false])
 
   const bMax = Math.max(...buckets.map((b) => b.krw))
   const pMax = Math.max(1, ...model.payables.map((b) => b.krw))
@@ -1852,7 +1852,7 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
   const nolink = model.contracts.filter(noLinkPaid).length // 안건 st=nolink 보기와 같은 계약
   // 빈칸 점검(인혁 261130: 맨 아래 묻혀 있던 걸 맨 위로, 0건은 숨김). [짧은 이름, 값(0이면 숨김), 금액 문자열, 설명, 이동]
   const checks: [string, number, string, string, string?][] = [
-    ['수입 계약에 연결되지 않은 지급', g.unlinked.count, `${g.unlinked.count}행, ${won(g.unlinked.krw)}, 부가세 제외`, '매출 몫과 마진에서 빠집니다.', '/admin/payouts?v=rows&nc=none'],
+    ['수입 계약에 연결되지 않은 지급', g.unlinked.count, `${g.unlinked.count}행, ${won(g.unlinked.krw)}, 부가세 제외`, `매출 몫과 마진에서 빠집니다.\n송금 완료 ${g.unlinked.count - g.unlinkedOpen.count}행은 닫은 것으로 보고 개요 카드에서 뺍니다.`, '/admin/payouts?v=rows&nc=none'],
     ['원가 누락 의심 계약 (고른 기간)', g.highMargin.missing, `${g.highMargin.missing}건`, `고른 기간에서 마진율 ${HIGH_MARGIN * 100}% 이상(체험단 ${HIGH_MARGIN_TRIAL * 100}% 이상)인 계약입니다.\n예상 원가(원)가 있으면 지급 합계가 그 90% 미만인 계약입니다.`, q({ tab: 'contracts', st: 'cost' })],
     ['입금 뒤 크리에이터 지급이 연결되지 않은 계약 (고른 기간)', nolink, `${nolink}건`, '입금은 됐는데 크리에이터 지급이 하나도 연결되지 않은 계약입니다.\n계약 단위 마진에서 빠집니다.', q({ tab: 'contracts', st: 'nolink' })],
     ['해제 금지, 종결 지급', g.dead.count, `${g.dead.count}행, ${won(g.dead.krw)}`, '종결이거나 비고 맨 윗줄에 해제 금지가 적힌 지급입니다.\n마진과 매출 몫에서 뺍니다.'],

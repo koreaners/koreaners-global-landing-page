@@ -381,6 +381,7 @@ export type Gaps = {
   noDay: number
   estimatedSplit: number
   unlinked: { count: number; krw: number } // 수입 계약이 없는 지급
+  unlinkedOpen: { count: number; krw: number } // 그중 송금 완료가 아닌 행(송금 완료는 닫은 것으로 봄, 개요 카드)
   doneByReq: { count: number; krw: number } // 송금일 없이 송금 요청일(신청일)로 센 송금 완료(어림)
   doneNoDate: { count: number; krw: number } // 송금일, 송금 요청일이 모두 없는 송금 완료(정산에서 빠짐)
   fxNoBilled: number // 원화 청구액 없는 외화 송금 완료
@@ -846,6 +847,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
   }
 
   const unlinked = payouts.filter(needsLink)
+  const unlinkedOpen = unlinked.filter((p) => p.status !== DONE)
   const doneByReq = payouts.filter((p) => p.status === DONE && !p.sentDate && p.reqDate)
   const doneNoDate = payouts.filter((p) => p.status === DONE && !p.sentDate && !p.reqDate)
   const deadPs = payouts.filter((p) => p.contractId && isDead(p))
@@ -856,6 +858,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     noDay: revenueContracts.filter((c) => !contractDay(c)).length,
     estimatedSplit: revenueContracts.filter((c) => recognitions(c).some((x) => x.estimated)).length,
     unlinked: { count: unlinked.length, krw: unlinked.reduce((a, p) => a + krw(p), 0) },
+    unlinkedOpen: { count: unlinkedOpen.length, krw: unlinkedOpen.reduce((a, p) => a + krw(p), 0) },
     doneByReq: { count: doneByReq.length, krw: doneByReq.reduce((a, p) => a + krw(p), 0) },
     doneNoDate: { count: doneNoDate.length, krw: doneNoDate.reduce((a, p) => a + krw(p), 0) },
     fxNoBilled: payouts.filter((p) => p.status === DONE && p.currency && p.currency !== 'KRW' && p.krwBilled == null).length,
