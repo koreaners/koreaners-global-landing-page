@@ -123,13 +123,14 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const months = [...new Set([...all.map((p) => slots.get(p.id)!.month).filter((m): m is string => !!m), cycle])].sort().reverse()
   const byMonth = (m: string | null) => all.filter((p) => slots.get(p.id)!.month === m)
 
-  // 3. 크리에이터별: 이름으로 묶음(수취인으로 묶으면 수취인 빈 2025 소급 행이 따로 줄이 됨, 인혁 261113)
+  // 3. 크리에이터별: 재무 크리에이터 탭과 같은 키(creatorKey: 수취인, 없으면 이름)로 묶음. 수취인 빈 2025 소급 행은 source.ts bindPayeeByName이 같은 이름의 수취인으로 채움
   const names = new Map<string, Payout[]>()
-  for (const p of all) names.set(nameKey(p.name), [...(names.get(nameKey(p.name)) ?? []), p])
-  const creators = [...names.values()].map((xs) => {
+  for (const p of all) names.set(creatorKey(p), [...(names.get(creatorKey(p)) ?? []), p])
+  const creators = [...names].map(([key, xs]) => {
     const name = latestName(xs)
     const dates = (f: (p: Payout) => string | null | undefined) => xs.map(f).filter((d): d is string => !!d).sort()
     return {
+      key,
       name,
       n: xs.length,
       done: total(xs.filter((p) => p.status === DONE), rates).krw,
@@ -145,7 +146,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   })
 
   // 4. 지급 행: 고른 크리에이터, 상태, 통화, 막힌 사유, 회차, 계약 연결, 글 검색
-  // sel: 이 화면에선 이름, 재무 크리에이터 탭에서 오면 수취인 키
+  // sel: 크리에이터 키(재무 크리에이터 탭과 같음). 이름으로 온 옛 주소는 이름으로도 찾음
   const base = sp.sel ? all.filter((p) => nameKey(p.name) === nameKey(sp.sel!) || creatorKey(p) === sp.sel) : all
   const selName = base.length ? latestName(base) : sp.sel
   const rows = base
@@ -168,7 +169,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const thisCycle = planned.filter((p) => slots.get(p.id)!.month === cycle).sort((a, b) => due(a).localeCompare(due(b)) || (b.pid ?? 0) - (a.pid ?? 0))
   const later = planned.filter((p) => (slots.get(p.id)!.month ?? '') > cycle).sort((a, b) => due(a).localeCompare(due(b)))
   const doneThis = all.filter((p) => p.status === DONE && slots.get(p.id)!.month === cycle)
-  const late = planned.filter((p) => (slots.get(p.id)!.month ?? '9999') < cycle)
+  const late = all.filter((p) => [...IN_FLIGHT, '대기'].includes(p.status) && (slots.get(p.id)!.month ?? '9999') < cycle) // 대기도: 송금 예정일이 지났는데 송금 신청 전
 
   const RowsTable = ({ xs, tall }: { xs: Payout[]; tall?: boolean }) => (
     // 칸 폭 고정: 이번 회차에 단계별로 쌓인 표끼리 상태, 지급액 칸 위치를 맞춤(261116 감사). 합 71.5rem, 1440px 화면 패널 안에 들어감
@@ -181,7 +182,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         return (
           <tr key={p.id}>
             <td className={tdl}><a href={notionUrl(p.id)} target="_blank" className={LINK} title="노션 행 열기">{p.pid ?? '열기'}</a></td>
-            <td className={tdl}><Link href={go({ sel: p.name })} className="block max-w-[10rem] truncate hover:underline" title={`${p.name} 지급 이력`}>{p.name}</Link></td>
+            <td className={tdl}><Link href={go({ sel: creatorKey(p) })} className="block max-w-[10rem] truncate hover:underline" title={`${p.name} 지급 이력`}>{p.name}</Link></td>
             <td className={tdl}><span className="block max-w-[9rem] truncate" title={c?.code}>{c ? c.brand || c.code || '-' : <span className="text-neutral-500">{p.notContract ? '계약 아님' : '연결 없음'}</span>}</span></td>
             <td className={td}>{p.status}</td>
             <td className={`px-2 py-2 text-right text-xs max-sm:whitespace-nowrap ${p.blocked.length && p.status !== DONE ? ' text-amber-300' : ''}`}>{p.blocked.join(', ') || '-'}</td>
@@ -293,7 +294,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
             }) : <p className="text-sm text-neutral-500">이번 회차에 진행 중인 행이 없습니다.</p>}
           </Panel>
           {late.length > 0 && (
-            <Panel title={`송금일이 지났는데 진행 중 (${late.length}건)`} sub="지난 회차 송금일에 나갔어야 하는데 아직 송금 완료가 아닌 행입니다. 송금 가능 행은 다음 송금 묶음에 함께 들어갑니다(정산 람다는 송금 예정일과 관계없이 송금 가능을 모두 묶음). 모인 접수, 원화 이체 대기 행은 모인, 은행에서 실제로 나갔는지 확인하고 노션 상태를 고칩니다">
+            <Panel title={`송금일이 지났는데 송금 완료가 아님 (${late.length}건)`} sub="지난 회차 송금일에 나갔어야 하는데 아직 송금 완료가 아닌 행입니다. 송금 가능 행은 다음 송금 묶음에 함께 들어갑니다(정산 람다는 송금 예정일과 관계없이 송금 가능을 모두 묶음). 모인 접수, 원화 이체 대기 행은 모인, 은행에서 실제로 나갔는지 확인하고 노션 상태를 고칩니다">
               <RowsTable xs={late} />
             </Panel>
           )}
@@ -334,9 +335,9 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
           <Table head={['이름', '건수', '송금 완료', '진행 중', '대기, 보류', '다음 송금일', '마지막 송금일']} tall
             sort={{ keys: ['name', 'n', 'done', 'plan', 'open', 'next', 'last'], cur: s, href: (k) => q({ s: k }) }}>
             {cRows.map((x) => (
-              <tr key={x.name}>
+              <tr key={x.key}>
                 <td className={tdl}>
-                  <Link href={go({ sel: x.name })} className={`block max-w-[14rem] truncate whitespace-nowrap ${LINK}`} title={x.name}>{x.name}</Link>
+                  <Link href={go({ sel: x.key })} className={`block max-w-[14rem] truncate whitespace-nowrap ${LINK}`} title={x.name}>{x.name}</Link>
                 </td>
                 <td className={td}>{x.n}</td>
                 <Money n={x.done} />
