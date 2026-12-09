@@ -102,8 +102,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const partial = new Set(Object.entries(trend?.tree_months ?? {}).filter(([, rows]) => rows.some((r) => r.partial_cost)).map(([m]) => m))
   const isThin = (m: string) => partial.has(m) || m >= today.slice(0, 7)
   const all = tab === 'summary' ? buildModel(data.contracts, data.payouts, rates, { year: null, month: null }, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}) : null
-  const span = (p: { year: number | null; month: number | null; upto?: number | null }) =>
-    p.year == null ? '전체 기간' : p.month ? `${p.year}년 ${p.month}월` : p.upto ? `${p.year}년 1~${p.upto}월` : `${p.year}년`
+  const span = (p: { year: number | null; month: number | null; upto?: number | null; cut?: string }) =>
+    p.year == null ? '전체 기간' : p.month ? `${p.year}년 ${p.month}월` : p.cut ? `${p.year}년 1/1~${+p.cut.slice(5, 7)}/${+p.cut.slice(8, 10)}` : p.upto ? `${p.year}년 1~${p.upto}월` : `${p.year}년`
   const labels = { cur: span(period), prev: pp ? span(pp) : null }
   const calYm = year == null ? today.slice(0, 7) : month ? `${year}-${String(month).padStart(2, '0')}` : year === Number(today.slice(0, 4)) ? today.slice(0, 7) : `${year}-01`
   // 고른 연도와 올해는 계약이 없어도 선택 상자에 둠(없으면 상자는 「전체 기간」으로 보이는데 표는 그 연도로 걸러짐)
