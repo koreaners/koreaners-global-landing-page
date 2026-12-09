@@ -70,8 +70,8 @@ export type BankLink = { db: string; code?: string; page: string; part?: string;
 // daily: 통화별 날짜 → 원화 환율(fx.ts 일별 기준환율). 없으면 모든 날짜에 오늘 환율
 export type Rates = { JPY: number; USD: number; CNY: number; at: string; source: string; daily?: Partial<Record<'JPY' | 'USD' | 'CNY', Record<string, number>>> }
 
-// year null: 전체. upto: 연간일 때 이 달까지만(올해와 견주는 전년 같은 기간)
-export type Period = { year: number | null; month: number | null; upto?: number | null }
+// year null: 전체. upto: 연간일 때 이 달까지만(올해와 견주는 전년 같은 기간). cut: 이 날(YYYY-MM-DD)까지만, 그날 포함(올해 연간과 견주는 전년 같은 날까지)
+export type Period = { year: number | null; month: number | null; upto?: number | null; cut?: string }
 
 const DONE = '송금 완료'
 export const CLOSED = '종결' // 중복, 지급 아님 등 끝난 행(인혁 261106). 나가지 않을 돈이라 미지급금, 보류, 원가, 매출 몫에서 모두 뺌
@@ -317,17 +317,20 @@ export function contractDay(c: Contract): string | null {
 export function inPeriod(date: string | null, p: Period): boolean {
   if (p.year == null) return true
   if (!date) return false
+  if (p.cut && date.slice(0, 10) > p.cut) return false
   const y = Number(date.slice(0, 4))
   const m = Number(date.slice(5, 7))
   return y === p.year && (p.month != null ? m === p.month : p.upto == null || m <= p.upto)
 }
 
-/** 견줄 기간: 월은 전월, 연간은 전년(올해면 같은 달까지), 전체는 없음 */
+/** 견줄 기간: 월은 전월, 연간은 전년(올해면 같은 날까지, 2/29는 2/28), 전체는 없음 */
 export function priorPeriod(p: Period, today: string): Period | null {
   if (p.year == null) return null
   if (p.month != null) return p.month === 1 ? { year: p.year - 1, month: 12 } : { year: p.year, month: p.month - 1 }
   const thisYear = Number(today.slice(0, 4))
-  return { year: p.year - 1, month: null, upto: p.year === thisYear ? Number(today.slice(5, 7)) : null }
+  if (p.year !== thisYear) return { year: p.year - 1, month: null, upto: null }
+  const md = today.slice(5, 10) === '02-29' ? '02-28' : today.slice(5, 10)
+  return { year: p.year - 1, month: null, upto: Number(today.slice(5, 7)), cut: `${p.year - 1}-${md}` }
 }
 
 export type Bucket = { label: string; count: number; krw: number; alert: boolean }
@@ -378,6 +381,7 @@ export type Gaps = {
   noDay: number
   estimatedSplit: number
   unlinked: { count: number; krw: number } // 수입 계약이 없는 지급
+  unlinkedOpen: { count: number; krw: number } // 그중 송금 완료가 아닌 행(송금 완료는 닫은 것으로 봄, 개요 카드)
   doneByReq: { count: number; krw: number } // 송금일 없이 송금 요청일(신청일)로 센 송금 완료(어림)
   doneNoDate: { count: number; krw: number } // 송금일, 송금 요청일이 모두 없는 송금 완료(정산에서 빠짐)
   fxNoBilled: number // 원화 청구액 없는 외화 송금 완료
@@ -843,6 +847,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
   }
 
   const unlinked = payouts.filter(needsLink)
+  const unlinkedOpen = unlinked.filter((p) => p.status !== DONE)
   const doneByReq = payouts.filter((p) => p.status === DONE && !p.sentDate && p.reqDate)
   const doneNoDate = payouts.filter((p) => p.status === DONE && !p.sentDate && !p.reqDate)
   const deadPs = payouts.filter((p) => p.contractId && isDead(p))
@@ -853,6 +858,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     noDay: revenueContracts.filter((c) => !contractDay(c)).length,
     estimatedSplit: revenueContracts.filter((c) => recognitions(c).some((x) => x.estimated)).length,
     unlinked: { count: unlinked.length, krw: unlinked.reduce((a, p) => a + krw(p), 0) },
+    unlinkedOpen: { count: unlinkedOpen.length, krw: unlinkedOpen.reduce((a, p) => a + krw(p), 0) },
     doneByReq: { count: doneByReq.length, krw: doneByReq.reduce((a, p) => a + krw(p), 0) },
     doneNoDate: { count: doneNoDate.length, krw: doneNoDate.reduce((a, p) => a + krw(p), 0) },
     fxNoBilled: payouts.filter((p) => p.status === DONE && p.currency && p.currency !== 'KRW' && p.krwBilled == null).length,
