@@ -4,7 +4,7 @@ import { AutoForm } from '../finance/auto-form'
 import { COLOR } from '../finance/colors'
 import { Card, Info, Table, td, tdl } from '../finance/ui'
 import { fixAttendance } from './actions'
-import { addMonth, ATT_FROM, dayLabel, hhmm, hm, kstDate, net, overlapMin, today, view as view0, type Absent, type Att, type Off } from './time'
+import { addMonth, ATT_FROM, clearable, dayLabel, hhmm, hm, kstDate, net, overlapMin, today, view as view0, type Absent, type Att, type Off } from './time'
 
 const WORK_TIP = '출근부터 퇴근까지 머문 시간에서 휴게를 뺀 시간입니다. 머문 시간이 5시간 이상이면 1시간, 4시간 30분 이상이면 30분을 빼고, 그 미만은 빼지 않습니다(슬랙 출퇴근 봇과 같은 계산).'
 const STATE_TIP = '미출근과 누락은 그날 자정이 지난 뒤에 판정합니다. 미출근: 출근 기록이 아예 없는 평일입니다(공휴일, 휴가 예약이나 사용 날, 입사 전은 뺌. 시간 연차는 출근하는 날이라 포함). 퇴근 누락: 출근과 마지막 기록이 1시간 안이라 퇴근 기록이 없는 날입니다(자정 전에는 근무 중). 출근 누락: 그날 첫 기록이 16시 뒤라 출근 없이 퇴근만 있는 날입니다(바로 표시). 정정: 고친 날이며(빠진 평일을 자동으로 채운 날 포함. 8시간으로 채우고, 16시 뒤 한 번만 찍힌 날은 그 탭을 퇴근으로 둠), ⓘ에 처음 기록과 정정자가 있습니다. 휴가: 출근 기록 없이 그날 종일 휴가인 줄입니다. 겹침: 휴가 시각 안에 출근해 있던 시간입니다(종일 휴가 날은 머문 시간 전체). 합계에는 근로와 휴가 신청 시간이 둘 다 들어갑니다.'
@@ -116,7 +116,7 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
       <button name="op" value="save" className="rounded-md border border-neutral-600 bg-neutral-800 px-3 py-1 text-neutral-100 hover:bg-neutral-700">저장</button>
-      {target && (target.fix_by || target.taps === 0) && (
+      {target && clearable(target) && (
         <button name="op" value="clear" formNoValidate className="rounded-md border border-neutral-800 px-3 py-1 text-neutral-300 hover:bg-neutral-800">
           {target.taps === 0 ? '줄 지우기' : '정정 지우기'}
         </button>
@@ -331,7 +331,7 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
                             {'off' in x ? null : on ? (
                               <span className="inline-flex gap-3">
                                 <button form={f} name="op" value="save" className="text-sky-300 hover:text-sky-100">확인</button>
-                                {target && (target.fix_by || target.taps === 0) && (
+                                {target && clearable(target) && (
                                   <button form={f} name="op" value="clear" formNoValidate className="text-neutral-400 hover:text-red-300">
                                     {target.taps === 0 ? '줄 지우기' : '정정 지우기'}
                                   </button>
