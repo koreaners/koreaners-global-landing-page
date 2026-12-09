@@ -90,7 +90,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   }
 
   const period = { year, month }
-  const model = buildModel(data.contracts, data.payouts, rates, period, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {})
+  const model = buildModel(data.contracts, data.payouts, rates, period, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}, data.departed ?? [])
   // 트위커 표시라 받을 돈에서 뺀 회차 가운데 예정일이 지난 것과 예정일 없는 것(미수 탭 안내, 미수 표의 noDue 범위와 같은 조건)
   const twLate = model.receivables.twikr.filter((x) => x.due && x.due < today)
   const twNone = model.receivables.twikr.filter((x) => !x.due)
@@ -980,7 +980,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
   const tw = model.contracts.filter((x) => x.supply != null && x.c.twikr).length
   const people = Array.isArray(trend?.people?.months) && Array.isArray(trend?.people?.rows) ? trend!.people! : null
   const inPeople = (n: string) => !!people?.rows.some((r) => r.name === n)
-  const out = (n: string) => !!people?.rows.some((r) => r.name === n && r.status === '퇴사')
+  const out = (n: string) => !!people?.rows.some((r) => r.name === n && r.status === '퇴사') || model.departed.includes(n)
   // 지급 연결도 「지급 없음」 계약도 없는 줄(rate null)의 변동비 0은 「원가 0」이 아니라 「모름」이라 「-」
   const costOf = (o: Model['owners'][number]) => (o.rate == null && !o.cost ? null : o.cost)
   const rows = sortRows(model.owners, s, {
