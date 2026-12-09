@@ -1,6 +1,6 @@
 // 근태 시간 계산 점검: node app/admin/attendance/time.check.mjs
 import assert from 'node:assert/strict'
-import { absent, editorOf, offDays, overlapMin, ended, fixTimes, addMonth, dayLabel, hm, thisMonth, view, worked } from './time.ts'
+import { absent, clearable, editorOf, offDays, overlapMin, ended, fixTimes, addMonth, dayLabel, hm, thisMonth, view, worked } from './time.ts'
 
 assert.equal(worked(550), '8시간 10분') // 09:00~18:10, 휴게 1시간
 assert.equal(worked(300), '4시간') // 5시간 머묾, 휴게 1시간
@@ -102,4 +102,13 @@ assert.equal(editorOf('john.park@koreaners.com'), 'U09JYMFS64Q')
 assert.equal(editorOf('daniel@koreaners.com'), null)
 assert.equal(editorOf('constructor'), null)
 assert.equal(editorOf(null), null)
+
+// 지우기: ATT_FROM 뒤 탭 0 줄은 줄째, 정정이 있는 그 밖의 줄은 정정만(ATT_FROM 전 옮겨 온 원본은 정정이 있어도 남김), 정정 없는 옮겨 온 줄은 막음
+assert.equal(clearable({ workday: '2026-11-06', taps: 0, fix_by: null }), null)
+assert.equal(clearable({ workday: '2026-11-06', taps: 0, fix_by: 'UTEST' }), 'fix')
+assert.equal(clearable({ workday: '2026-11-09', taps: 0, fix_by: null }), 'row')
+assert.equal(clearable({ workday: '2026-11-09', taps: 0, fix_by: 'UTEST' }), 'row')
+assert.equal(clearable({ workday: '2026-11-06', taps: 3, fix_by: 'UTEST' }), 'fix')
+assert.equal(clearable({ workday: '2026-11-10', taps: 2, fix_by: 'UTEST' }), 'fix')
+assert.equal(clearable({ workday: '2026-11-10', taps: 2, fix_by: null }), null)
 console.log('attendance time ok')

@@ -312,8 +312,11 @@ export default function RootLayout({
                 t.src=v;s=b.getElementsByTagName(e)[0];
                 s.parentNode.insertBefore(t,s)}(window,document,'script',
                 'https://connect.facebook.net/en_US/fbevents.js');
-                fbq('init', '${process.env.NEXT_PUBLIC_FB_PIXEL_ID}');
-                fbq('track', 'PageView');
+                // 관리자 화면(/admin)은 내부 사용이라 보내지 않음(GA와 같은 가드)
+                if (location.pathname.indexOf('/admin') !== 0) {
+                  fbq('init', '${process.env.NEXT_PUBLIC_FB_PIXEL_ID}');
+                  fbq('track', 'PageView');
+                }
               `}
             </Script>
             <noscript>

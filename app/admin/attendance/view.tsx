@@ -4,7 +4,7 @@ import { AutoForm } from '../finance/auto-form'
 import { COLOR } from '../finance/colors'
 import { Card, Info, Table, td, tdl } from '../finance/ui'
 import { fixAttendance } from './actions'
-import { addMonth, ATT_FROM, dayLabel, hhmm, hm, kstDate, net, overlapMin, today, view as view0, type Absent, type Att, type Off } from './time'
+import { addMonth, ATT_FROM, clearable, dayLabel, hhmm, hm, kstDate, net, overlapMin, today, view as view0, type Absent, type Att, type Off } from './time'
 
 const WORK_TIP = '출근부터 퇴근까지 머문 시간에서 휴게를 뺀 시간입니다. 머문 시간이 5시간 이상이면 1시간, 4시간 30분 이상이면 30분을 빼고, 그 미만은 빼지 않습니다(슬랙 출퇴근 봇과 같은 계산).'
 const STATE_TIP = '미출근과 누락은 그날 자정이 지난 뒤에 판정합니다. 미출근: 출근 기록이 아예 없는 평일입니다(공휴일, 휴가 예약이나 사용 날, 입사 전은 뺌. 시간 연차는 출근하는 날이라 포함). 퇴근 누락: 출근과 마지막 기록이 1시간 안이라 퇴근 기록이 없는 날입니다(자정 전에는 근무 중). 출근 누락: 그날 첫 기록이 16시 뒤라 출근 없이 퇴근만 있는 날입니다(바로 표시). 정정: 고친 날이며(빠진 평일을 자동으로 채운 날 포함. 8시간으로 채우고, 16시 뒤 한 번만 찍힌 날은 그 탭을 퇴근으로 둠), ⓘ에 처음 기록과 정정자가 있습니다. 휴가: 출근 기록 없이 그날 종일 휴가인 줄입니다. 겹침: 휴가 시각 안에 출근해 있던 시간입니다(종일 휴가 날은 머문 시간 전체). 합계에는 근로와 휴가 신청 시간이 둘 다 들어갑니다.'
@@ -52,9 +52,9 @@ type Edit = { e?: string; err?: string; emails: Record<string, string> }
 type OffRow = { slack_id: string; workday: string; off: true }
 type Line = Att | Absent | OffRow
 
-export function AttendanceView({ m, u, d, st, rows, absents, names, offs = {}, edit, at = Date.now() }: { m: string; u?: string; d?: string; st?: string; rows: Att[]; absents: Absent[] | null; names: Record<string, string>; offs?: Record<string, Off>; edit?: Edit; at?: number }) {
+export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {}, offs = {}, edit, at = Date.now() }: { m: string; u?: string; d?: string; st?: string; rows: Att[]; absents: Absent[] | null; names: Record<string, string>; fixers?: Record<string, string>; offs?: Record<string, Off>; edit?: Edit; at?: number }) {
   // auto8: 봇이 빠진 평일을 8시간 근무로 채운 줄(인혁, 건우, 보람, 사야카, 리카). '시간 연차': 연차 시작을 퇴근으로 채운 줄(봇 nfc.leave_fill)
-  const name = (id: string) => (id === 'auto8' ? '자동(8시간)' : names[id] ?? id)
+  const name = (id: string) => (id === 'auto8' ? '자동(8시간)' : names[id] ?? fixers[id] ?? id)
   const view = (r: Att) => view0(r, at)
   const state = (r: Line): St => {
     if ('off' in r) return 'leave'
@@ -111,18 +111,18 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, offs = {}, e
   const firstDef = tv ? (tv.first ? hm(tv.first) : '') : '09:00'
   const lastDef = tv && !tv.missing && !tv.open ? hm(tv.last) : '18:00'
   // 모바일 패널과 표 줄 확인 폼이 함께 씀
-  const hidden = edit && [['slack_id', es], ['workday', ed], ['email', edit.emails[es] ?? target?.member_email ?? ''], ['m', m], ['u', u ?? ''], ['d', day ?? '']].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)
+  const hidden = edit && [['slack_id', es], ['workday', ed], ['email', edit.emails[es] ?? target?.member_email ?? ''], ['m', m], ['u', u ?? ''], ['d', day ?? ''], ['st', st ?? '']].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)
   const memo = <input type="text" name="note" maxLength={200} defaultValue={target?.fix_note ?? ''} placeholder="메모(예: 외근, 리더기 고장)" className={`${inp} w-full`} />
   const buttons = (
     <div className="flex flex-wrap items-center gap-2">
       <button name="op" value="save" className="rounded-md border border-neutral-600 bg-neutral-800 px-3 py-1 text-neutral-100 hover:bg-neutral-700">저장</button>
-      {target && (target.fix_by || target.taps === 0) && (
+      {target && clearable(target) && (
         <button name="op" value="clear" formNoValidate className="rounded-md border border-neutral-800 px-3 py-1 text-neutral-300 hover:bg-neutral-800">
-          {target.taps === 0 ? '줄 지우기' : '정정 지우기'}
+          {clearable(target) === 'row' ? '줄 지우기' : '정정 지우기'}
         </button>
       )}
       <Link href={link({ d: day }, `#${LIST}`)} className="px-2 text-neutral-400 hover:text-neutral-200">취소</Link>
-      <span className="text-xs text-neutral-500">퇴근이 05:00 전이면 다음 날입니다. {target?.taps === 0 ? '탭 기록이 없는 줄이라 지우면 미출근으로 돌아갑니다.' : '정정 지우기는 처음 탭 기록으로 되돌립니다.'}</span>
+      <span className="text-xs text-neutral-500">퇴근이 05:00 전이면 다음 날입니다. {target && clearable(target) === 'row' ? '탭 기록이 없는 줄이라 지우면 미출근으로 돌아갑니다.' : '정정 지우기는 처음 탭 기록으로 되돌립니다.'}</span>
     </div>
   )
   const head = ['날짜', '이름', '휴가', '출근', '퇴근', '근로시간(휴게 제외)', '합계', '탭 수', '상태', ...(edit ? [''] : [])]
@@ -331,9 +331,9 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, offs = {}, e
                             {'off' in x ? null : on ? (
                               <span className="inline-flex gap-3">
                                 <button form={f} name="op" value="save" className="text-sky-300 hover:text-sky-100">확인</button>
-                                {target && (target.fix_by || target.taps === 0) && (
+                                {target && clearable(target) && (
                                   <button form={f} name="op" value="clear" formNoValidate className="text-neutral-400 hover:text-red-300">
-                                    {target.taps === 0 ? '줄 지우기' : '정정 지우기'}
+                                    {clearable(target) === 'row' ? '줄 지우기' : '정정 지우기'}
                                   </button>
                                 )}
                                 <Link href={link({ d: day }, `#${LIST}`)} className="text-neutral-400 hover:text-neutral-100">취소</Link>

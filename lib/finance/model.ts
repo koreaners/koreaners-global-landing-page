@@ -233,7 +233,7 @@ export function clientVat(c: Contract, paid: Map<string, number>): { vat: number
   const vat = c.vatKrw ?? (contractCurrency(c) === 'KRW' && c.supplyKrw != null ? Math.round(c.supplyKrw * 0.1) : 0)
   return { vat, got: sumPaid(paid, c.id, PARTS, ['부가세']) }
 }
-export type Inflow = { date: string | null; due: string | null; krw: number; label?: string; noTotal?: boolean; part?: '선금' | '잔금' }
+export type Inflow = { date: string | null; due: string | null; krw: number; label?: string; noTotal?: boolean; part?: '선금' | '잔금'; bankPaid?: number } // bankPaid: 입금 전 회차에서 이미 뺀 은행 원장 일부 입금 합
 
 /** 계약에서 들어올(들어온) 현금, 부가세 포함(Leo 261105). 회차 금액은 합계 칸 × 몫(엔화 합계와 외화 공급가는 입금된 회차면 입금일 환율, 입금 전이면 오늘 환율), 합계가 비면 공급가(영세율, 해외).
  * 입금 전 회차는 은행 원장 일부 입금(공급가, 부가세)을 뺀 남은 금액, 입금일 있는 회차는 다 받은 것으로 봄. 한 회차 계약은 원장 회차 이름과 무관하게 뺌.
@@ -267,6 +267,7 @@ function cashIn(c: Contract, r: Rates, today: string, paid: Map<string, number>,
     krw: baseOn(x.date)! * x.share - (x.date ? banked(x) : got(partsOf(x), kinds)),
     noTotal: !c.voucher && c.totalKrw == null && c.totalJpy == null,
     part: x.part,
+    bankPaid: x.date ? undefined : got(partsOf(x), kinds) || undefined,
   }))
   if (dated) {
     for (const x of recs) for (const p of partsOf(x)) for (const k of kinds) for (const b of dated.get(`${c.id}:${p}:${k}`) ?? []) out.push({ date: b.at, due: null, krw: b.amount, label: `은행 일부 입금(${k})`, part: x.part })
@@ -330,7 +331,7 @@ export function priorPeriod(p: Period, today: string): Period | null {
 }
 
 export type Bucket = { label: string; count: number; krw: number; alert: boolean }
-export type OpenItem = { c: Contract; due: string | null; krw: number; label?: string; part?: '선금' | '잔금' } // label: 수출바우처 「부가세(고객사)」 줄
+export type OpenItem = { c: Contract; due: string | null; krw: number; label?: string; part?: '선금' | '잔금'; bankPaid?: number } // label: 수출바우처 「부가세(고객사)」 줄
 
 export type ContractRow = {
   c: Contract
@@ -388,8 +389,8 @@ export type Gaps = {
   bankOverpaidVat: number // 원장 부가세 입금이 계약 부가세보다 많은 수출바우처 계약(부가세 더 들어옴, 받을 돈 줄 없음)
 }
 
-// 원가 확정 계약 판정: confirmedMargin, ownerConfirmed가 같이 씀
-const isSure = (x: ContractRow, isThin: (month: string) => boolean) => x.supply != null && x.margin != null && !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7))
+// 원가 확정 계약 판정: confirmedMargin, ownerConfirmed, 크리에이터 탭 마진 총액 카드 보조 표기가 같이 씀
+export const isSure = (x: ContractRow, isThin: (month: string) => boolean) => x.supply != null && x.margin != null && !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7))
 
 /** 원가 확정 마진(개요 타일, 인혁 261204): 지급이 연결된 계약 가운데 원가 미확정, 누락 의심(costFlag), 수출바우처 계약과
  * 지급이 덜 붙은 달(isThin(YYYY-MM): 하이라키 지도 partial_cost 달과 진행 중인 달)의 계약을 뺌. out = 지급 연결 계약 가운데 빠진 건수, thin = 그중 빠진 달 */
@@ -485,7 +486,8 @@ export const nameKey = (s: string) => (s ?? '').normalize('NFKC').replace(/\s+/g
 export const creatorKey = (p: Payout) => p.payeeId || nameKey(p.name)
 // 크리에이터 대표 이름: 같은 키 지급 가운데 가장 최근(송금일, 없으면 요청일, 같으면 지급 ID 큰 것)의 이름. 재무와 정산 마스터가 같이 씀
 const recency = (p: Payout) => (p.sentDate ?? p.reqDate ?? '') + String(p.pid ?? 0).padStart(6, '0')
-export const latestName = (ps: Payout[]) => ps.reduce((a, p) => (recency(p) > recency(a) ? p : a)).name
+export const latestPayout = (ps: Payout[]) => ps.reduce((a, p) => (recency(p) > recency(a) ? p : a))
+export const latestName = (ps: Payout[]) => latestPayout(ps).name
 
 export function payoutDay(p: Payout, byId: Map<string, Contract>): string | null {
   const c = p.contractId ? byId.get(p.contractId) : undefined
@@ -642,7 +644,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     for (const x of inflows(c, r, today, paid)) {
       if (x.date) continue
       receivable += x.krw
-      open.push({ c, due: x.due, krw: x.krw, label: x.label, part: x.part }) // part: 회차 이름(선금, 잔금). 고객사 부가세 줄은 label만
+      open.push({ c, due: x.due, krw: x.krw, label: x.label, part: x.part, bankPaid: x.bankPaid }) // part: 회차 이름(선금, 잔금). 고객사 부가세 줄은 label만
     }
     if (c.twikr) for (const x of cashIn(c, r, today, paid)) if (!x.date) twikr.push({ c, due: x.due, krw: x.krw, label: x.label, part: x.part })
     const d = contractDay(c)
@@ -774,11 +776,11 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
       row.paid += v
       row.paidCount += 1
       row.payouts.push(p)
-      if (p.currency && !row.currencies.includes(p.currency)) row.currencies.push(p.currency)
       if (p.status === DONE) row.done += v
       else if (IN_FLIGHT.includes(p.status)) row.inFlight += v
       else row.held += v
     }
+    if (p.currency && !row.currencies.includes(p.currency)) row.currencies.push(p.currency) // 기간 밖 지급도 매출 몫이 있으면 통화를 보임
     const share = (so?.share ?? 0) * revMul
     const on = !!(c && so && frac)
     row.lines.push({ p, c, krw: v, share: on ? share : 0, cost: on ? v * frac : 0, inP, why: on || !c ? null : !so ? '제외' : basis === 'cash' && !cashSupply(c, r, today, dated).length ? '입금 전' : '기간 밖' })
@@ -811,7 +813,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     }
     if (basis === 'contract') put(kd, share, inP ? v : 0)
     else {
-      if (inP) put(kd, 0, 0)
+      if (inP && inPeriod(kd, period)) put(kd, 0, 0) // 계약 기준일이 기간 밖이면 차트에 그 달을 만들지 않음(고른 기간과 같은 축)
       if (inP && p.status === DONE) put(p.sentDate ?? p.reqDate, 0, v)
       if (so) for (const x of got) put(x.date, so.share * x.frac, 0)
     }
@@ -948,6 +950,11 @@ export function payoutDue(p: Payout, byId: Map<string, Contract>, today: string)
 // 나감 due: 송금 가능(고객사 입금 끝남), wait: 대기(고객사 입금 전, 계약 입금 예정일로 잡은 날짜)
 export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string } // notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey)
 
+// 이미 나갔는지 모르는 행(출금 확인 필요)과 사람이 풀어야 하는 사유(계약서, 문서, 업로드, 계좌 등)로 막힌 대기, 송금 가능 행은
+// 자금 캘린더 출금 예정에서 뺌(보류처럼). 고객사 입금, 송금 예정일만 기다리는 대기는 그대로. 사유가 지워지면 다시 잡힘
+// 모인 만료는 재신청을 기다리는 행이라 그대로 둠. 캘린더 출금 예정 카드가 같은 판정으로 뺀 건수, 금액을 셈
+export const calBlocked = (p: Payout) => p.status !== DONE && (p.blocked.includes('출금 확인 필요') || ((p.status === '대기' || p.status === '송금 가능') && p.blocked.some((b) => b !== '수금 미완료' && b !== '송금 예정일 전' && b !== '모인 만료')))
+
 /** 자금 캘린더: 그 달(YYYY-MM)의 들어온 돈, 들어올 돈(입금 예정일), 나간 돈, 나갈 돈(지급 예정일). 기간 필터와 무관하게 전체 행에서 고름.
  * 들어옴은 inflows(합계 칸, 부가세 포함, 영세율과 엔화는 공급가와 같음, 은행 원장 일부 입금은 그 은행 입금일에 따로, 회차 줄은 그만큼 뺀 남은 금액, 수출바우처는 기관 공급가와 고객사 부가세 줄).
  * 합계가 비면 공급가로 대신하고 표시. 나감은 실지급액(3.3% 공제 뒤, 세금계산서 VAT 별도는 부가세 더함). VAT 칸이 빈 세금계산서 행은 그대로 두고 표시 */
@@ -967,11 +974,7 @@ export function calendarMonth(contracts: Contract[], payouts: Payout[], r: Rates
     }
   }
   for (const p of payouts) {
-    // 이미 나갔는지 모르는 행(출금 확인 필요)과 사람이 풀어야 하는 사유(계약서, 문서, 업로드, 계좌 등)로 막힌 대기, 송금 가능 행은
-    // 출금 예정에서 뺌(보류처럼, 인혁 261117). 고객사 입금, 송금 예정일만 기다리는 대기는 그대로. 사유가 지워지면 다시 잡힘
-    // 모인 만료는 재신청을 기다리는 행이라 그대로 둠(11/20 재진행 17건)
-    const humanBlock = p.blocked.some((b) => b !== '수금 미완료' && b !== '송금 예정일 전' && b !== '모인 만료')
-    if (p.status !== DONE && (p.blocked.includes('출금 확인 필요') || ((p.status === '대기' || p.status === '송금 가능') && humanBlock))) continue
+    if (calBlocked(p)) continue
     const date = payoutDue(p, byId, today)
     if (!date?.startsWith(ym)) continue
     const c = p.contractId ? byId.get(p.contractId) : undefined

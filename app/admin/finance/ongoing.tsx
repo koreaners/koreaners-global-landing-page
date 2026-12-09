@@ -1,5 +1,5 @@
 import type { FunnelTrend, LoadDeal } from '@/lib/reports'
-import { at as stamp, Card, LINK, Notes, Table, td, tdl } from './ui'
+import { Card, LINK, Notes, Table, td, tdl } from './ui'
 
 // 진행 중 안건 요약(인혁 261130 「현재 진행 중 안건을 한눈에」): 운영보드 「진행 중」, 「진행 전」, 「섭외 중」 안건 한 표.
 // 노션을 읽지 않고 주간 잡 추이 파일의 사람별 load.deal_list 를 안건 단위로 합침(공동 담당은 담당 칸에 이름을 모두)
@@ -30,15 +30,15 @@ export function ongoingDeals(t: FunnelTrend | null): Deal[] | null {
 // 안건 칸: 노션 행 링크 + 유니크코드(계약 목록 링크). 진행 중 표와 정산 중 표가 같이 씀
 const dealCell = (x: { code: string; name: string; page_id?: string }) => (
   <td className={`${tdl} max-w-[26rem]`}>
-    {x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={`block truncate ${LINK}`} title={x.name}>{x.name || x.code}</a> : <span className="block truncate" title={x.name}>{x.name || x.code}</span>}
-    {x.code && <a href={`/admin/finance?tab=contracts&y=all&f=${encodeURIComponent(x.code)}`} className="block truncate text-[11px] text-neutral-500 hover:text-neutral-200 hover:underline" title="계약 목록에서 보기">{x.code}</a>}
+    {x.page_id ? <a href={`https://www.notion.so/${x.page_id.replace(/-/g, '')}`} target="_blank" rel="noopener noreferrer" className={`block truncate max-sm:max-w-[9rem] ${LINK}`} title={x.name}>{x.name || x.code}</a> : <span className="block truncate max-sm:max-w-[9rem]" title={x.name}>{x.name || x.code}</span>}
+    {x.code && <a href={`/admin/finance?tab=contracts&y=all&f=${encodeURIComponent(x.code)}`} className="block truncate text-[11px] text-neutral-500 max-sm:max-w-[9rem] hover:text-neutral-200 hover:underline" title="계약 목록에서 보기">{x.code}</a>}
   </td>
 )
 export const SETTLE = ['클라이언트 정산 중', '인플루언서 정산 중']
 export const dealHeads = (x: Deal) => Math.round(x.heads || 1)
 export const needsFix = (x: Deal) => x.stale || x.nodate || x.unknown || !x.heads
 
-export function OngoingTab({ t }: { t: FunnelTrend | null }) {
+export function OngoingTab({ t }: { t: FunnelTrend }) {
   const deals = ongoingDeals(t)
   if (!deals) {
     return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">진행 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
@@ -80,7 +80,7 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
       </Table>
       <Notes items={[
         `운영보드 상태가 「진행 중」, 「진행 전」, 「섭외 중」인 안건입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 빠집니다${t?.people?.settle ? '(「정산 중 안건」 보기에 따로 있습니다)' : ''}.`,
-        `매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다${t?.generated_at ? `. 기준 ${stamp(t.generated_at)}` : ''}.`,
+        '매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다.',
         '머리글을 누르면 그 칸으로 정렬합니다. 기본은 상태, 그 안에서 종료일이 가까운 순입니다.',
       ]} />
     </div>
@@ -88,8 +88,8 @@ export function OngoingTab({ t }: { t: FunnelTrend | null }) {
 }
 
 /** 정산 중 안건 보기(인혁 261201 「정산 중은 따로 셈」): brain people.settle(261202 이후). 진행 중 안건과 따로 세고 리소스 게이지에도 넣지 않음 */
-export function SettleTab({ t }: { t: FunnelTrend | null }) {
-  const settle = t?.people?.settle
+export function SettleTab({ t }: { t: FunnelTrend }) {
+  const settle = t.people?.settle
   if (!settle) {
     return <p className="rounded-xl border border-neutral-800 bg-neutral-900 p-6 text-sm text-neutral-400">정산 중 안건 목록이 아직 없습니다. 아침 계산 잡(brain-weekly)이 한 번 돌면 생깁니다.</p>
   }
@@ -98,7 +98,7 @@ export function SettleTab({ t }: { t: FunnelTrend | null }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {SETTLE.map((s) => {
           const xs = settle.filter((x) => x.status === s)
-          return <Card key={s} label={s} value={`${xs.length}건`} note={s === SETTLE[0] ? '고객 입금 대기' : '크리에이터 송금 남음'} />
+          return <Card key={s} label={s} value={`${xs.length}건`} note={s === SETTLE[0] ? '운영보드 상태 기준, 실제 미수는 미수 탭' : '크리에이터 송금 남음'} />
         })}
       </div>
       <Table head={['안건', '상태', '담당', '크리에이터', '종료']} left={3} tall
@@ -115,7 +115,8 @@ export function SettleTab({ t }: { t: FunnelTrend | null }) {
       </Table>
       <Notes items={[
         '운영보드 상태가 「클라이언트 정산 중」, 「인플루언서 정산 중」인 안건입니다. 같은 유니크코드 여러 행은 한 번 셉니다.',
-        `매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다${t?.generated_at ? `. 기준 ${stamp(t.generated_at)}` : ''}.`,
+        <>운영보드 상태가 늦게 바뀌면 노션 계약 DB에 입금이 끝난 안건도 「클라이언트 정산 중」에 남습니다. 실제 미수는 <a href="/admin/finance?tab=receivables" className={LINK}>미수 탭</a>에 있습니다.</>,
+        '매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다.',
         '머리글을 누르면 그 칸으로 정렬합니다. 기본은 종료일이 오래된 순입니다.',
       ]} />
     </div>

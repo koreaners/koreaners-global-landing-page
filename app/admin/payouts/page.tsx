@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { getFinance } from '@/lib/finance/data'
 import { getRates } from '@/lib/finance/fx'
-import { addMonth, bundleDay, CLOSED, creatorKey, grossPayoutKrw, nameKey, latestName, needsLink, netPayoutKrw, payday, payoutDue, type Contract, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, bundleDay, CLOSED, creatorKey, grossPayoutKrw, nameKey, latestName, latestPayout, needsLink, netPayoutKrw, payday, payoutDue, type Contract, type Payout, type Rates } from '@/lib/finance/model'
 import { refreshFinance } from '../finance/actions'
 import { RefreshButton } from '../finance/refresh-button'
 import { CleanForm } from '../finance/auto-form'
@@ -77,7 +77,7 @@ const STEP: [string, string][] = [
 const notionUrl = (id: string) => `https://www.notion.so/${id.replace(/-/g, '')}`
 
 export default async function PayoutsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const sp = await searchParams
+  const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search // 같은 키가 반복된 주소는 Next가 배열로 넘김: 첫 값만
   let data: Awaited<ReturnType<typeof getFinance>>
   let rates: Rates
   try {
@@ -99,7 +99,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const all = data.payouts.filter((p) => p.status !== CLOSED) // 종결(중복, 지급 아님)은 나가지 않을 행이라 정산 마스터에서 뺌
   const byId = new Map<string, Contract>(data.contracts.map((c) => [c.id, c]))
   const slots = new Map(all.map((p) => [p.id, slot(p, today)]))
-  const view = sp.sel ? 'creator' : (sp.v ?? 'todo')
+  const view = sp.sel ? 'creator' : ['cycles', 'creators', 'rows'].includes(sp.v ?? '') ? sp.v! : 'todo'
   const q = (over: Partial<Search>) => {
     const s = new URLSearchParams()
     for (const [k, v] of Object.entries({ ...sp, ...over })) if (v) s.set(k, v)
@@ -123,13 +123,14 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const months = [...new Set([...all.map((p) => slots.get(p.id)!.month).filter((m): m is string => !!m), cycle])].sort().reverse()
   const byMonth = (m: string | null) => all.filter((p) => slots.get(p.id)!.month === m)
 
-  // 3. 크리에이터별: 이름으로 묶음(수취인으로 묶으면 수취인 빈 2025 소급 행이 따로 줄이 됨, 인혁 261113)
+  // 3. 크리에이터별: 재무 크리에이터 탭과 같은 키(creatorKey: 수취인, 없으면 이름)로 묶음. 수취인 빈 2025 소급 행은 source.ts bindPayeeByName이 같은 이름의 수취인으로 채움
   const names = new Map<string, Payout[]>()
-  for (const p of all) names.set(nameKey(p.name), [...(names.get(nameKey(p.name)) ?? []), p])
-  const creators = [...names.values()].map((xs) => {
+  for (const p of all) names.set(creatorKey(p), [...(names.get(creatorKey(p)) ?? []), p])
+  const creators = [...names].map(([key, xs]) => {
     const name = latestName(xs)
     const dates = (f: (p: Payout) => string | null | undefined) => xs.map(f).filter((d): d is string => !!d).sort()
     return {
+      key,
       name,
       n: xs.length,
       done: total(xs.filter((p) => p.status === DONE), rates).krw,
@@ -145,7 +146,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   })
 
   // 4. 지급 행: 고른 크리에이터, 상태, 통화, 막힌 사유, 회차, 계약 연결, 글 검색
-  // sel: 이 화면에선 이름, 재무 크리에이터 탭에서 오면 수취인 키
+  // sel: 크리에이터 키(재무 크리에이터 탭과 같음). 이름으로 온 옛 주소는 이름으로도 찾음
   const base = sp.sel ? all.filter((p) => nameKey(p.name) === nameKey(sp.sel!) || creatorKey(p) === sp.sel) : all
   const selName = base.length ? latestName(base) : sp.sel
   const rows = base
@@ -168,7 +169,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const thisCycle = planned.filter((p) => slots.get(p.id)!.month === cycle).sort((a, b) => due(a).localeCompare(due(b)) || (b.pid ?? 0) - (a.pid ?? 0))
   const later = planned.filter((p) => (slots.get(p.id)!.month ?? '') > cycle).sort((a, b) => due(a).localeCompare(due(b)))
   const doneThis = all.filter((p) => p.status === DONE && slots.get(p.id)!.month === cycle)
-  const late = planned.filter((p) => (slots.get(p.id)!.month ?? '9999') < cycle)
+  const late = all.filter((p) => [...IN_FLIGHT, '대기'].includes(p.status) && (slots.get(p.id)!.month ?? '9999') < cycle) // 대기도: 송금 예정일이 지났는데 송금 신청 전
 
   const RowsTable = ({ xs, tall }: { xs: Payout[]; tall?: boolean }) => (
     // 칸 폭 고정: 이번 회차에 단계별로 쌓인 표끼리 상태, 지급액 칸 위치를 맞춤(261116 감사). 합 71.5rem, 1440px 화면 패널 안에 들어감
@@ -181,7 +182,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         return (
           <tr key={p.id}>
             <td className={tdl}><a href={notionUrl(p.id)} target="_blank" className={LINK} title="노션 행 열기">{p.pid ?? '열기'}</a></td>
-            <td className={tdl}><Link href={go({ sel: p.name })} className="block max-w-[10rem] truncate hover:underline" title={`${p.name} 지급 이력`}>{p.name}</Link></td>
+            <td className={tdl}><Link href={go({ sel: creatorKey(p) })} className="block max-w-[10rem] truncate hover:underline" title={`${p.name} 지급 이력`}>{p.name}</Link></td>
             <td className={tdl}><span className="block max-w-[9rem] truncate" title={c?.code}>{c ? c.brand || c.code || '-' : <span className="text-neutral-500">{p.notContract ? '계약 아님' : '연결 없음'}</span>}</span></td>
             <td className={td}>{p.status}</td>
             <td className={`px-2 py-2 text-right text-xs max-sm:whitespace-nowrap ${p.blocked.length && p.status !== DONE ? ' text-amber-300' : ''}`}>{p.blocked.join(', ') || '-'}</td>
@@ -226,7 +227,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold text-neutral-50">정산 마스터</h1>
-          <div className="text-xs text-neutral-500">크리에이터 송금을 회차마다 챙기는 화면입니다. 노션 지급내역 DB 전체 {all.length}행, 오늘 {today}</div>
+          <div className="text-xs text-neutral-500">크리에이터 송금을 회차마다 챙기는 화면입니다. 노션 지급내역 DB(종결 뺌) {all.length}행, 오늘 {today}</div>
         </div>
         <div className="flex items-center gap-2">
           <Fetched t={data.fetchedAt} />
@@ -236,11 +237,11 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         </div>
       </div>
 
-      {view === 'creator' ? null : view === 'todo' ? (
+      {view === 'todo' && (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <Tile label="이번 회차 송금일" value={payday(cycle)} full={payday(cycle)} note={`묶음 생성일 ${bundleDay(cycle)}${rolled && cycle === thisYm ? `, 묶음 생성 뒤라 송금 가능은 다음 회차 ${payday(addMonth(thisYm, 1))}` : ''}`} />
         <Tile label="송금 진행 중 (모든 회차, 부가세 포함)" value={won2(plan.krw)} full={won(plan.krw)} note={`${plan.n}건(송금 가능 ${ready.length}건 포함), ${curText(plan)}`} />
-        <Tile label="미정 (대기, 보류, 부가세 포함)" value={won2(openSum.krw)} full={won(openSum.krw)} note={`${openSum.n}건(보류 ${open.filter((p) => p.status === '보류').length}건), ${curText(openSum)}`} />
+        <Tile label="대기, 보류 (부가세 포함)" value={won2(openSum.krw)} full={won(openSum.krw)} note={`${openSum.n}건(보류 ${open.filter((p) => p.status === '보류').length}건), ${curText(openSum)}`} />
         <Tile label={`${year}년 송금 완료 누적 (부가세 포함)`} value={won2(doneYear.krw)} full={won(doneYear.krw)} note={`${doneYear.n}건, ${curText(doneYear)}`} />
         <div className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-900 p-4">
           <p className="text-xs text-neutral-400">막힌 사유 (송금 완료 제외)</p>
@@ -252,15 +253,10 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
           )) : <p className="text-sm text-neutral-500">없음</p>}
         </div>
       </div>
-      ) : (
-        <p className="text-xs text-neutral-400">
-          이번 회차 {payday(cycle)}, 금액은 부가세 포함, 송금 진행 중(모든 회차) {won2(plan.krw)}({plan.n}건), 미정 {won2(openSum.krw)}({openSum.n}건), {year}년 송금 완료 {won2(doneYear.krw)}({doneYear.n}건)
-          {reasons.length > 0 && <>, 막힌 사유 {reasons.map(([k, n], i) => <span key={k}>{i ? ', ' : ''}<Link href={go({ v: 'rows', bl: k, st: OPEN })} className="text-neutral-300 underline hover:text-neutral-100">{k} {n}</Link></span>)}</>}
-        </p>
       )}
 
       {view === 'creator' ? (
-        <CreatorPanel name={selName!} k={sp.sel!} xs={base} back={go({ v: 'creators' })} rates={rates} reason={(k) => go({ sel: sp.sel, bl: k, st: OPEN })} />
+        <CreatorPanel name={selName!} k={base.some((p) => creatorKey(p) === sp.sel) ? sp.sel! : base.length ? creatorKey(latestPayout(base)) : sp.sel!} xs={base} back={go({ v: 'creators' })} rates={rates} reason={(k) => go({ sel: sp.sel, bl: k, st: OPEN })} />
       ) : (
         <nav className="flex flex-wrap gap-2 border-b border-neutral-800 pb-3">
           {TABS.map(([k, label, note]) => (
@@ -286,19 +282,19 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
               ))}
             </Table>
           </Panel>
-          <Panel title={`이번 회차: ${payday(cycle)} 송금 (진행 중 ${thisCycle.length}건, ${won2(total(thisCycle, rates).krw)})`} sub={`송금일이 오늘이거나 아직 오지 않은 가장 가까운 정기 송금일의 회차입니다. 송금일이 지나면 다음 달 회차로 넘어갑니다. 이 회차 송금 완료 ${doneThis.length}건은 회차별 탭에`}>
+          <Panel title={`이번 회차: ${payday(cycle)} 송금 (진행 중 ${thisCycle.length}건, ${won2(total(thisCycle, rates).krw)}, 부가세 포함, 원천세 공제 전)`} sub={`송금일이 오늘이거나 아직 오지 않은 가장 가까운 정기 송금일의 회차입니다. 송금일이 지나면 다음 달 회차로 넘어갑니다. 이 회차 송금 완료 ${doneThis.length}건은 회차별 탭에`}>
             {thisCycle.length ? STEP.map(([st, step]) => {
               const xs = thisCycle.filter((p) => p.status === st)
               return xs.length > 0 && (
                 <div key={st} className="space-y-2">
-                  <h3 className="text-sm font-semibold text-neutral-100">{st} {xs.length}건, {won2(total(xs, rates).krw)} <span className="ml-1 text-xs font-normal text-neutral-500">{step}</span></h3>
+                  <h3 className="text-sm font-semibold text-neutral-100">{st} {xs.length}건, {won2(total(xs, rates).krw)}(공제 전) <span className="ml-1 text-xs font-normal text-neutral-500">{step}</span></h3>
                   <RowsTable xs={xs} />
                 </div>
               )
             }) : <p className="text-sm text-neutral-500">이번 회차에 진행 중인 행이 없습니다.</p>}
           </Panel>
           {late.length > 0 && (
-            <Panel title={`송금일이 지났는데 진행 중 (${late.length}건)`} sub="지난 회차 송금일에 나갔어야 하는데 아직 송금 완료가 아닌 행입니다. 송금 가능 행은 다음 송금 묶음에 함께 들어갑니다(정산 람다는 송금 예정일과 관계없이 송금 가능을 모두 묶음). 모인 접수, 원화 이체 대기 행은 모인, 은행에서 실제로 나갔는지 확인하고 노션 상태를 고칩니다">
+            <Panel title={`송금일이 지났는데 송금 완료가 아님 (${late.length}건)`} sub="지난 회차 송금일에 나갔어야 하는데 아직 송금 완료가 아닌 행입니다. 송금 가능 행은 다음 송금 묶음에 함께 들어갑니다(정산 람다는 송금 예정일과 관계없이 송금 가능을 모두 묶음). 모인 접수, 원화 이체 대기 행은 모인, 은행에서 실제로 나갔는지 확인하고 노션 상태를 고칩니다">
               <RowsTable xs={late} />
             </Panel>
           )}
@@ -336,12 +332,12 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
 
       {view === 'creators' && (
         <Panel title="크리에이터별" sub="금액은 원화 환산, 부가세 포함. 이름을 누르면 그 크리에이터의 지급 이력이 열립니다" action={<SearchBox q={q} f={sp.f} n={cRows.length} total={creators.length} placeholder="크리에이터 이름" />}>
-          <Table head={['이름', '건수', '송금 완료', '진행 중', '미정', '다음 송금일', '마지막 송금일']} tall
+          <Table head={['이름', '건수', '송금 완료', '진행 중', '대기, 보류', '다음 송금일', '마지막 송금일']} tall
             sort={{ keys: ['name', 'n', 'done', 'plan', 'open', 'next', 'last'], cur: s, href: (k) => q({ s: k }) }}>
             {cRows.map((x) => (
-              <tr key={x.name}>
+              <tr key={x.key}>
                 <td className={tdl}>
-                  <Link href={go({ sel: x.name })} className={`block max-w-[14rem] truncate whitespace-nowrap ${LINK}`} title={x.name}>{x.name}</Link>
+                  <Link href={go({ sel: x.key })} className={`block max-w-[14rem] truncate whitespace-nowrap ${LINK}`} title={x.name}>{x.name}</Link>
                 </td>
                 <td className={td}>{x.n}</td>
                 <Money n={x.done} />
@@ -413,7 +409,7 @@ function CreatorPanel({ name, k, xs, back, rates, reason }: { name: string; k: s
       </div>
       <h2 className="text-base font-semibold text-neutral-50">{name}</h2>
       <p className="text-sm text-neutral-300">
-        이 크리에이터(부가세 포함): 송금 완료 {won2(done.krw)}({done.n}건), 진행 중 {won2(flight.krw)}({flight.n}건), 미정 {won2(held.krw)}({held.n}건)
+        이 크리에이터(부가세 포함): 송금 완료 {won2(done.krw)}({done.n}건), 진행 중 {won2(flight.krw)}({flight.n}건), 대기, 보류 {won2(held.krw)}({held.n}건)
         {blocked.length > 0 && <span className="text-amber-300">, 막힌 사유 {blocked.map(([k, n], i) => <span key={k}>{i ? ', ' : ''}<Link href={reason(k)} className="underline hover:text-amber-200">{k} {n}</Link></span>)}</span>}
       </p>
     </div>

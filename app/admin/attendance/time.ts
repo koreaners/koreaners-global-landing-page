@@ -125,6 +125,9 @@ export function overlapMin(o: Off, workday: string, first: string, last: string)
  * proxy 가 건우님(exec)에게 근태 페이지만 열어 주고, 저장하는 서버 액션이 다시 확인합니다 */
 export const EDITORS: Record<string, string> = { 'leo@koreaners.com': 'U0A7ZHM3WAH', 'john.park@koreaners.com': 'U09JYMFS64Q' }
 export const editorOf = (email?: string | null) => (email && Object.hasOwn(EDITORS, email.toLowerCase()) ? EDITORS[email.toLowerCase()] : null)
+/** 지우기: 'row' 줄째 지움(ATT_FROM 뒤 탭 0인 줄), 'fix' 정정 칸만 비움(정정이 있는 그 밖의 줄), null 지우기 없음.
+ * ATT_FROM 전 닥스웨이브에서 옮긴 줄은 줄째 지우면 원본이 사라져, 정정이 있어도 정정 칸만 비움 */
+export const clearable = (r: { workday: string; taps: number; fix_by: string | null }) => (r.taps === 0 && r.workday >= ATT_FROM ? 'row' : r.fix_by ? 'fix' : null)
 
 /** 정정 입력(HH:MM 둘)을 근무일 기준 ISO 로. 하루가 05:00에 바뀌므로 05:00 전 시각은 다음 날. 퇴근이 출근보다 늦어야 함 */
 export function fixTimes(workday: string, first: string, last: string) {
