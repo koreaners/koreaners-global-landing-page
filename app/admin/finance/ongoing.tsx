@@ -98,7 +98,7 @@ export function SettleTab({ t }: { t: FunnelTrend }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {SETTLE.map((s) => {
           const xs = settle.filter((x) => x.status === s)
-          return <Card key={s} label={s} value={`${xs.length}건`} note={s === SETTLE[0] ? '고객 입금 대기' : '크리에이터 송금 남음'} />
+          return <Card key={s} label={s} value={`${xs.length}건`} note={s === SETTLE[0] ? '운영보드 상태 기준, 실제 미수는 미수 탭' : '크리에이터 송금 남음'} />
         })}
       </div>
       <Table head={['안건', '상태', '담당', '크리에이터', '종료']} left={3} tall
@@ -115,6 +115,7 @@ export function SettleTab({ t }: { t: FunnelTrend }) {
       </Table>
       <Notes items={[
         '운영보드 상태가 「클라이언트 정산 중」, 「인플루언서 정산 중」인 안건입니다. 같은 유니크코드 여러 행은 한 번 셉니다.',
+        <>운영보드 상태가 늦게 바뀌면 노션 계약 DB에 입금이 끝난 안건도 「클라이언트 정산 중」에 남습니다. 실제 미수는 <a href="/admin/finance?tab=receivables" className={LINK}>미수 탭</a>에 있습니다.</>,
         '매일 아침(화~일 06:50, 월 07:00) 다시 계산합니다.',
         '머리글을 누르면 그 칸으로 정렬합니다. 기본은 종료일이 오래된 순입니다.',
       ]} />

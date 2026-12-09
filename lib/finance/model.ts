@@ -389,8 +389,8 @@ export type Gaps = {
   bankOverpaidVat: number // 원장 부가세 입금이 계약 부가세보다 많은 수출바우처 계약(부가세 더 들어옴, 받을 돈 줄 없음)
 }
 
-// 원가 확정 계약 판정: confirmedMargin, ownerConfirmed가 같이 씀
-const isSure = (x: ContractRow, isThin: (month: string) => boolean) => x.supply != null && x.margin != null && !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7))
+// 원가 확정 계약 판정: confirmedMargin, ownerConfirmed, 크리에이터 탭 마진 총액 카드 보조 표기가 같이 씀
+export const isSure = (x: ContractRow, isThin: (month: string) => boolean) => x.supply != null && x.margin != null && !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7))
 
 /** 원가 확정 마진(개요 타일, 인혁 261204): 지급이 연결된 계약 가운데 원가 미확정, 누락 의심(costFlag), 수출바우처 계약과
  * 지급이 덜 붙은 달(isThin(YYYY-MM): 하이라키 지도 partial_cost 달과 진행 중인 달)의 계약을 뺌. out = 지급 연결 계약 가운데 빠진 건수, thin = 그중 빠진 달 */
@@ -813,7 +813,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     }
     if (basis === 'contract') put(kd, share, inP ? v : 0)
     else {
-      if (inP) put(kd, 0, 0)
+      if (inP && inPeriod(kd, period)) put(kd, 0, 0) // 계약 기준일이 기간 밖이면 차트에 그 달을 만들지 않음(고른 기간과 같은 축)
       if (inP && p.status === DONE) put(p.sentDate ?? p.reqDate, 0, v)
       if (so) for (const x of got) put(x.date, so.share * x.frac, 0)
     }
