@@ -523,7 +523,8 @@ export type Band = { lo: number; hi: number | null; n: number; heads: number; so
 
 // 묶음 단위(인혁 261211): 공급사 계약 하나가 여러 수입 계약을 덮으면 지급은 「묶음 대표 계약」 하나에만 걸림.
 // 대표와 묶인 계약을 한 단위로 보고, 단위의 지급 전부를 각 계약에 붙이되 원가는 공급가 비율(share)로 나눔. 묶음 아닌 계약은 share 1
-// ponytail: 공급가 비율 배분, 묶음 안 계약별 실제 원가는 지급 행이 대표 하나에만 걸려 알 수 없음
+// 묶음 안 계약마다 자기 지급이 있으면(공급사 지급 행을 견적서대로 계약별로 나눈 묶음, 정산 관문은 서명본 합계로 비교) 나누지 않고 계약별로 바로 붙임
+// ponytail: 일부 계약에만 지급이 있으면 공급가 비율 배분, 그 계약들의 실제 원가는 지급 행이 대표에만 걸려 알 수 없음
 export type PayGroup = { ps: Payout[]; share: number; cs: Contract[] }
 export function payGroups(contracts: Contract[], payBy: Map<string, Payout[]>, supplyOf: (c: Contract) => number | null) {
   const units = new Map<string, Contract[]>()
@@ -533,6 +534,10 @@ export function payGroups(contracts: Contract[], payBy: Map<string, Payout[]>, s
   }
   const of = new Map<string, PayGroup>()
   for (const cs of units.values()) {
+    if (cs.length > 1 && cs.every((c) => payBy.get(c.id)?.length)) {
+      for (const c of cs) of.set(c.id, { ps: payBy.get(c.id) ?? [], cs: [c], share: 1 })
+      continue
+    }
     const ps = cs.flatMap((c) => payBy.get(c.id) ?? [])
     const total = cs.reduce((a, c) => a + Math.max(0, supplyOf(c) ?? 0), 0)
     for (const c of cs) of.set(c.id, { ps, cs, share: cs.length === 1 ? 1 : total > 0 ? Math.max(0, supplyOf(c) ?? 0) / total : 1 / cs.length })
