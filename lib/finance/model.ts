@@ -37,6 +37,7 @@ export type Contract = {
   currency?: Currency | null // Contract DB 통화 칸(매출 통화별 나눔용, 금액은 공급가(원) 그대로)
   source?: 'sheet' // Contract DB에 없어 운영 대시보드 시트에서 읽은 행(코드 받기와 코드 대조 전 임시)
   supplyFrom?: 'sheet' // Contract DB 공급가(원, 엔)가 둘 다 비어 같은 코드 시트 행의 계약 금액으로 채운 계약
+  bundle?: string | null // Contract DB 「묶음 대표 계약」: 공급사 계약 하나가 여러 수입 계약을 덮을 때 지급이 걸린 대표 계약 id(인혁 261211)
   expectedCost?: number | null // Contract DB 「예상 원가(원)」: 크리에이터 지급 원가 예상 합계(부가세 제외). 있으면 원가 덜 붙음을 마진율 대신 이 값으로 판정(인혁 261112)
 }
 
@@ -520,6 +521,25 @@ export const BANDS = [0, 3_000_000, 10_000_000, 30_000_000]
 export const ROTATE = [1.33, 1.06, 1.5, 1.95]
 export type Band = { lo: number; hi: number | null; n: number; heads: number; solo: number; supply: number; cm: number }
 
+// 묶음 단위(인혁 261211): 공급사 계약 하나가 여러 수입 계약을 덮으면 지급은 「묶음 대표 계약」 하나에만 걸림.
+// 대표와 묶인 계약을 한 단위로 보고, 단위의 지급 전부를 각 계약에 붙이되 원가는 공급가 비율(share)로 나눔. 묶음 아닌 계약은 share 1
+// ponytail: 공급가 비율 배분, 묶음 안 계약별 실제 원가는 지급 행이 대표 하나에만 걸려 알 수 없음
+export type PayGroup = { ps: Payout[]; share: number; cs: Contract[] }
+export function payGroups(contracts: Contract[], payBy: Map<string, Payout[]>, supplyOf: (c: Contract) => number | null) {
+  const units = new Map<string, Contract[]>()
+  for (const c of contracts) {
+    const k = c.bundle || c.id
+    units.set(k, [...(units.get(k) ?? []), c])
+  }
+  const of = new Map<string, PayGroup>()
+  for (const cs of units.values()) {
+    const ps = cs.flatMap((c) => payBy.get(c.id) ?? [])
+    const total = cs.reduce((a, c) => a + Math.max(0, supplyOf(c) ?? 0), 0)
+    for (const c of cs) of.set(c.id, { ps, cs, share: cs.length === 1 ? 1 : total > 0 ? Math.max(0, supplyOf(c) ?? 0) / total : 1 / cs.length })
+  }
+  return of
+}
+
 /** 리소스 역산 구간 표: 계약일이 이번 달 − 10 ~ 이번 달 − 2(9개월, 지급이 덜 붙은 최근 두 달 제외)이고 살아 있는 지급이 1건 이상 붙은 매출 계약을
  *  공급가 구간으로 나눔. heads = 그 계약에 지급받은 크리에이터 수(creatorKey), cm = 공급가 − 지급 원가(payoutKrw) */
 export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates, today: string) {
@@ -527,11 +547,13 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
   const from = ym(10), to = ym(2)
   const by = new Map<string, Payout[]>()
   for (const p of payouts) if (p.contractId && !isDead(p)) by.set(p.contractId, [...(by.get(p.contractId) ?? []), p])
+  const group = payGroups(contracts, by, (c) => supplyKrw(c, r))
   const bands: Band[] = BANDS.map((lo, i) => ({ lo, hi: BANDS[i + 1] ?? null, n: 0, heads: 0, solo: 0, supply: 0, cm: 0 }))
   const all = { n: 0, supply: 0 } // 같은 창의 매출 계약 전체(지급 연결 조건만 뺌): 구간 표가 얼마나 담는지 비율용
   for (const c of contracts) {
     const m = c.contractDate?.slice(0, 7)
-    const ps = by.get(c.id)
+    const g = group.get(c.id)
+    const ps = g?.ps.length ? g.ps : undefined
     const s = supplyKrw(c, r)
     if (!c.code || c.isExpense || c.excluded || c.source === 'sheet' || !m || m < from || m > to || s == null || s < 0) continue
     all.n++
@@ -540,10 +562,10 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
     const b = [...bands].reverse().find((x) => s >= x.lo)!
     const h = new Set(ps.map(creatorKey)).size
     b.n++
-    b.heads += h
-    b.solo += h === 1 ? 1 : 0
+    b.heads += h * g!.share
+    b.solo += h === 1 ? g!.share : 0
     b.supply += s
-    b.cm += s - ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
+    b.cm += s - g!.share * ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
   }
   return { from, to, bands, all }
 }
@@ -611,6 +633,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     list.push(p)
     payByContract.set(p.contractId, list)
   }
+  const group = payGroups(contracts, payByContract, (c) => (c.isExpense || c.excluded ? null : realizedSupplyKrw(c, r, today)))
 
   // 매출, 정산(기준에 따라 입금/송금된 달 또는 계약 기준일의 달, 공급가)과 받을 돈, 줄 돈(현재 잔액, 부가세 포함)
   const totals = { revenue: 0, settled: 0 }
@@ -640,7 +663,7 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     const s = supplyKrw(c, r)
     if (s == null) continue
     const cur = contractCurrency(c)
-    const linked = c.source !== 'sheet' && (!!c.noPayout || (payByContract.get(c.id) ?? []).some((p) => !isDead(p)))
+    const linked = c.source !== 'sheet' && (!!c.noPayout || (group.get(c.id)?.ps ?? []).some((p) => !isDead(p)))
     const add = (date: string, v: number) => {
       count(date, 'revenue', v, cur)
       if (linked && inPeriod(date, period)) linkedRevenue += v
@@ -685,10 +708,11 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
     .map((c) => {
       const supply = realizedSupplyKrw(c, r, today)
       const recs = recognitions(c, today)
-      const ps = payByContract.get(c.id) ?? []
+      const g = group.get(c.id)
+      const ps = g?.ps ?? []
       // 보류도 원가(11/30로 밀림, 단건 송금 대기 등 결국 나갈 돈). 비고에 해제 금지가 적힌 보류(중복, 반송 종결)만 뺌(Leo 261102)
       const costPs = ps.filter((p) => !isDead(p))
-      const cost = costPs.reduce((a, p) => a + krw(p), 0)
+      const cost = (g?.share ?? 1) * costPs.reduce((a, p) => a + krw(p), 0) // 묶음이면 단위 원가의 공급가 비율 몫
       // 개요 현금 매출과 같은 cashSupply(은행 원장 공급가 일부 입금 포함, 날짜 상한 없음)
       const received = supply == null ? 0 : cashSupply(c, r, today, dated).reduce((a, x) => a + x.krw, 0)
       // 지급이 하나도 연결되지 않은 계약(시트 계약 포함)은 비용을 몰라 마진을 셈하지 않음(공급가 전액이 마진으로 부풀려짐, Leo 261012).
@@ -729,12 +753,19 @@ export function buildModel(contracts: Contract[], payouts: Payout[], r: Rates, p
   // 보류 지급도 몫을 받고 원가에 듦, 나가지 않을 보류(isDead)는 둘 다 빠짐(계약 마진과 같은 기준이라 크리에이터 마진 합 = 계약 마진). 매출 단가 합이 공급가를 넘으면 단가 비율로 줄여 공급가에 맞추고 점검에 셈
   const shareOf = new Map<string, { share: number; estimated: boolean }>()
   let overPriced = 0
-  for (const [cid, all] of payByContract) {
-    const c = byId.get(cid)
-    const supply = c && !c.isExpense && !c.excluded ? realizedSupplyKrw(c, r, today) : null // 매출 제외 계약은 개요 매출처럼 몫도 없음
-    if (!c || supply == null) continue
-    const ps = all.filter((p) => !isDead(p))
-    const face = c.supplyKrw ?? c.supplyJpy ?? c.supplyUsd ?? 0
+  // 묶음은 단위 하나로(공급가와 액면을 묶음 계약 합으로): 대표 계약 공급가만으로 나누면 묶인 계약 몫의 지급까지 대표 공급가로 나눠 가짐
+  const units = new Map<Contract[], PayGroup>() // 묶음 계약끼리 cs 배열을 같이 씀
+  for (const cid of payByContract.keys()) {
+    const g = byId.has(cid) ? group.get(cid) : undefined
+    if (g) units.set(g.cs, g)
+  }
+  for (const g of units.values()) {
+    const cs = g.cs.filter((c) => !c.isExpense && !c.excluded) // 매출 제외 계약은 개요 매출처럼 몫도 없음
+    const sups = cs.map((c) => realizedSupplyKrw(c, r, today))
+    if (!cs.length || sups.some((v) => v == null)) continue
+    const supply = sups.reduce((a, v) => a! + v!, 0)!
+    const ps = g.ps.filter((p) => !isDead(p))
+    const face = cs.reduce((a, c) => a + (c.supplyKrw ?? c.supplyJpy ?? c.supplyUsd ?? 0), 0)
     const toKrw = face ? supply / face : 0
     const priced = ps.filter((p) => p.price != null && face)
     const rest = ps.filter((p) => !(p.price != null && face))
