@@ -13,9 +13,10 @@ import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, recurOpenItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { CashOutlook } from './cash-outlook'
+import { FixedCosts } from './fixed-costs'
 import { igHandle, sentences } from './text'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -125,6 +126,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const ledger = data.ledger ?? []
   const end = ledgerEnd(ledger)
   const anchor = tab === 'calendar' ? cashAnchor(ledger, rates) : null
+  const fixedMonths = Array.from({ length: 7 }, (_, i) => addMonth(today.slice(0, 7), i - 3)) // 고정비 표: 닫힌 석 달, 이번 달, 다음 석 달
   const horizon = new Date(Date.parse(today) + 90 * 86_400_000).toISOString().slice(0, 10)
   const outMonths: string[] = []
   if (tab === 'calendar') for (let ym = addMonth(today.slice(0, 7), -12); ym <= horizon.slice(0, 7); ym = addMonth(ym, 1)) outMonths.push(ym)
@@ -182,7 +184,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'calendar' && <Calendar part="grid" items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
         blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
-      {outlook && <CashOutlook o={outlook} line={Number(process.env.CASH_FLOOR_KRW) || null} end={end} base={end ? fixedBase(end) : null} check={end ? fixedCheck(ledger, rates, fixedBase(end), data.recurring) : []} checkMonth={end ? fixedBase(end) : null} receivablesHref={q({ tab: 'receivables' })} error={data.ledgerError} />}
+      {outlook && <CashOutlook o={outlook} line={Number(process.env.CASH_FLOOR_KRW) || null} end={end} base={end ? fixedBase(end) : null} receivablesHref={q({ tab: 'receivables' })} error={data.ledgerError} />}
+      {tab === 'calendar' && <FixedCosts months={fixedMonths} cur={today.slice(0, 7)} rows={fixedTable(ledger, rates, data.recurring ?? [], data.expenses ?? [], fixedMonths)} end={end} check={end ? fixedCheck(ledger, rates, fixedBase(end), data.recurring) : []} checkMonth={end ? fixedBase(end) : null} />}
       {tab === 'calendar' && <CashTrend />}
       {tab === 'calendar' && <Calendar part="list" items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
