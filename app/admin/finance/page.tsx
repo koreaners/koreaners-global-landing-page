@@ -178,11 +178,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} isThin={isThin} />}
       {(tab === 'owners' || tab === 'contracts' || tab === 'receivables') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
-      {tab === 'calendar' && <Calendar items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
+      {tab === 'calendar' && <Calendar part="grid" items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
         blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
       {outlook && <CashOutlook o={outlook} line={Number(process.env.CASH_FLOOR_KRW) || null} end={end} base={end ? fixedBase(end) : null} check={end ? fixedCheck(ledger, rates, fixedBase(end)) : []} checkMonth={end ? fixedBase(end) : null} receivablesHref={q({ tab: 'receivables' })} error={data.ledgerError} />}
       {tab === 'calendar' && <CashTrend />}
+      {tab === 'calendar' && <Calendar part="list" items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
+        overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
+        blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
       {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} ongoing={q({ tab: 'ongoing' })} settle={q({ tab: 'ongoing', st: 'settle' })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} isThin={isThin} pinned={!!only} />}
@@ -2086,7 +2089,7 @@ function CalSub({ x, q }: { x: CalItem; q: (o: Partial<Search>) => string }) {
 const man = (n: number) => (n >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : n < 1e4 ? '<1' : Math.round(n / 1e4).toLocaleString('ko-KR'))
 
 /** 자금 캘린더: 날짜별 들어오고 나가는 돈, 아래 표는 그 달 안건별 입출금 전체(날짜를 누르면 그날만, 안건명 검색) */
-function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue, blocked }: { items: CalItem[]; ym: string; today: string; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; k?: string; st?: string; overdue?: { krw: number; n: number; href: string }; blocked?: { n: number; krw: number } }) {
+function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue, blocked, part }: { part?: 'grid' | 'list'; items: CalItem[]; ym: string; today: string; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; k?: string; st?: string; overdue?: { krw: number; n: number; href: string }; blocked?: { n: number; krw: number } }) {
   const [y, m] = cur.split('-').map(Number)
   const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay() // 일요일 0
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate()
@@ -2120,6 +2123,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
   const [outLate, outGuess] = [lateOut, sum(items, 'out', ['guess'])]
   return (
     <div className="space-y-4">
+      {part !== 'list' && <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Link href={go(py, pm)} aria-label="이전 달" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100"><ChevronLeft className="h-4 w-4" aria-hidden /></Link>
@@ -2174,6 +2178,8 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
         </div>
       </div>
       <p className="text-xs text-neutral-500 sm:hidden">칸 금액 단위는 만원이고, 줄 아래 숫자는 월 누적입니다. *는 정산일 임의 또는 서명 전입니다.</p>
+      </>}
+      {part !== 'grid' && <>
       <section id={LIST} className="scroll-mt-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-neutral-100">
@@ -2249,6 +2255,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
       <p className="text-xs text-neutral-500">
         입금은 부가세 포함 입금 예상액, 출금은 실지급액입니다. 날짜를 정하는 규칙은 <Link href={q({ tab: 'basis' })} className="text-neutral-400 underline hover:text-neutral-200">기준 탭</Link>에 있습니다.
       </p>
+      </>}
     </div>
   )
 }
