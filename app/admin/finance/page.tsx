@@ -1113,7 +1113,8 @@ function BandShare({ src, rates, today, isThin }: { src: Pick<FinanceData, 'cont
 const BAND_MARGIN_HINT = `${CONFIRMED_HINT}
 구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.
 하한: 미달이면 결재입니다. 300만 미만 34%는 바닥이라 그 아래는 받지 않습니다. 하이라키 「구간별 최소 마진 미달 안건」과 같은 값입니다.
-목표: 구간 운영 인건비 비중 + 공통 몫 36.5%로, 가중하면 44%(영업이익 매출의 10%)입니다. 1천만 이상은 원가 확정 3천만 이상 계약이 적어 합쳤고, 3천만 이상만 따로 보면 44%입니다.
+목표: 구간 운영 인건비 비중 + 공통 몫 36.5%로, 가중하면 44%(영업이익 매출의 10%)입니다.
+표본: 원가 확정 계약이 10건 미만인 구간은 「표본 n건, 참고」로 표시합니다. 마진율은 그 구간 계약만으로 셉니다.
 출처: 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」(12/4).`
 
 /** 구간별 마진율과 하한, 목표(인혁 261207): 개요 마진 타일과 같은 원가 확정 계약(confirmedMargin)을 공급가 구간(MARGIN_BANDS)으로 나눔 */
@@ -1130,7 +1131,7 @@ function BandMargin({ model, isThin, gap25, period }: { model: Model; isThin: (m
           const v = r.m.rate, gap = v == null ? null : r.goal - v
           return (
             <div key={r.lo} className="grid grid-cols-[1fr_auto] items-center gap-3 text-xs sm:grid-cols-[8rem_1fr_9rem_7rem]">
-              <span className="text-neutral-400">{r.label} <span className="text-neutral-600">{cnt(r.m.n)}건</span></span>
+              <span className="text-neutral-400">{r.label} {r.m.n < 10 ? <span className="block text-neutral-600">표본 {cnt(r.m.n)}건, 참고</span> : <span className="text-neutral-600">{cnt(r.m.n)}건</span>}</span>
               <span className="relative h-3 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2">
                 {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
                 <i className="absolute -top-1 h-5 w-px bg-red-400" style={{ left: at(r.floor) }} title={`하한 ${pct(r.floor)}`} />
