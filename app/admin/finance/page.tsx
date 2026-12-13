@@ -2083,8 +2083,9 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
   // 맨 위 결론 한 문장: 월 누적이 가장 낮은 날과 월말 값(날짜 칸을 훑어야 보이는 것만)
   const lo = bal.reduce((i, b, j) => (b < bal[i] ? j : i), 0)
   const minus = (b: number) => `${b < 0 ? '−' : ''}${won2(Math.abs(b))}` // 날짜 칸과 같은 표기
-  const balText = `${cur === today.slice(0, 7) ? '이번 달' : `${m}월`} 월 누적은 ${bal[lo] < 0 ? `${m}/${lo + 1}에 ${minus(bal[lo])}까지 내려가고` : '마이너스로 내려가지 않고'} ${minus(bal[days - 1])}에 끝납니다.`
   const sum = (xs: CalItem[], kind: CalItem['kind'], states: CalItem['state'][]) => xs.filter((x) => x.kind === kind && states.includes(x.state)).reduce((a, x) => a + x.krw, 0)
+  const lateOut = sum(items, 'out', ['late']) // 예정일 지난 출금은 월 누적에서 빠져 결론이 좋아 보이므로 그 금액을 같은 문장에
+  const balText = `${cur === today.slice(0, 7) ? '이번 달' : `${m}월`} 월 누적은 ${bal[lo] < 0 ? `${m}/${lo + 1}에 ${minus(bal[lo])}까지 내려가고` : '마이너스로 내려가지 않고'} ${minus(bal[days - 1])}에 끝납니다${lateOut > 0 ? `(예정일이 지났는데 나가지 않은 출금 ${won2(lateOut)}은 뺀 값)` : ''}.`
   const go = (yy: number, mm: number, d?: string) => q({ y: String(yy), m: String(mm), d })
   const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1]
   const [ny, nm] = m === 12 ? [y + 1, 1] : [y, m + 1]
@@ -2103,7 +2104,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
   const chip = (on: boolean) => `rounded-full border border-neutral-800 px-2 py-0.5 ${on ? 'bg-neutral-800 text-neutral-100' : 'text-neutral-400 hover:text-neutral-200'}`
   const states = [...new Map(byKind.map((x) => [sk(x), x])).values()]
   const [inLate, inGuess, unsigned] = [sum(items, 'in', ['late']), sum(items, 'in', ['guess']), sum(items, 'in', ['unsigned'])]
-  const [outLate, outGuess] = [sum(items, 'out', ['late']), sum(items, 'out', ['guess'])]
+  const [outLate, outGuess] = [lateOut, sum(items, 'out', ['guess'])]
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
