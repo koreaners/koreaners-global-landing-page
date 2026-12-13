@@ -70,8 +70,8 @@ export type FunnelTrend = {
   // 월간파이낸스 정본의 달별 값. % 단위는 비율(1 = 100%)
   // adj 는 그 달까지 3개월 합으로 낸 보정값(현금 기준 시차를 평평하게). 인당 매출에는 없다
   health: { label: string; unit: '%' | '원'; goal: number; low: boolean; v: (number | null)[]; adj?: (number | null)[] }[] | null
-  // 11/9 이후: 인건비를 뺀 고정비 대항목별 달별 금액(정본 「비용구성추이」 탭). 정본 읽기 실패면 null
-  fixed_items?: Record<string, (number | null)[]> | null
+  // 12/13 이후: 판관비 계정별 달별 금액(정본 「월간손익(계정별)」 탭, 인건비는 소계 한 줄). 정본 읽기 실패면 null
+  sga_items?: Record<string, (number | null)[]> | null
   // 11/17 이후: 하이라키 지도 금액 칸(영업이익, 공헌이익, 고정비, 인건비, 공헌이익률, 건당 매출). 보고서 신호등 줄과 같은 모양, 정본 마지막 달 값
   tree?: NonNullable<WeeklyReport['funnel']>['rows'] | null
   // 11/17 이후: 달별 금액 칸(정본에 있는 달마다, 'YYYY-MM' → 줄)과 노션 「하이라키 액션」 달별 기록

@@ -77,7 +77,7 @@ const HEALTH_ID: Record<string, string> = { '고정비 ÷ 공헌이익': 'c-fixe
 const TEAMS_TAB = ['c-deals', 'c-repeat', 'c-leads', 'c-win']
 const TEAMS_URL = '/admin/finance?tab=teams'
 const chartHref = (id: string) => (TEAMS_TAB.includes(id) ? `${TEAMS_URL}#${id}` : `#${id}`)
-// 지도 팀 열 줄 → 팀별 관리지표 탭(그 지표 차트가 있으면 차트, 없으면 표). 보고서 줄이 없는 안내 줄(고정비 대항목)은 이 탭 차트
+// 지도 팀 열 줄 → 팀별 관리지표 탭(그 지표 차트가 있으면 차트, 없으면 표). 보고서 줄이 없는 안내 줄(판관비 계정)은 이 탭 차트
 const teamHref = (name: string, labels: string[]) => {
   const c = CHART_OF[name.replace(/\(.*\)$/, '')]
   return !labels.length ? '#c-other-fixed' : TEAMS_TAB.includes(c) ? chartHref(c) : `${TEAMS_URL}#t-lights`
@@ -138,7 +138,7 @@ const TEAM_BOX: [number, string, [string, string[]][]][] = [
   [4, '전략실', [['인당 매출', ['인당 매출']], ['전사 인당 안건', ['전사 인당 안건']]]],
   [4, '운영', [['인당 처리 안건(운영)', ['인당 처리 안건(운영)']]]],
   [5, '전략실', [['인건비 ÷ 공헌이익', ['인건비 ÷ 공헌이익']]]],
-  [6, '전략실', [['고정비 대항목별 추이는 아래 차트', []]]],
+  [6, '전략실', [['판관비 계정별 추이는 아래 차트', []]]],
 ]
 // 팀 상자 색: PM 파랑, Ops 보라, 전략실 분홍(노션 구조도의 주황·초록은 신호등과 헷갈려 바꿈). [상자, 팀 이름]
 const TONE: Record<string, [string, string]> = {
@@ -447,6 +447,31 @@ async function reports() {
 }
 
 // 월 축 점: 이번 달이 진행 중이면 툴팁 머리에 「(m/d까지)」
+// 판관비 계정별 쌓은 막대: 인건비, 기간 합이 큰 세 계정, 나머지는 「그 밖」 한 칸(툴팁에 계정별 금액, 큰 순)
+function sgaChart(items: FunnelTrend['sga_items']) {
+  if (!items) return null
+  const sum = (v: (number | null)[]) => v.reduce<number>((a, x) => a + (x ?? 0), 0)
+  const rest = Object.keys(items).filter((k) => k !== '인건비').sort((a, b) => sum(items[b]) - sum(items[a]))
+  const main = [...(items['인건비'] ? ['인건비'] : []), ...rest.slice(0, 3)]
+  const etc = rest.slice(3)
+  const colors = [C1, C2, COLOR.fix, COLOR.good]
+  const series = [
+    ...main.map((k, j) => ({ key: `s${j}`, name: k, color: colors[j], kind: 'bar' as const, stack: 's' })),
+    ...(etc.length ? [{ key: 'etc', name: `그 밖 ${etc.length}개 계정`, color: C3, kind: 'bar' as const, stack: 's' }] : []),
+  ]
+  const point = (i: number) => {
+    const o = etc.filter((k) => items[k][i]).sort((a, b) => (items[b][i] ?? 0) - (items[a][i] ?? 0))
+    const sum = o.reduce((a, k) => a + (items[k][i] ?? 0), 0)
+    const list = o.slice(0, 4).map((k) => `${k} ${won2(items[k][i]!)}`).join(', ') + (o.length > 4 ? ` 외 ${o.length - 4}개` : '')
+    return {
+      ...Object.fromEntries(main.map((k, j) => [`s${j}`, items[k][i]])),
+      etc: main.some((k) => items[k][i] != null) || o.length ? sum : null,
+      etc_t: o.length ? `${won2(sum)} (${list})` : undefined,
+    }
+  }
+  return { series, point }
+}
+
 function ptsOf(t: FunnelTrend) {
   const cur = t.today.slice(0, 7)
   const upto = `${+t.today.slice(5, 7)}/${+t.today.slice(8)}`
@@ -607,6 +632,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
     </Panel>
   )
   const H = (l: string) => t.health?.filter((h) => h.label === l).map(hp)
+  const sga = sgaChart(t.sga_items)
   const order = ['고정비 ÷ 공헌이익', '인건비 ÷ 공헌이익', '안건당 공헌이익', '인당 매출']
 
   return (
@@ -665,13 +691,9 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         )}
         {!teams && H(order[2])}
         {!teams && H(order[3])}
-        {!teams && t.fixed_items && (
-          <Panel id="c-other-fixed" title="기타 고정비 (대항목별)" rows={pickSel('기타 고정비')} note="인건비를 뺀 고정비 대항목. 월간파이낸스 정본 「비용구성추이」 탭 소계라, 신호등 값(정본 고정비 − 인건비)과 합계가 조금 다를 수 있음">
-            <TrendChart
-              unit="원"
-              series={Object.keys(t.fixed_items).map((k, j) => ({ key: `f${j}`, name: k, color: [C1, C2, C3][j % 3], kind: 'bar' as const, stack: 'f' }))}
-              data={pts((i) => Object.fromEntries(Object.values(t.fixed_items!).map((v, j) => [`f${j}`, v[i]])))}
-            />
+        {!teams && sga && (
+          <Panel id="c-other-fixed" title="판관비 (계정별)" rows={pickSel('기타 고정비')} note="월간파이낸스 정본 「월간손익(계정별)」 탭의 판관비 계정. 인건비는 임원, 직원 급여, 사내 프리랜서, 4대보험 회사분 소계. 인건비와 기간 합이 큰 세 계정 밖은 「그 밖」으로 묶음(툴팁에 계정별 금액). 정본 고정비와 범위가 조금 달라 신호등 기타 고정비(정본 고정비 − 인건비)와 합계가 다를 수 있음">
+            <TrendChart unit="원" series={sga.series} data={pts(sga.point)} />
           </Panel>
         )}
         {teams && (leads ? (
