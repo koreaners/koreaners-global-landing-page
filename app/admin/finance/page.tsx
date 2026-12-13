@@ -13,8 +13,9 @@ import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, cashAnchor, cashOutlook, fixedBase, fixedCheck, fixedItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
+import { CashOutlook } from './cash-outlook'
 import { igHandle, sentences } from './text'
 import { DOT } from './signal-table'
 import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
@@ -120,6 +121,15 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // 자금 캘린더 출금 예정에서 뺀(사람 확인으로 막힌) 그 달 지급: 카드 note에 건수, 금액
   const byCode = new Map(data.contracts.filter((c) => c.code).map((c) => [c.id, c]))
   const held = tab === 'calendar' ? data.payouts.filter((p) => calBlocked(p) && payoutDue(p, byCode, today)?.startsWith(calYm)) : []
+  // 13주 현금흐름(설계 261213): 은행 원장 고정비 + 계약 입금, 크리에이터 지급. 지난 지급 예정을 오늘로 넣으려고 1년 전 달부터 모음
+  const ledger = data.ledger ?? []
+  const end = ledgerEnd(ledger)
+  const anchor = tab === 'calendar' ? cashAnchor(ledger, rates) : null
+  const horizon = new Date(Date.parse(today) + 90 * 86_400_000).toISOString().slice(0, 10)
+  const outMonths: string[] = []
+  if (tab === 'calendar') for (let ym = addMonth(today.slice(0, 7), -12); ym <= horizon.slice(0, 7); ym = addMonth(ym, 1)) outMonths.push(ym)
+  const outlook = tab === 'calendar' ? cashOutlook([...outMonths.flatMap((ym) => calendarMonth(data.contracts, data.payouts, rates, ym, today, data.bankLinks)), ...fixedItems(ledger, rates, anchor?.at ?? today, horizon)], anchor, today, 91, Number(process.env.CASH_FLOOR_KRW) || null) : null
+  const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
 
   return (
     <div className="space-y-6">
@@ -168,7 +178,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} isThin={isThin} />}
       {(tab === 'owners' || tab === 'contracts' || tab === 'receivables') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
-      {tab === 'calendar' && <Calendar items={calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks)} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
+      {outlook && <CashOutlook o={outlook} line={Number(process.env.CASH_FLOOR_KRW) || null} end={end} base={end ? fixedBase(end) : null} check={end ? fixedCheck(ledger, rates, fixedBase(end)) : []} checkMonth={end ? fixedBase(end) : null} receivablesHref={q({ tab: 'receivables' })} error={data.ledgerError} />}
+      {tab === 'calendar' && <Calendar items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
         blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
       {tab === 'calendar' && <CashTrend />}
@@ -2033,21 +2044,21 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
 }
 
 const CAL_STATE: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-' },
-  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)' },
+  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-', paid: '-', plan: '-' },
+  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)', paid: '고정비(은행 원장)', plan: '고정비 추정(지난달 원장)' },
 }
 // 개요와 같은 뜻: 들어온 돈 파랑, 나간 돈 주황, 예정은 입출금 모두 회색(칸의 +, − 부호로 구분), 예정일 지남 빨강(261116 감사, 전엔 입금 초록, 출금 파랑)
 const DUE = COLOR.due
 const GUESS = COLOR.guess
 const UNSIGNED = COLOR.unsigned
 const CAL_COLOR: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE },
+  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE, paid: REV, plan: DUE },
   // 출금 예정은 송금 준비 상태(입금 전, 서류·계좌 대기 등)를 색으로 나누지 않음, 구분은 목록 상태 칸에만(Leo 261107 「경영 가시성에 도움 안 됨」)
-  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE },
+  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE, paid: SET, plan: DUE },
 }
 const CAL_LINES: [CalItem['kind'], CalItem['state'][], string][] = [
   ['in', ['done'], '입금'], ['in', ['due'], '입금 예정'], ['in', ['late'], '입금 예정일 지남'], ['in', ['guess'], '입금 예정(정산일 임의)'], ['in', ['unsigned'], '입금 예정(서명 전)'],
-  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'],
+  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'], ['out', ['paid'], '고정비'], ['out', ['plan'], '고정비 추정'],
 ]
 
 const LIST = 'cal-list'
@@ -2057,6 +2068,7 @@ const Overdue = ({ show, short }: { show: boolean; short?: boolean }) => (show ?
 const notion = (id: string) => `https://www.notion.so/${id.replace(/-/g, '')}`
 /** 안건 칸 이름: 입금은 계약 노션(시트 행은 계약 탭), 출금은 크리에이터 상세 + 지급 ID(지급내역 노션) */
 function CalTitle({ x, q }: { x: CalItem; q: (o: Partial<Search>) => string }) {
+  if (x.fixed) return <span className="text-neutral-200">{x.title}</span> // 고정비 줄: 분류 합계만, 이름 없음
   if (x.kind === 'in' && x.notionId) return <a href={notion(x.notionId)} target="_blank" className={LINK} title="노션 열기">{x.title}</a>
   const href = x.kind === 'out' ? q({ tab: 'creators', y: 'all', m: undefined, sel: x.creator ?? x.title }) : x.contractId ? q({ tab: 'contracts', y: 'all', m: undefined, sel: x.contractId }) : null
   const name = href ? <Link href={href} className={LINK}>{x.title}</Link> : <span className="text-neutral-200">{x.title}</span>
@@ -2116,16 +2128,17 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
         <div className="space-y-1 text-xs">
           <div className="flex flex-wrap items-center gap-x-2"><span className="w-8 text-neutral-500">입금</span><Legend items={[['입금', REV], ['입금 예정', DUE], ['서명 전 계약', UNSIGNED]]} /></div>
           <div className="flex flex-wrap items-center gap-x-2"><span className="w-8 text-neutral-500">출금</span><Legend items={[['출금', SET], ['출금 예정', DUE]]} /></div>
-          <div className="flex flex-wrap items-center gap-x-2"><span className="w-8 text-neutral-500">공통</span><Legend items={[['예정일 지남', ALERT], ['정산일 임의', GUESS]]} /><span className="inline-flex items-center gap-1 text-neutral-300"><span aria-hidden className="inline-block h-px w-3 bg-neutral-500" />월 누적<Info align="right" text="날짜 칸 아래 줄. 월초 0원에서 그날까지 입금 − 출금 누적입니다(통장 잔액 아님). 예정일 지남, 정산일 임의, 서명 전 계약은 빼고 셉니다." /></span></div>
+          <div className="flex flex-wrap items-center gap-x-2"><span className="w-8 text-neutral-500">공통</span><Legend items={[['예정일 지남', ALERT], ['정산일 임의', GUESS]]} /><span className="inline-flex items-center gap-1 text-neutral-300"><span aria-hidden className="inline-block h-px w-3 bg-neutral-500" />월 누적<Info align="right" text="날짜 칸 아래 줄. 월초 0원에서 그날까지 입금 − 출금 누적입니다(통장 잔액 아님). 출금에는 은행 원장 고정비(추정 포함)가 들어갑니다. 예정일 지남, 정산일 임의, 서명 전 계약은 빼고 셉니다." /></span></div>
           <p className="text-neutral-500">날짜를 누르면 아래에 그날 안건이 나옵니다</p>
         </div>
       </div>
       {bal.some((b) => b !== 0) && <p className="text-sm text-neutral-200">{balText}</p>}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <Card label="입금" value={won2(sum(items, 'in', ['done']))} note="부가세 포함, 입금일(노션 계약 DB). 공급가, 부가세를 나눠 받은 회차는 은행 입금일별로" />
         <Card label="입금 예정" value={won2(sum(items, 'in', ['due', 'late', 'guess']))} note={`부가세 포함${inLate > 0 ? `, 그중 예정일 지남 ${won2(inLate)}` : ''}${inGuess > 0 ? `, 정산일 임의 ${won2(inGuess)}(월 누적에는 뺌)` : ''}.${unsigned > 0 ? ` 서명 전 계약 ${won2(unsigned)}은 합계 밖.` : ''}`} />
         <Card label="출금" value={won2(sum(items, 'out', ['done']))} note="실지급액(3.3% 공제 뒤), 송금일" />
         <Card label="출금 예정" value={won2(sum(items, 'out', ['flight', 'due', 'wait', 'late', 'guess', 'docs']))} note={`실지급액${outLate > 0 ? `, 그중 예정일 지남 ${won2(outLate)}` : ''}${outGuess > 0 ? `, 정산일 임의 ${won2(outGuess)}(월 누적에는 뺌)` : ''}. 보류와 사람 확인으로 막힌 행은 뺌${blocked?.n ? `(막힌 ${blocked.n}건 ${won2(blocked.krw)}은 정산 마스터에)` : ''}`} />
+        <Card label="고정비" value={won2(sum(items, 'out', ['paid', 'plan']))} note={`급여·4대보험, 카드, 세금, 대출, 운영비(은행 원장 분류, 합계만). 원장 마지막 날까지 실제${sum(items, 'out', ['plan']) > 0 ? `, 그 뒤 ${won2(sum(items, 'out', ['plan']))}은 지난달 원장을 같은 날로 옮긴 추정(세금은 작년 같은 달)` : ''}`} />
       </div>
       {overdue && overdue.n > 0 && cur === today.slice(0, 7) && <p className="text-xs"><Link href={overdue.href} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 매출채권 전체(기간 무관) {won2(overdue.krw)}, {overdue.n}건</Link></p>}
       <div className="overflow-hidden rounded-xl border border-neutral-800">

@@ -1,6 +1,6 @@
 // 노션 Contract DB, 지급내역 DB 전체 조회와 정리. next 에 기대지 않아 점검 스크립트도 그대로 쓴다.
 import { Client } from '@notionhq/client'
-import { nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
+import { ledgerCat, type LedgerLine, nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
 import { createAdminClient } from '../supabase/admin'
 
 type Prop = { type: string; [k: string]: unknown }
@@ -130,6 +130,8 @@ export type FinanceData = {
   bankError: string | null
   alias: Record<string, string> // 계약 담당자 표기 → 구성원 전체 이름(ownerAlias). 구성원 DB를 못 읽으면 빈 표(이름 원문 그대로)
   aliasError?: string | null // 구성원 DB를 못 읽어 담당자 이름을 별칭으로 묶지 못한 이유(이 칸이 없던 캐시 값은 undefined)
+  ledger?: LedgerLine[] // 은행 원장 13개월 전 1일부터 전 줄(받는 사람 이름 없음, 고정비 분류). 자금 캘린더 고정비, 잔액 기준점. 이 칸이 없던 캐시 값은 undefined
+  ledgerError?: string | null
   departed?: string[] // 구성원 DB 「재직」이 퇴사인 사람의 「이름」(담당자 표 퇴사 표시). 구성원 DB를 못 읽으면 빈 목록, 이 칸이 없던 캐시 값은 undefined
 }
 
@@ -142,6 +144,20 @@ async function readBankLinks(): Promise<BankLink[]> {
     const { data, error } = await sb.from('bank_transactions').select('id, at, links').eq('direction', '입금').contains('links', JSON.stringify([{ db: 'contract' }])).order('id').range(from, from + 999)
     if (error) throw new Error(`은행 원장 조회 실패: ${error.message}`)
     for (const row of data ?? []) for (const l of (row.links ?? []) as BankLink[]) if (l?.db === 'contract' && l.page) out.push({ ...l, at: row.at ? String(row.at).slice(0, 10) : undefined })
+    if ((data ?? []).length < 1000) return out
+  }
+}
+
+/** 은행 원장 전 줄(13개월 전 1일부터). 받는 사람 이름(who)은 세금 분류에만 쓰고 싣지 않음(급여 줄에 직원 이름이 찍힘) */
+async function readLedger(): Promise<LedgerLine[]> {
+  const sb = createAdminClient()
+  const d = new Date()
+  const since = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 13, 1)).toISOString().slice(0, 10)
+  const out: LedgerLine[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('bank_transactions').select('id, at, account, currency, direction, amount, balance, who, match_status, match_reason').gte('at', since).order('id').range(from, from + 999)
+    if (error) throw new Error(`은행 원장 조회 실패: ${error.message}`)
+    for (const x of data ?? []) if (x.at && x.amount != null) out.push({ at: String(x.at).replace('T', ' ').slice(0, 19), account: x.account, currency: x.currency, dir: x.direction, amount: Number(x.amount), balance: x.balance == null ? null : Number(x.balance), cat: ledgerCat(x.direction, x.match_status, x.match_reason, x.who) })
     if ((data ?? []).length < 1000) return out
   }
 }
@@ -190,7 +206,14 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   } catch (e) {
     bankError = e instanceof Error ? e.message : String(e)
   }
-  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError,
+  let ledger: LedgerLine[] = []
+  let ledgerError: string | null = null
+  try {
+    ledger = await readLedger()
+  } catch (e) {
+    ledgerError = e instanceof Error ? e.message : String(e)
+  }
+  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError,
     alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))),
     departed: mb.filter((x) => str(x, '재직') === '퇴사').map((x) => str(x, '이름')).filter(Boolean) }
 }
