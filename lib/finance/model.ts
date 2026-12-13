@@ -993,7 +993,7 @@ export function payoutDue(p: Payout, byId: Map<string, Contract>, today: string)
 }
 
 // 나감 due: 송금 가능(고객사 입금 끝남), wait: 대기(고객사 입금 전, 계약 입금 예정일로 잡은 날짜)
-export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs' | 'paid' | 'plan'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string; fixed?: FixedCat; collect?: boolean } // collect: 고객사 수금 전 대기 행(수금 뒤에만 나감), notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey), fixed: 은행 원장 고정비 줄(paid 원장 실제, plan 추정)
+export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs' | 'paid' | 'plan' | 'recur'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string; fixed?: FixedCat; collect?: boolean } // collect: 고객사 수금 전 대기 행(수금 뒤에만 나감), notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey), fixed: 은행 원장 고정비 줄(paid 원장 실제, plan 추정, recur 정기지출 항목 결제일 예정)
 
 // 이미 나갔는지 모르는 행(출금 확인 필요)과 사람이 풀어야 하는 사유(계약서, 문서, 업로드, 계좌 등)로 막힌 대기, 송금 가능 행은
 // 자금 캘린더 출금 예정에서 뺌(보류처럼). 고객사 입금, 송금 예정일만 기다리는 대기는 그대로. 사유가 지워지면 다시 잡힘
@@ -1101,7 +1101,7 @@ function planMonth(lines: LedgerLine[], r: Rates, ym: string, base: string, skip
   }
   return out
 }
-const fixedItem = (date: string, cat: FixedCat, krw: number, state: 'paid' | 'plan' | 'late', sub: string, title = FIXED_LABEL[cat]): CalItem => ({ kind: 'out', state, date, krw, title, sub, code: null, contractId: null, notionId: null, fixed: cat })
+const fixedItem = (date: string, cat: FixedCat, krw: number, state: 'paid' | 'plan' | 'recur' | 'late', sub: string, title = FIXED_LABEL[cat]): CalItem => ({ kind: 'out', state, date, krw, title, sub, code: null, contractId: null, notionId: null, fixed: cat })
 /** 정기지출 항목 DB(진행중, 월) 한 줄. day: 결제일(빈칸이면 null, 말일은 31) */
 export type Recurring = { name: string; day: number | null; krw: number }
 /** 경영지원 지급 DB 가운데 정기지출 항목에 걸린 미송금 행(송금 요청, 확인 필요, 원장 ID와 송금일 빈칸). date: 수신일, 없으면 납기일 */
@@ -1159,7 +1159,7 @@ export function fixedItems(lines: LedgerLine[], r: Rates, from: string, to: stri
     for (const x of ym < end.slice(0, 7) ? [] : on) {
       if (done(x, ym)) continue
       const d = `${ym}-${String(Math.min(x.day, daysIn(ym))).padStart(2, '0')}`
-      if ((d >= from || d <= end) && d <= to) out.push(fixedItem(d, 'opex', x.krw, d > end ? 'plan' : 'late', x.blank ? '정기지출 항목 예상 금액, 결제일 빈칸이라 석 달 출금일 중앙값' : '정기지출 항목 결제일, 예상 금액', x.name))
+      if ((d >= from || d <= end) && d <= to) out.push(fixedItem(d, 'opex', x.krw, d > end ? 'recur' : 'late', x.blank ? '정기지출 항목 예상 금액, 결제일 빈칸이라 석 달 출금일 중앙값' : '정기지출 항목 결제일, 예상 금액', x.name))
     }
     for (const [k, v] of planMonth(lines, r, ym, base, skip)) {
       const d = k.slice(0, 10)
