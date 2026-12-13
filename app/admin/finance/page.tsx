@@ -2049,21 +2049,21 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
 }
 
 const CAL_STATE: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-', paid: '-', plan: '-' },
-  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)', paid: '고정비(은행 원장)', plan: '고정비 추정(석 달 중앙값)' },
+  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-', paid: '-', plan: '-', recur: '-' },
+  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)', paid: '고정비(은행 원장)', plan: '고정비 추정(석 달 중앙값)', recur: '정기지출(결제일)' },
 }
 // 개요와 같은 뜻: 들어온 돈 파랑, 나간 돈 주황, 예정은 입출금 모두 회색(칸의 +, − 부호로 구분), 예정일 지남 빨강(261116 감사, 전엔 입금 초록, 출금 파랑)
 const DUE = COLOR.due
 const GUESS = COLOR.guess
 const UNSIGNED = COLOR.unsigned
 const CAL_COLOR: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE, paid: REV, plan: DUE },
+  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE, paid: REV, plan: DUE, recur: DUE },
   // 출금 예정은 송금 준비 상태(입금 전, 서류·계좌 대기 등)를 색으로 나누지 않음, 구분은 목록 상태 칸에만(Leo 261107 「경영 가시성에 도움 안 됨」)
-  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE, paid: SET, plan: DUE },
+  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE, paid: SET, plan: DUE, recur: DUE },
 }
 const CAL_LINES: [CalItem['kind'], CalItem['state'][], string][] = [
   ['in', ['done'], '입금'], ['in', ['due'], '입금 예정'], ['in', ['late'], '입금 예정일 지남'], ['in', ['guess'], '입금 예정(정산일 임의)'], ['in', ['unsigned'], '입금 예정(서명 전)'],
-  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'], ['out', ['paid'], '고정비'], ['out', ['plan'], '고정비 추정'],
+  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'], ['out', ['paid'], '고정비'], ['out', ['plan'], '고정비 추정'], ['out', ['recur'], '정기지출'],
 ]
 
 const LIST = 'cal-list'
@@ -2144,7 +2144,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
         <Card label="입금 예정" value={won2(sum(items, 'in', ['due', 'late', 'guess']))} note={`부가세 포함${inLate > 0 ? `, 그중 예정일 지남 ${won2(inLate)}` : ''}${inGuess > 0 ? `, 정산일 임의 ${won2(inGuess)}(월 누적에는 뺌)` : ''}.${unsigned > 0 ? ` 서명 전 계약 ${won2(unsigned)}은 합계 밖.` : ''}`} />
         <Card label="출금" value={won2(sum(items, 'out', ['done']))} note="실지급액(3.3% 공제 뒤), 송금일" />
         <Card label="출금 예정" value={won2(sum(items, 'out', ['flight', 'due', 'wait', 'late', 'guess', 'docs']))} note={`실지급액${outLate > 0 ? `, 그중 예정일 지남 ${won2(outLate)}` : ''}${outGuess > 0 ? `, 정산일 임의 ${won2(outGuess)}(월 누적에는 뺌)` : ''}. 보류와 사람 확인으로 막힌 행은 뺌${blocked?.n ? `(막힌 ${blocked.n}건 ${won2(blocked.krw)}은 정산 마스터에)` : ''}`} />
-        <Card label="고정비" value={won2(sum(items, 'out', ['paid', 'plan']))} note={`급여·4대보험, 카드, 세금, 대출, 운영비(은행 원장 분류, 합계만). 원장 마지막 날까지 실제${sum(items, 'out', ['plan']) > 0 ? `, 그 뒤 ${won2(sum(items, 'out', ['plan']))}은 닫힌 석 달 월 합계 중앙값 추정(세금은 작년 같은 달)` : ''}`} />
+        <Card label="고정비" value={won2(sum(items, 'out', ['paid', 'plan', 'recur']))} note={`급여·4대보험, 카드, 세금, 대출, 운영비(은행 원장 분류, 합계만). 원장 마지막 날까지 실제${sum(items, 'out', ['recur']) > 0 ? `, 그 뒤 임대료 같은 정기지출 ${won2(sum(items, 'out', ['recur']))}은 정기지출 항목 결제일, 예상 금액` : ''}${sum(items, 'out', ['plan']) > 0 ? `, 나머지 ${won2(sum(items, 'out', ['plan']))}은 닫힌 석 달 월 합계 중앙값 추정(세금은 작년 같은 달)` : ''}`} />
       </div>
       {overdue && overdue.n > 0 && cur === today.slice(0, 7) && <p className="text-xs"><Link href={overdue.href} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 매출채권 전체(기간 무관) {won2(overdue.krw)}, {overdue.n}건</Link></p>}
       <div className="overflow-hidden rounded-xl border border-neutral-800">
