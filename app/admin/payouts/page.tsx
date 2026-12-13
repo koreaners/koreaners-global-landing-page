@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { getFinance } from '@/lib/finance/data'
 import { getRates } from '@/lib/finance/fx'
-import { addMonth, bundleDay, CLOSED, creatorKey, grossPayoutKrw, nameKey, latestName, latestPayout, needsLink, netPayoutKrw, payday, payoutDue, type Contract, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, bundleDay, CLOSED, creatorKey, flightLate, grossPayoutKrw, nameKey, latestName, latestPayout, needsLink, netPayoutKrw, payday, payoutDue, type Contract, type Payout, type Rates } from '@/lib/finance/model'
 import { refreshFinance } from '../finance/actions'
 import { RefreshButton } from '../finance/refresh-button'
 import { CleanForm } from '../finance/auto-form'
@@ -166,10 +166,11 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
 
   // 할 일: 이번 회차에 나갈 행(송금일 순), 다음 회차로 넘어간 행
   const due = (p: Payout) => slots.get(p.id)!.date ?? ''
-  const thisCycle = planned.filter((p) => slots.get(p.id)!.month === cycle).sort((a, b) => due(a).localeCompare(due(b)) || (b.pid ?? 0) - (a.pid ?? 0))
+  const lateFlight = (p: Payout) => flightLate(p, slots.get(p.id)!.date, today) // 이번 회차라도 송금 예정일이 지난 진행 중 행은 「지났는데」로(자금 캘린더와 같은 판정)
+  const thisCycle = planned.filter((p) => slots.get(p.id)!.month === cycle && !lateFlight(p)).sort((a, b) => due(a).localeCompare(due(b)) || (b.pid ?? 0) - (a.pid ?? 0))
   const later = planned.filter((p) => (slots.get(p.id)!.month ?? '') > cycle).sort((a, b) => due(a).localeCompare(due(b)))
   const doneThis = all.filter((p) => p.status === DONE && slots.get(p.id)!.month === cycle)
-  const late = all.filter((p) => [...IN_FLIGHT, '대기'].includes(p.status) && (slots.get(p.id)!.month ?? '9999') < cycle) // 대기도: 송금 예정일이 지났는데 송금 신청 전
+  const late = all.filter((p) => ([...IN_FLIGHT, '대기'].includes(p.status) && (slots.get(p.id)!.month ?? '9999') < cycle) || lateFlight(p)) // 대기도: 송금 예정일이 지났는데 송금 신청 전
 
   const RowsTable = ({ xs, tall }: { xs: Payout[]; tall?: boolean }) => (
     // 칸 폭 고정: 이번 회차에 단계별로 쌓인 표끼리 상태, 지급액 칸 위치를 맞춤(261116 감사). 합 71.5rem, 1440px 화면 패널 안에 들어감
@@ -269,6 +270,11 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
 
       {view === 'todo' && (
         <>
+          {late.length > 0 && (
+            <Panel title={`송금일이 지났는데 송금 완료가 아님 (${late.length}건)`} sub="지난 회차 송금일이나 송금 예정일에 나갔어야 하는데 아직 송금 완료가 아닌 행입니다(이번 회차의 모인 접수, 원화 이체 대기도 송금 예정일이 지나면 여기로). 송금 가능 행은 다음 송금 묶음에 함께 들어갑니다(정산 람다는 송금 예정일과 관계없이 송금 가능을 모두 묶음). 모인 접수, 원화 이체 대기 행은 모인, 은행에서 실제로 나갔는지 확인하고 노션 상태를 고칩니다">
+              <RowsTable xs={late} />
+            </Panel>
+          )}
           <Panel title={`막힌 것: 사유별 (${notDone.filter((p) => p.blocked.length).length}건)`} sub="송금 완료가 아닌 행 중 정산 봇이 막힌 사유를 적은 행입니다. 한 행에 사유가 여럿이면 각 사유에 셉니다. 「행 보기」로 그 행들을 엽니다">
             <Table head={['막힌 사유', '푸는 법', '건수', '원화 환산(부가세 포함)', '']} left={2}>
               {reasons.map(([k, n]) => (
@@ -293,11 +299,6 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
               )
             }) : <p className="text-sm text-neutral-500">이번 회차에 진행 중인 행이 없습니다.</p>}
           </Panel>
-          {late.length > 0 && (
-            <Panel title={`송금일이 지났는데 송금 완료가 아님 (${late.length}건)`} sub="지난 회차 송금일에 나갔어야 하는데 아직 송금 완료가 아닌 행입니다. 송금 가능 행은 다음 송금 묶음에 함께 들어갑니다(정산 람다는 송금 예정일과 관계없이 송금 가능을 모두 묶음). 모인 접수, 원화 이체 대기 행은 모인, 은행에서 실제로 나갔는지 확인하고 노션 상태를 고칩니다">
-              <RowsTable xs={late} />
-            </Panel>
-          )}
           {later.length > 0 && (
             <Panel title={`다음 회차 이후 (${later.length}건, ${won2(total(later, rates).krw)})`} sub="이미 송금 진행 중이지만 송금일이 다음 회차 이후인 행입니다(묶음 생성일 뒤에 송금 가능이 된 행 등)">
               <RowsTable xs={later} />
