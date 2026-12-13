@@ -6,6 +6,7 @@ import { TrendChart, type TrendPoint } from './charts'
 import { COLOR } from './colors'
 import { at, eok2, Info, won2 } from './ui'
 import { Dot, Goal, SignalLegend, SignalTable, goal, plain, split, type Row } from './signal-table'
+import { freshRows } from './fresh-rows'
 
 // 재무 탭 「하이라키」(탭 키 funnel 유지, 마감 달 손익 지도)와 「팀별 관리지표」(탭 키 teams, 이번 달 진도). 구 지표 모니터링을 대상별로 나눔(261130): brain-weekly 가 주간 리포트 신호등과 같은 계산으로 올린 월별 값(설계: 볼트 work/261028-정리-퍼널신호등-지표)
 const C1 = COLOR.in
@@ -492,7 +493,10 @@ export async function FunnelTrendTab({ y, m, view = 'funnel' }: { y?: string; m?
   const t = await readTrend()
   if (!t) return <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">지표 파일을 읽지 못했습니다. 잠시 뒤 다시 열어 보십시오.</p>
   const { keys, latest, load, failed } = await reports()
-  const rows = await load(latest)
+  // 보고서 달이 끝났으면 계약 단위 줄은 매일 다시 계산하는 지도 값으로(지도, 차트 머리, 팀별 표가 같은 값). 진행 중인 달은 보고서 그대로
+  const rm = t.today.slice(0, 7)
+  const closedTree = ptsOf(t).closed && !t.tree_meta?.[rm]?.upto ? t.tree_months?.[rm] : undefined
+  const rows = freshRows(await load(latest), closedTree, latest ? parseReportKey(latest)!.end : undefined)
   // 지도 달: tree_months 의 달(261202부터 정본 전 달과 진행 중인 달도, tree_meta 로 구분). 값은 그 달 정본 + 그 달에 시작한 마지막 주간 보고서(퍼널은 그 주 월요일의 달)
   const lastOf = (mm: string) => keys.filter((k) => parseReportKey(k)!.start.slice(0, 7) === mm).at(-1)
   const months = Object.keys(t.tree_months ?? {}).sort()
