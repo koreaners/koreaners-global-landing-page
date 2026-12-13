@@ -1185,6 +1185,37 @@ export function expenseItems(xs: Expense[], from: string, to: string): CalItem[]
 }
 /** 정기지출 항목 미송금 행(지급 DB) → 출금 예정일 지남(13주 선에선 다른 지난 지급처럼 오늘 나감) */
 export const recurOpenItems = (xs: RecurringOpen[]): CalItem[] => xs.map((x) => fixedItem(x.date, 'opex', x.krw, 'late', `경영지원 지급 DB 미송금: ${x.title}`, `${x.name} 미송금`))
+/** 고정비 표 줄(인혁 261213 「인건비 포함하되 분기쳐서」): 인건비는 합계만(급여 한 줄, 이름 없음) */
+export type FixedKey = FixedCat | 'recur' | 'expense'
+export const FIXED_ROWS: { key: FixedKey; label: string; people: boolean }[] = [
+  { key: 'payroll', label: FIXED_LABEL.payroll, people: true }, { key: 'overseas', label: FIXED_LABEL.overseas, people: true }, { key: 'expense', label: '개인지출 정산(급여일에 함께)', people: true },
+  { key: 'recur', label: '임대료, 정기지출 항목', people: false }, { key: 'card', label: FIXED_LABEL.card, people: false }, { key: 'tax', label: FIXED_LABEL.tax, people: false },
+  { key: 'loan', label: FIXED_LABEL.loan, people: false }, { key: 'opex', label: '기타 운영비', people: false },
+]
+/** 달별 고정비(months 순서). actual: 은행 원장 실제(정기지출 항목 줄은 recur로), plan: 원장 끝 뒤 자금 캘린더와 같은 예정(fixedItems 추정과 정기지출, 개인지출 정산).
+ * 지난 개인지출 정산은 급여 줄에 섞여 나가 따로 못 가름 */
+export function fixedTable(lines: LedgerLine[], r: Rates, recur: Recurring[], expenses: Expense[], months: string[]): Map<FixedKey, { actual: number; plan: number }[]> {
+  const out = new Map(FIXED_ROWS.map((x) => [x.key, months.map(() => ({ actual: 0, plan: 0 }))]))
+  const end = ledgerEnd(lines)
+  if (!end || !months.length) return out
+  const on = new Set(recurOn(lines, r, recur, fixedBase(end)).on.map((x) => x.name))
+  const at = (d: string) => months.indexOf(d.slice(0, 7))
+  for (const l of lines) {
+    const i = at(l.at)
+    const krw = l.cat && i >= 0 ? lineKrw(l, r) : null
+    if (krw != null) out.get(l.cat === 'opex' && l.items?.some((n) => on.has(n)) ? 'recur' : l.cat!)![i].actual += krw
+  }
+  const to = monthEnd(`${months.at(-1)}-01`)
+  for (const x of fixedItems(lines, r, `${months[0]}-01`, to, recur)) {
+    const i = at(x.date)
+    if (x.state !== 'paid' && i >= 0) out.get(x.state === 'plan' ? x.fixed! : 'recur')![i].plan += x.krw // recur, late(이번 달 결제일 지난 정기지출)
+  }
+  for (const x of expenseItems(expenses, new Date(Date.parse(end) + DAY).toISOString().slice(0, 10), to)) {
+    const i = at(x.date)
+    if (i >= 0) out.get('expense')![i].plan += x.krw
+  }
+  return out
+}
 /** 지난달 맞춰 보기: month 실제(원장)와 그 앞 석 달 중앙값으로 만든 month 예정(세금은 작년 같은 달), 분류별. 정기지출 항목은 예상 금액을 운영비 예정에 더함 */
 export function fixedCheck(lines: LedgerLine[], r: Rates, month: string, recur: Recurring[] = []): { cat: FixedCat; actual: number; plan: number }[] {
   const { on } = recurOn(lines, r, recur, addMonth(month, -1))

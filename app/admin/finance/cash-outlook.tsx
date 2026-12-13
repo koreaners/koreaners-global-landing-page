@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { addMonth, FIXED_LABEL, MAIN_ACCOUNT, type FixedCat, type Outlook, type OutlookDay } from '@/lib/finance/model'
 import { TrendChart } from './charts'
 import { COLOR } from './colors'
-import { eok2, Info, Notes, Panel, Table, td, tdl, won, won2 } from './ui'
+import { eok2, Notes, Panel, Table, td, tdl, won2 } from './ui'
 
 // 자금 캘린더 맨 위 13주 현금흐름(설계 볼트 261213-설계-현금흐름-캘린더). 기준점(통장 잔액)이 없으면 오늘을 0으로 둔 순증감만 보이고 기준선 문장은 숨김
 const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`
@@ -10,7 +10,7 @@ const signed = (n: number) => `${n < 0 ? '−' : n > 0 ? '+' : ''}${eok2(Math.ab
 const amt = (n: number) => `${n < 0 ? '−' : ''}${eok2(Math.abs(n))}`
 const OTHER: FixedCat[] = ['loan', 'overseas', 'opex']
 
-export function CashOutlook({ o, line, end, base, check, checkMonth, receivablesHref, error }: { o: Outlook; line: number | null; end: string | null; base: string | null; check: { cat: FixedCat; actual: number; plan: number }[]; checkMonth: string | null; receivablesHref: string; error?: string | null }) {
+export function CashOutlook({ o, line, end, base, receivablesHref, error }: { o: Outlook; line: number | null; end: string | null; base: string | null; receivablesHref: string; error?: string | null }) {
   const a = o.anchor
   const last = o.days.at(-1)!
   const weeks = Array.from({ length: Math.ceil(o.days.length / 7) }, (_, i) => o.days.slice(i * 7, i * 7 + 7))
@@ -50,23 +50,6 @@ export function CashOutlook({ o, line, end, base, check, checkMonth, receivables
           end && `고정비: 은행 원장 마지막 날 ${md(end)}까지는 실제, 그 뒤는 ${base ? `${+addMonth(base, -2).slice(5)}~${+base.slice(5)}월` : '닫힌 석 달'} 원장의 분류별 월 합계 중앙값을 평소 날짜에 둔 추정입니다(세금은 작년 같은 달). 급여는 합계만 보입니다.`,
           !a && '통장 잔액(은행 파일 「예금잔액」 칸)이 들어오면 잔액 선과 기준선으로 바뀝니다.',
         ].filter(Boolean) as React.ReactNode[]} />
-        {checkMonth && (
-          <details className="text-sm">
-            <summary className="cursor-pointer text-neutral-400 hover:text-neutral-200">고정비 추정 맞춰 보기: {+checkMonth.slice(5)}월 실제 대 그 앞 석 달 원장으로 만든 예정 <Info text="예정은 앞 석 달 분류별 월 합계의 중앙값(세금은 작년 같은 달)입니다. 차이가 크면 그 분류는 달마다 흔들린다는 뜻입니다." /></summary>
-            <div className="mt-2">
-              <Table head={['분류', '실제', '예정', '차이']}>
-                {check.map((x) => (
-                  <tr key={x.cat}>
-                    <td className={tdl}>{FIXED_LABEL[x.cat]}</td>
-                    <td className={td} title={won(x.actual)}>{won2(x.actual)}</td>
-                    <td className={td} title={won(x.plan)}>{won2(x.plan)}</td>
-                    <td className={td}>{x.actual ? `${x.plan >= x.actual ? '+' : '−'}${Math.round((Math.abs(x.plan - x.actual) / x.actual) * 100)}%` : x.plan ? '실제 0' : '-'}</td>
-                  </tr>
-                ))}
-              </Table>
-            </div>
-          </details>
-        )}
       </div>
     </Panel>
   )
