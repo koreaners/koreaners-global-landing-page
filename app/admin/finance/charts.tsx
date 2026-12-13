@@ -74,14 +74,15 @@ export type TrendSeries = { key: string; name: string; color: string; kind: 'bar
 export type TrendPoint = { label: string; title?: string } & Record<string, string | number | null | undefined>
 
 // unit: 서버 화면에서 넘기므로 함수 대신 단위 글자. % 는 이미 100을 곱한 값
-export function TrendChart({ data, series, unit, goal }: { data: TrendPoint[]; series: TrendSeries[]; unit: '건' | '곳' | '%' | '원'; goal?: number }) {
+export function TrendChart({ data, series, unit, goal, goalName = '목표' }: { data: TrendPoint[]; series: TrendSeries[]; unit: '건' | '곳' | '%' | '원'; goal?: number; goalName?: string }) {
   const fmt = (n: number) => (unit === '원' ? compact(n) : `${+n.toFixed(1)}${unit}`)
   const max = Math.max(goal ?? 0, ...data.map((d) => {
     const by: Record<string, number> = {}
     for (const s of series) by[s.stack ?? s.key] = (by[s.stack ?? s.key] ?? 0) + (Number(d[s.key]) || 0)
     return Math.max(0, ...Object.values(by))
   }))
-  const ticks = niceTicks(max)
+  const min = Math.min(0, ...data.flatMap((d) => series.map((s) => Number(d[s.key]) || 0))) // 자금 캘린더 순증감 선은 0 아래로 내려감
+  const ticks = niceTicks(max, min)
   const lastOf = (s: TrendSeries) => !s.stack || series.filter((x) => x.stack === s.stack).at(-1) === s
   return (
     <div className="space-y-3">
@@ -97,7 +98,7 @@ export function TrendChart({ data, series, unit, goal }: { data: TrendPoint[]; s
           {goal != null && (
             <span className="inline-flex items-center gap-1.5">
               <i className="block w-3 border-t border-dashed border-neutral-500" />
-              목표 {unit === '원' && goal >= 1e8 ? `${+(goal / 1e8).toFixed(2)}억` : unit === '%' ? `${Math.round(goal)}%` : fmt(goal)}
+              {goalName} {unit === '원' && goal >= 1e8 ? `${+(goal / 1e8).toFixed(2)}억` : unit === '%' ? `${Math.round(goal)}%` : fmt(goal)}
             </span>
           )}
         </div>
@@ -107,7 +108,8 @@ export function TrendChart({ data, series, unit, goal }: { data: TrendPoint[]; s
           <ComposedChart data={data} barGap={2} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--color-neutral-800)" />
             <XAxis dataKey="label" interval={0} minTickGap={4} tickLine={false} axisLine={{ stroke: 'var(--color-neutral-700)' }} tick={{ fill: 'var(--color-neutral-500)' }} />
-            <YAxis tickLine={false} axisLine={false} width={52} tick={{ fill: 'var(--color-neutral-500)' }} tickFormatter={fmt} ticks={ticks} domain={[0, ticks[ticks.length - 1]]} />
+            <YAxis tickLine={false} axisLine={false} width={52} tick={{ fill: 'var(--color-neutral-500)' }} tickFormatter={fmt} ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} />
+            {min < 0 && <ReferenceLine y={0} stroke="var(--color-neutral-600)" />}
             {goal != null && (
               <ReferenceLine y={goal} stroke="var(--color-neutral-500)" strokeDasharray="4 4" />
             )}
