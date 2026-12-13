@@ -178,10 +178,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} isThin={isThin} />}
       {(tab === 'owners' || tab === 'contracts' || tab === 'receivables') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
-      {outlook && <CashOutlook o={outlook} line={Number(process.env.CASH_FLOOR_KRW) || null} end={end} base={end ? fixedBase(end) : null} check={end ? fixedCheck(ledger, rates, fixedBase(end)) : []} checkMonth={end ? fixedBase(end) : null} receivablesHref={q({ tab: 'receivables' })} error={data.ledgerError} />}
       {tab === 'calendar' && <Calendar items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
         blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
+      {outlook && <CashOutlook o={outlook} line={Number(process.env.CASH_FLOOR_KRW) || null} end={end} base={end ? fixedBase(end) : null} check={end ? fixedCheck(ledger, rates, fixedBase(end)) : []} checkMonth={end ? fixedBase(end) : null} receivablesHref={q({ tab: 'receivables' })} error={data.ledgerError} />}
       {tab === 'calendar' && <CashTrend />}
       {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} ongoing={q({ tab: 'ongoing' })} settle={q({ tab: 'ongoing', st: 'settle' })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
