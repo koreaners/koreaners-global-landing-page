@@ -1049,7 +1049,7 @@ export type FixedCat = 'payroll' | 'card' | 'tax' | 'loan' | 'overseas' | 'opex'
 export const FIXED_LABEL: Record<FixedCat, string> = { payroll: '급여·4대보험', card: '카드 대금', tax: '세금', loan: '대출·리스', overseas: '해외 직원 송금', opex: '운영비·기타' }
 export const FIXED_CATS = Object.keys(FIXED_LABEL) as FixedCat[]
 /** 은행 원장 한 줄(받는 사람 이름은 싣지 않음). at: 거래 시각(YYYY-MM-DD HH:MM:SS), balance: 그 거래 뒤 잔액(은행 파일에 잔액 칸이 있을 때만) */
-export type LedgerLine = { at: string; account: string; currency: string; dir: '입금' | '출금'; amount: number; cat: FixedCat | null; balance: number | null }
+export type LedgerLine = { at: string; account: string; currency: string; dir: '입금' | '출금'; amount: number; cat: FixedCat | null; balance: number | null; items?: string[] } // items: 이름이 맞는 정기지출 항목(recurItems)
 export function ledgerCat(dir: string, status: string | null, reason: string | null, who: string | null): FixedCat | null {
   const r = reason ?? ''
   if (dir !== '출금' || status !== '지급 아님') return null
@@ -1074,7 +1074,7 @@ const median = (xs: number[]) => {
 }
 /** 대상 달 ym 분류별 추정(인혁 261213): 금액은 base까지 닫힌 석 달 월 합계의 중앙값, 날짜는 그 석 달 가운데 줄이 있는 가장 최근 달의 날(중앙값에 맞춰 비례 조정).
  * 세금은 작년 같은 달 줄 그대로. 날짜, 분류별 합 */
-function planMonth(lines: LedgerLine[], r: Rates, ym: string, base: string): Map<string, number> {
+function planMonth(lines: LedgerLine[], r: Rates, ym: string, base: string, skip: Set<string> = new Set()): Map<string, number> {
   const out = new Map<string, number>()
   const add = (day: string, cat: FixedCat, krw: number) => {
     const k = `${ym}-${String(Math.min(+day, daysIn(ym))).padStart(2, '0')}|${cat}`
@@ -1084,7 +1084,7 @@ function planMonth(lines: LedgerLine[], r: Rates, ym: string, base: string): Map
   const months = [addMonth(base, -2), addMonth(base, -1), base]
   const by = new Map<string, { day: string; krw: number }[]>() // 분류|달 → 줄
   for (const l of lines) {
-    if (!l.cat) continue
+    if (!l.cat || (l.cat === 'opex' && l.items?.some((n) => skip.has(n)))) continue // 정기지출 항목 줄은 항목 예정 줄이 따로 맡음
     const krw = lineKrw(l, r, false)
     if (krw == null) continue
     if (l.cat === 'tax') { if (l.at.startsWith(tax)) add(l.at.slice(8, 10), 'tax', krw); continue }
@@ -1101,9 +1101,45 @@ function planMonth(lines: LedgerLine[], r: Rates, ym: string, base: string): Map
   }
   return out
 }
-const fixedItem = (date: string, cat: FixedCat, krw: number, state: 'paid' | 'plan', sub: string): CalItem => ({ kind: 'out', state, date, krw, title: FIXED_LABEL[cat], sub, code: null, contractId: null, notionId: null, fixed: cat })
+const fixedItem = (date: string, cat: FixedCat, krw: number, state: 'paid' | 'plan' | 'late', sub: string, title = FIXED_LABEL[cat]): CalItem => ({ kind: 'out', state, date, krw, title, sub, code: null, contractId: null, notionId: null, fixed: cat })
+/** 정기지출 항목 DB(진행중, 월) 한 줄. day: 결제일(빈칸이면 null, 말일은 31) */
+export type Recurring = { name: string; day: number | null; krw: number }
+/** 경영지원 지급 DB 가운데 정기지출 항목에 걸린 미송금 행(송금 요청, 확인 필요, 원장 ID와 송금일 빈칸). date: 수신일, 없으면 납기일 */
+export type RecurringOpen = { name: string; date: string; krw: number; title: string }
+/** 결제일 글(「매월 22일(후불)」, 「매월 말일」) → 날. 못 읽으면 null */
+export const payDay = (s: string) => (/말일/.test(s) ? 31 : +(s.match(/(\d{1,2})\s*일/)?.[1] ?? 0) || null)
+const recurKey = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\(주\)|㈜|주식회사|[\s()（）.,·]/g, '')
+/** 은행 받는 사람 표기(who)가 맞는 정기지출 항목 이름들. names: 항목별 예금주, 거래처, 그 항목 지급 행에 이어진 출금의 받는 사람(은행에 잘려 찍혀서 서로 포함이면 맞음) */
+export function recurItems(who: string | null, items: { name: string; names: string[] }[]): string[] {
+  const w = recurKey(who ?? '')
+  if (w.length < 2) return []
+  return items.filter((x) => x.names.some((n) => { const k = recurKey(n); return k.length >= 2 && (k.includes(w) || w.includes(k)) })).map((x) => x.name)
+}
+const RECUR_PAID = 0.7 // 그 달 이름 맞는 운영비 줄 합이 예상 금액의 70% 이상이면 그 달은 낸 것으로 봄(같은 예금주 두 항목을 한 번에 낸 달도 포함)
+/** 정기지출 항목 예정(인혁 261213): 닫힌 석 달 가운데 한 달이라도 은행 원장 운영비 줄로 낸 항목만 따로 예정 줄. 날은 결제일, 비면 낸 달들 출금일(달마다 가장 큰 줄) 중앙값.
+ * 원장에 안 보이는 항목(카드로 내서 카드 대금에 들어감)과 대출, 리스 줄로만 잡히는 항목은 빠지고 지금처럼 분류 추정에 남음 */
+function recurOn(lines: LedgerLine[], r: Rates, items: Recurring[], base: string) {
+  const by = new Map<string, { krw: number; day: number; top: number }>() // 항목|달
+  for (const l of lines) {
+    if (l.cat !== 'opex' || !l.items?.length) continue
+    const krw = lineKrw(l, r)
+    if (krw == null) continue
+    for (const n of l.items) {
+      const k = `${n}|${l.at.slice(0, 7)}`
+      const o = by.get(k) ?? { krw: 0, day: 0, top: 0 }
+      by.set(k, { krw: o.krw + krw, ...(krw > o.top ? { day: +l.at.slice(8, 10), top: krw } : { day: o.day, top: o.top }) })
+    }
+  }
+  const paid = (x: Recurring, ym: string) => (by.get(`${x.name}|${ym}`)?.krw ?? 0) >= x.krw * RECUR_PAID
+  const months = [addMonth(base, -2), addMonth(base, -1), base]
+  const on = items.flatMap((x) => {
+    const hit = months.filter((m) => paid(x, m))
+    return hit.length ? [{ ...x, day: x.day ?? Math.round(median(hit.map((m) => by.get(`${x.name}|${m}`)!.day))), blank: x.day == null }] : []
+  })
+  return { on, paid }
+}
 /** 자금 캘린더 고정비 줄(from~to). 원장 마지막 날까지는 원장 실제(paid), 그 뒤는 석 달 중앙값 추정(plan, 세금은 작년 같은 달). 날짜, 분류별로 한 줄(급여는 합계만) */
-export function fixedItems(lines: LedgerLine[], r: Rates, from: string, to: string): CalItem[] {
+export function fixedItems(lines: LedgerLine[], r: Rates, from: string, to: string, recur: Recurring[] = []): CalItem[] {
   const end = ledgerEnd(lines)
   if (!end) return []
   const out: CalItem[] = []
@@ -1116,8 +1152,16 @@ export function fixedItems(lines: LedgerLine[], r: Rates, from: string, to: stri
   }
   for (const [k, v] of paid) out.push(fixedItem(k.slice(0, 10), k.slice(11) as FixedCat, v, 'paid', '은행 원장'))
   const base = fixedBase(end)
+  const { on, paid: done } = recurOn(lines, r, recur, base)
+  const skip = new Set(on.map((x) => x.name))
   for (let ym = from.slice(0, 7); ym <= to.slice(0, 7); ym = addMonth(ym, 1)) {
-    for (const [k, v] of planMonth(lines, r, ym, base)) {
+    // 정기지출 항목: 그 달 원장에 이미 냈으면 건너뜀. 원장 끝 달에 결제일이 지났는데 안 냈으면 예정일 지남(13주 선에선 오늘 나감). 그 앞 달은 원장 실제만
+    for (const x of ym < end.slice(0, 7) ? [] : on) {
+      if (done(x, ym)) continue
+      const d = `${ym}-${String(Math.min(x.day, daysIn(ym))).padStart(2, '0')}`
+      if ((d >= from || d <= end) && d <= to) out.push(fixedItem(d, 'opex', x.krw, d > end ? 'plan' : 'late', x.blank ? '정기지출 항목 예상 금액, 결제일 빈칸이라 석 달 출금일 중앙값' : '정기지출 항목 결제일, 예상 금액', x.name))
+    }
+    for (const [k, v] of planMonth(lines, r, ym, base, skip)) {
       const d = k.slice(0, 10)
       const cat = k.slice(11) as FixedCat
       if (d > end && d >= from && d <= to) out.push(fixedItem(d, cat, v, 'plan', cat === 'tax' ? `작년 ${+ym.slice(5)}월 원장 기준 추정` : `${+addMonth(base, -2).slice(5)}~${+base.slice(5)}월 원장 중앙값 기준 추정`))
@@ -1139,9 +1183,13 @@ export function expenseItems(xs: Expense[], from: string, to: string): CalItem[]
   }
   return [...by].map(([date, v]) => ({ kind: 'out', state: 'plan', date, krw: v.krw, title: '개인지출 정산(급여일에 함께)', sub: `승인 ${v.n}건, 승인 달 다음 달 10일`, code: null, contractId: null, notionId: null, fixed: 'payroll' }))
 }
-/** 지난달 맞춰 보기: month 실제(원장)와 그 앞 석 달 중앙값으로 만든 month 예정(세금은 작년 같은 달), 분류별 */
-export function fixedCheck(lines: LedgerLine[], r: Rates, month: string): { cat: FixedCat; actual: number; plan: number }[] {
-  const plan = planMonth(lines, r, month, addMonth(month, -1))
+/** 정기지출 항목 미송금 행(지급 DB) → 출금 예정일 지남(13주 선에선 다른 지난 지급처럼 오늘 나감) */
+export const recurOpenItems = (xs: RecurringOpen[]): CalItem[] => xs.map((x) => fixedItem(x.date, 'opex', x.krw, 'late', `경영지원 지급 DB 미송금: ${x.title}`, `${x.name} 미송금`))
+/** 지난달 맞춰 보기: month 실제(원장)와 그 앞 석 달 중앙값으로 만든 month 예정(세금은 작년 같은 달), 분류별. 정기지출 항목은 예상 금액을 운영비 예정에 더함 */
+export function fixedCheck(lines: LedgerLine[], r: Rates, month: string, recur: Recurring[] = []): { cat: FixedCat; actual: number; plan: number }[] {
+  const { on } = recurOn(lines, r, recur, addMonth(month, -1))
+  const plan = planMonth(lines, r, month, addMonth(month, -1), new Set(on.map((x) => x.name)))
+  for (const x of on) plan.set(`${month}-01|opex`, (plan.get(`${month}-01|opex`) ?? 0) + x.krw)
   return FIXED_CATS.map((cat) => ({
     cat,
     actual: lines.filter((l) => l.cat === cat && l.at.startsWith(month)).reduce((a, l) => a + (lineKrw(l, r) ?? 0), 0),

@@ -1,6 +1,6 @@
 // 노션 Contract DB, 지급내역 DB 전체 조회와 정리. next 에 기대지 않아 점검 스크립트도 그대로 쓴다.
 import { Client } from '@notionhq/client'
-import { ledgerCat, type Expense, type LedgerLine, nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
+import { ledgerCat, recurItems, payDay, type Expense, type LedgerLine, type Recurring, type RecurringOpen, nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
 import { createAdminClient } from '../supabase/admin'
 
 type Prop = { type: string; [k: string]: unknown }
@@ -8,6 +8,8 @@ type Page = { id: string; properties: Record<string, Prop> }
 
 const CURRENCIES = ['KRW', 'JPY', 'USD', 'CNY']
 const MEMBER_DS = '73cb2d1b-4a7c-4e36-ba1d-bb5383d0f5b7' // 노션 「구성원 (결재 조직도)」, app/admin/attendance/page.tsx 와 같은 DB
+const RECUR_DS = '41b01ca3-e480-8185-bece-000b24a4f7ea' // 노션 「정기지출 항목 DB」(BizOps 운영)
+const GA_PAY_DS = '41b01ca3-e480-8186-88ee-000b1517a8e0' // 노션 「경영지원 지급 DB」(정산 람다 ga_pay가 채움)
 
 /** 노션 속성 하나를 글, 숫자, 날짜, id 목록 같은 평범한 값으로 */
 function val(page: Page, name: string): unknown {
@@ -131,6 +133,9 @@ export type FinanceData = {
   alias: Record<string, string> // 계약 담당자 표기 → 구성원 전체 이름(ownerAlias). 구성원 DB를 못 읽으면 빈 표(이름 원문 그대로)
   aliasError?: string | null // 구성원 DB를 못 읽어 담당자 이름을 별칭으로 묶지 못한 이유(이 칸이 없던 캐시 값은 undefined)
   expenses?: Expense[] // 결재 개인지출(승인, 처리함 끝) 4개월 전부터, 승인 시각과 원화 금액만(이름 없음). 자금 캘린더 개인지출 정산 줄
+  recurring?: Recurring[] // 정기지출 항목(진행중, 월, 예상 금액 있음). 자금 캘린더 정기 운영비 예정 줄
+  recurOpen?: RecurringOpen[] // 그 항목에 걸린 경영지원 지급 DB 미송금 행
+  recurError?: string | null
   ledger?: LedgerLine[] // 은행 원장 13개월 전 1일부터 전 줄(받는 사람 이름 없음, 고정비 분류). 자금 캘린더 고정비, 잔액 기준점. 이 칸이 없던 캐시 값은 undefined
   ledgerError?: string | null
   departed?: string[] // 구성원 DB 「재직」이 퇴사인 사람의 「이름」(담당자 표 퇴사 표시). 구성원 DB를 못 읽으면 빈 목록, 이 칸이 없던 캐시 값은 undefined
@@ -163,17 +168,44 @@ async function readExpenses(): Promise<Expense[]> {
   })
 }
 
-async function readLedger(): Promise<LedgerLine[]> {
+async function readLedger(recur: { name: string; names: string[]; ids: string[] }[] = []): Promise<LedgerLine[]> {
   const sb = createAdminClient()
   const d = new Date()
   const since = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 13, 1)).toISOString().slice(0, 10)
   const out: LedgerLine[] = []
+  const who: (string | null)[] = []
+  const ids: string[] = []
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from('bank_transactions').select('id, at, account, currency, direction, amount, balance, who, match_status, match_reason').gte('at', since).order('id').range(from, from + 999)
     if (error) throw new Error(`은행 원장 조회 실패: ${error.message}`)
-    for (const x of data ?? []) if (x.at && x.amount != null) out.push({ at: String(x.at).replace('T', ' ').slice(0, 19), account: x.account, currency: x.currency, dir: x.direction, amount: Number(x.amount), balance: x.balance == null ? null : Number(x.balance), cat: ledgerCat(x.direction, x.match_status, x.match_reason, x.who) })
-    if ((data ?? []).length < 1000) return out
+    for (const x of data ?? []) if (x.at && x.amount != null) {
+      out.push({ at: String(x.at).replace('T', ' ').slice(0, 19), account: x.account, currency: x.currency, dir: x.direction, amount: Number(x.amount), balance: x.balance == null ? null : Number(x.balance), cat: ledgerCat(x.direction, x.match_status, x.match_reason, x.who) })
+      who.push(x.who)
+      ids.push(x.id)
+    }
+    if ((data ?? []).length < 1000) break
   }
+  // 정기지출 항목 이름 붙이기(이름은 줄에 싣지 않음). 은행 표기는 지급 행에 이어진 출금의 받는 사람으로 배움(NH노동법률, ITOA렌탈처럼 거래처명과 다른 것)
+  const items = recur.map((x) => ({ name: x.name, names: [...x.names, ...ids.flatMap((id, i) => (x.ids.some((p) => id.startsWith(p)) && who[i] ? [who[i]!] : []))] }))
+  if (items.length) out.forEach((l, i) => { if (l.dir === '출금') { const m = recurItems(who[i], items); if (m.length) l.items = m } })
+  return out
+}
+
+/** 정기지출 항목 DB(진행중, 납부 주기 월, 예상 금액 있음)와 그 항목에 걸린 경영지원 지급 DB 행. 미송금은 송금 요청, 확인 필요 가운데 원장 ID와 송금일이 빈 행 */
+async function readRecurring(notion: Client) {
+  const [ms, ps] = await Promise.all([queryAll(notion, RECUR_DS), queryAll(notion, GA_PAY_DS)])
+  const items = ms.filter((x) => str(x, '상태') === '진행중' && str(x, '납부 주기') === '월' && (num(x, '예상 금액') ?? 0) > 0)
+  const byId = new Map(items.map((x) => [x.id, str(x, '항목명')]))
+  const recurring: Recurring[] = items.map((x) => ({ name: str(x, '항목명'), day: payDay(str(x, '결제일')), krw: num(x, '예상 금액')! }))
+  const match = items.map((x) => ({ name: str(x, '항목명'), names: [str(x, '예금주'), str(x, '거래처')].filter(Boolean),
+    ids: ps.filter((p) => first(p, '항목') === x.id).map((p) => str(p, '원장 ID')).filter((s) => s && !s.startsWith('card:')) }))
+  const recurOpen: RecurringOpen[] = ps.flatMap((p) => {
+    const name = byId.get(first(p, '항목') ?? '')
+    const date = day(p, '수신일') ?? day(p, '납기일')
+    const krw = num(p, '청구 금액') ?? 0
+    return name && date && krw > 0 && ['송금 요청', '확인 필요'].includes(str(p, '상태')) && !str(p, '원장 ID') && !day(p, '송금일') ? [{ name, date, krw, title: str(p, '내용') }] : []
+  })
+  return { recurring, recurOpen, match }
 }
 
 export async function loadFinance(env: Record<string, string | undefined>): Promise<FinanceData> {
@@ -223,15 +255,21 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   let ledger: LedgerLine[] = []
   let ledgerError: string | null = null
   let expenses: Expense[] = []
+  // 정기지출 항목을 못 읽으면 정기 운영비는 지금처럼 석 달 중앙값으로만(원장, 나머지 화면은 계속)
+  let recurError: string | null = null
+  const recur = await readRecurring(notion).catch((e) => {
+    recurError = `정기지출 항목, 경영지원 지급 DB 조회 실패: ${e?.status ?? ''} ${e?.code ?? e?.message ?? e}`
+    return { recurring: [] as Recurring[], recurOpen: [] as RecurringOpen[], match: [] }
+  })
   try {
-    ;[ledger, expenses] = await Promise.all([readLedger(), readExpenses().catch((e) => {
+    ;[ledger, expenses] = await Promise.all([readLedger(recur.match), readExpenses().catch((e) => {
       console.error(e instanceof Error ? e.message : e) // 개인지출 줄만 빠지고 원장은 계속
       return [] as Expense[]
     })])
   } catch (e) {
     ledgerError = e instanceof Error ? e.message : String(e)
   }
-  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError, expenses,
+  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError, expenses, recurring: recur.recurring, recurOpen: recur.recurOpen, recurError,
     alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))),
     departed: mb.filter((x) => str(x, '재직') === '퇴사').map((x) => str(x, '이름')).filter(Boolean) }
 }
