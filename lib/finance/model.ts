@@ -993,7 +993,7 @@ export function payoutDue(p: Payout, byId: Map<string, Contract>, today: string)
 }
 
 // 나감 due: 송금 가능(고객사 입금 끝남), wait: 대기(고객사 입금 전, 계약 입금 예정일로 잡은 날짜)
-export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs' | 'paid' | 'plan' | 'recur'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string; fixed?: FixedCat; collect?: boolean } // collect: 고객사 수금 전 대기 행(수금 뒤에만 나감), notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey), fixed: 은행 원장 고정비 줄(paid 원장 실제, plan 추정, recur 정기지출 항목 결제일 예정)
+export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs' | 'paid' | 'plan' | 'recur' | 'expense'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string; fixed?: FixedCat; collect?: boolean } // collect: 고객사 수금 전 대기 행(수금 뒤에만 나감), notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey), fixed: 은행 원장 고정비 줄(paid 원장 실제, plan 추정, recur 정기지출 항목 결제일 예정, expense 개인지출 정산)
 
 // 이미 나갔는지 모르는 행(출금 확인 필요)과 사람이 풀어야 하는 사유(계약서, 문서, 업로드, 계좌 등)로 막힌 대기, 송금 가능 행은
 // 자금 캘린더 출금 예정에서 뺌(보류처럼). 고객사 입금, 송금 예정일만 기다리는 대기는 그대로. 사유가 지워지면 다시 잡힘
@@ -1181,7 +1181,7 @@ export function expenseItems(xs: Expense[], from: string, to: string): CalItem[]
     const o = by.get(d) ?? { n: 0, krw: 0 }
     by.set(d, { n: o.n + 1, krw: o.krw + x.krw })
   }
-  return [...by].map(([date, v]) => ({ kind: 'out', state: 'plan', date, krw: v.krw, title: '개인지출 정산(급여일에 함께)', sub: `승인 ${v.n}건, 승인 달 다음 달 10일`, code: null, contractId: null, notionId: null, fixed: 'payroll' }))
+  return [...by].map(([date, v]) => ({ kind: 'out', state: 'expense', date, krw: v.krw, title: '개인지출 정산(급여일에 함께)', sub: `승인 ${v.n}건, 승인 달 다음 달 10일`, code: null, contractId: null, notionId: null, fixed: 'payroll' }))
 }
 /** 정기지출 항목 미송금 행(지급 DB) → 출금 예정일 지남(13주 선에선 다른 지난 지급처럼 오늘 나감) */
 export const recurOpenItems = (xs: RecurringOpen[]): CalItem[] => xs.map((x) => fixedItem(x.date, 'opex', x.krw, 'late', `경영지원 지급 DB 미송금: ${x.title}`, `${x.name} 미송금`))
