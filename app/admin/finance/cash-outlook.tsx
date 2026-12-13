@@ -44,6 +44,8 @@ export function CashOutlook({ o, line, end, base, check, checkMonth, receivables
         <Notes items={[
           o.lateIn.n > 0 && <Link key="li" href={receivablesHref} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 입금 {won2(o.lateIn.krw)}, {o.lateIn.n}건은 선에 넣지 않았습니다(미수 탭)</Link>,
           o.lateOut.n > 0 && `예정일이 지난 지급 ${won2(o.lateOut.krw)}, ${o.lateOut.n}건은 오늘 나가는 것으로 넣었습니다.`,
+          o.collect.n > 0 && <span key="co" className="text-neutral-600">예정일이 지났지만 고객사 수금 전인 지급 {won2(o.collect.krw)}, {o.collect.n}건은 수금 뒤에 나가므로 선에 넣지 않았습니다.</span>,
+          '개인지출 정산은 승인 달 다음 달 10일 급여일에 합계 한 줄로 넣었습니다(급여 칸). 급여 추정(석 달 중앙값)에 지난 개인지출이 이미 섞여 있을 수 있어 보수적인 값입니다.',
           o.skipped.n > 0 && `정산일 임의, 서명 전 입금 ${won2(o.skipped.krw)}, ${o.skipped.n}건은 넣지 않았습니다.`,
           end && `고정비: 은행 원장 마지막 날 ${md(end)}까지는 실제, 그 뒤는 ${base ? `${+addMonth(base, -2).slice(5)}~${+base.slice(5)}월` : '닫힌 석 달'} 원장의 분류별 월 합계 중앙값을 평소 날짜에 둔 추정입니다(세금은 작년 같은 달). 급여는 합계만 보입니다.`,
           !a && '통장 잔액(은행 파일 「예금잔액」 칸)이 들어오면 잔액 선과 기준선으로 바뀝니다.',

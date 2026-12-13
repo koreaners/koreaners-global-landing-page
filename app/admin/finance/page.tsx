@@ -13,7 +13,7 @@ import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { addMonth, cashAnchor, cashOutlook, fixedBase, fixedCheck, fixedItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { CashOutlook } from './cash-outlook'
 import { igHandle, sentences } from './text'
@@ -128,8 +128,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const horizon = new Date(Date.parse(today) + 90 * 86_400_000).toISOString().slice(0, 10)
   const outMonths: string[] = []
   if (tab === 'calendar') for (let ym = addMonth(today.slice(0, 7), -12); ym <= horizon.slice(0, 7); ym = addMonth(ym, 1)) outMonths.push(ym)
-  const outlook = tab === 'calendar' ? cashOutlook([...outMonths.flatMap((ym) => calendarMonth(data.contracts, data.payouts, rates, ym, today, data.bankLinks)), ...fixedItems(ledger, rates, anchor?.at ?? today, horizon)], anchor, today, 91, Number(process.env.CASH_FLOOR_KRW) || null) : null
-  const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
+  const outlook = tab === 'calendar' ? cashOutlook([...outMonths.flatMap((ym) => calendarMonth(data.contracts, data.payouts, rates, ym, today, data.bankLinks)), ...fixedItems(ledger, rates, anchor?.at ?? today, horizon), ...expenseItems(data.expenses ?? [], anchor?.at ?? today, horizon)], anchor, today, 91, Number(process.env.CASH_FLOOR_KRW) || null) : null
+  const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`)), ...expenseItems(data.expenses ?? [], end && end > `${calYm}-01` ? end : `${calYm}-01`, monthEnd(`${calYm}-01`)).filter((x) => x.date > (end ?? ''))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
 
   return (
     <div className="space-y-6">

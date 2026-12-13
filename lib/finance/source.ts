@@ -1,6 +1,6 @@
 // 노션 Contract DB, 지급내역 DB 전체 조회와 정리. next 에 기대지 않아 점검 스크립트도 그대로 쓴다.
 import { Client } from '@notionhq/client'
-import { ledgerCat, type LedgerLine, nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
+import { ledgerCat, type Expense, type LedgerLine, nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
 import { createAdminClient } from '../supabase/admin'
 
 type Prop = { type: string; [k: string]: unknown }
@@ -130,6 +130,7 @@ export type FinanceData = {
   bankError: string | null
   alias: Record<string, string> // 계약 담당자 표기 → 구성원 전체 이름(ownerAlias). 구성원 DB를 못 읽으면 빈 표(이름 원문 그대로)
   aliasError?: string | null // 구성원 DB를 못 읽어 담당자 이름을 별칭으로 묶지 못한 이유(이 칸이 없던 캐시 값은 undefined)
+  expenses?: Expense[] // 결재 개인지출(승인, 처리함 끝) 4개월 전부터, 승인 시각과 원화 금액만(이름 없음). 자금 캘린더 개인지출 정산 줄
   ledger?: LedgerLine[] // 은행 원장 13개월 전 1일부터 전 줄(받는 사람 이름 없음, 고정비 분류). 자금 캘린더 고정비, 잔액 기준점. 이 칸이 없던 캐시 값은 undefined
   ledgerError?: string | null
   departed?: string[] // 구성원 DB 「재직」이 퇴사인 사람의 「이름」(담당자 표 퇴사 표시). 구성원 DB를 못 읽으면 빈 목록, 이 칸이 없던 캐시 값은 undefined
@@ -149,6 +150,19 @@ async function readBankLinks(): Promise<BankLink[]> {
 }
 
 /** 은행 원장 전 줄(13개월 전 1일부터). 받는 사람 이름(who)은 세금 분류에만 쓰고 싣지 않음(급여 줄에 직원 이름이 찍힘) */
+/** 결재 개인지출(hr_requests form expense, 승인 끝난 것). 승인 시각 = 마지막 서명, 없으면 단계 시각, 신청 시각 */
+async function readExpenses(): Promise<Expense[]> {
+  const d = new Date()
+  const since = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 4, 1)).toISOString()
+  const { data, error } = await createAdminClient().from('hr_requests').select('amount_krw, steps, stage_at, created_at').eq('form', 'expense').in('status', ['approved', 'done']).gte('created_at', since).limit(2000)
+  if (error) throw new Error(`개인지출 조회 실패: ${error.message}`)
+  const kst = (t: string) => new Date(Date.parse(t) + 9 * 3_600_000).toISOString().slice(0, 10)
+  return (data ?? []).filter((x) => x.amount_krw != null).map((x) => {
+    const signed = ((x.steps ?? []) as { at?: string }[]).map((s) => s.at).filter((t): t is string => !!t)
+    return { at: kst(signed.length ? signed.sort().at(-1)! : x.stage_at ?? x.created_at), krw: Number(x.amount_krw) }
+  })
+}
+
 async function readLedger(): Promise<LedgerLine[]> {
   const sb = createAdminClient()
   const d = new Date()
@@ -208,12 +222,16 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   }
   let ledger: LedgerLine[] = []
   let ledgerError: string | null = null
+  let expenses: Expense[] = []
   try {
-    ledger = await readLedger()
+    ;[ledger, expenses] = await Promise.all([readLedger(), readExpenses().catch((e) => {
+      console.error(e instanceof Error ? e.message : e) // 개인지출 줄만 빠지고 원장은 계속
+      return [] as Expense[]
+    })])
   } catch (e) {
     ledgerError = e instanceof Error ? e.message : String(e)
   }
-  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError,
+  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError, expenses,
     alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))),
     departed: mb.filter((x) => str(x, '재직') === '퇴사').map((x) => str(x, '이름')).filter(Boolean) }
 }
