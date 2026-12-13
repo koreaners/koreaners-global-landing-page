@@ -1068,22 +1068,41 @@ export const ledgerEnd = (lines: LedgerLine[]) => lines.reduce<string | null>((a
 const daysIn = (ym: string) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()
 /** 고정비 예정의 기준 달: 원장이 끝난 달의 앞 달(원장 마지막 날이 그 달 말일이면 그 달) */
 export const fixedBase = (end: string) => (end === monthEnd(end) ? end.slice(0, 7) : addMonth(end.slice(0, 7), -1))
-/** 기준 달 줄을 대상 달 같은 날로 옮김(세금은 작년 같은 달, 나머지는 base 달). 날짜, 분류별 합 */
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b)
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2
+}
+/** 대상 달 ym 분류별 추정(인혁 261213): 금액은 base까지 닫힌 석 달 월 합계의 중앙값, 날짜는 그 석 달 가운데 줄이 있는 가장 최근 달의 날(중앙값에 맞춰 비례 조정).
+ * 세금은 작년 같은 달 줄 그대로. 날짜, 분류별 합 */
 function planMonth(lines: LedgerLine[], r: Rates, ym: string, base: string): Map<string, number> {
   const out = new Map<string, number>()
+  const add = (day: string, cat: FixedCat, krw: number) => {
+    const k = `${ym}-${String(Math.min(+day, daysIn(ym))).padStart(2, '0')}|${cat}`
+    out.set(k, (out.get(k) ?? 0) + krw)
+  }
   const tax = addMonth(ym, -12)
+  const months = [addMonth(base, -2), addMonth(base, -1), base]
+  const by = new Map<string, { day: string; krw: number }[]>() // 분류|달 → 줄
   for (const l of lines) {
-    if (!l.cat || !l.at.startsWith(l.cat === 'tax' ? tax : base)) continue
+    if (!l.cat) continue
     const krw = lineKrw(l, r, false)
     if (krw == null) continue
-    const date = `${ym}-${String(Math.min(+l.at.slice(8, 10), daysIn(ym))).padStart(2, '0')}`
-    const k = `${date}|${l.cat}`
-    out.set(k, (out.get(k) ?? 0) + krw)
+    if (l.cat === 'tax') { if (l.at.startsWith(tax)) add(l.at.slice(8, 10), 'tax', krw); continue }
+    const m = l.at.slice(0, 7)
+    if (months.includes(m)) by.set(`${l.cat}|${m}`, [...(by.get(`${l.cat}|${m}`) ?? []), { day: l.at.slice(8, 10), krw }])
+  }
+  for (const cat of FIXED_CATS) {
+    if (cat === 'tax') continue
+    const tot = months.map((m) => (by.get(`${cat}|${m}`) ?? []).reduce((a, x) => a + x.krw, 0))
+    const med = median(tot)
+    const i = tot.findLastIndex((t) => t > 0)
+    if (!med || i < 0) continue
+    for (const x of by.get(`${cat}|${months[i]}`)!) add(x.day, cat, (x.krw * med) / tot[i])
   }
   return out
 }
 const fixedItem = (date: string, cat: FixedCat, krw: number, state: 'paid' | 'plan', sub: string): CalItem => ({ kind: 'out', state, date, krw, title: FIXED_LABEL[cat], sub, code: null, contractId: null, notionId: null, fixed: cat })
-/** 자금 캘린더 고정비 줄(from~to). 원장 마지막 날까지는 원장 실제(paid), 그 뒤는 기준 달 반복 추정(plan, 세금은 작년 같은 달). 날짜, 분류별로 한 줄(급여는 합계만) */
+/** 자금 캘린더 고정비 줄(from~to). 원장 마지막 날까지는 원장 실제(paid), 그 뒤는 석 달 중앙값 추정(plan, 세금은 작년 같은 달). 날짜, 분류별로 한 줄(급여는 합계만) */
 export function fixedItems(lines: LedgerLine[], r: Rates, from: string, to: string): CalItem[] {
   const end = ledgerEnd(lines)
   if (!end) return []
@@ -1101,12 +1120,12 @@ export function fixedItems(lines: LedgerLine[], r: Rates, from: string, to: stri
     for (const [k, v] of planMonth(lines, r, ym, base)) {
       const d = k.slice(0, 10)
       const cat = k.slice(11) as FixedCat
-      if (d > end && d >= from && d <= to) out.push(fixedItem(d, cat, v, 'plan', cat === 'tax' ? `작년 ${+ym.slice(5)}월 원장 기준 추정` : `${+base.slice(5)}월 원장 기준 추정`))
+      if (d > end && d >= from && d <= to) out.push(fixedItem(d, cat, v, 'plan', cat === 'tax' ? `작년 ${+ym.slice(5)}월 원장 기준 추정` : `${+addMonth(base, -2).slice(5)}~${+base.slice(5)}월 원장 중앙값 기준 추정`))
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw)
 }
-/** 지난달 맞춰 보기: month 실제(원장)와 그 앞 달 기준으로 만든 month 예정(세금은 작년 같은 달), 분류별 */
+/** 지난달 맞춰 보기: month 실제(원장)와 그 앞 석 달 중앙값으로 만든 month 예정(세금은 작년 같은 달), 분류별 */
 export function fixedCheck(lines: LedgerLine[], r: Rates, month: string): { cat: FixedCat; actual: number; plan: number }[] {
   const plan = planMonth(lines, r, month, addMonth(month, -1))
   return FIXED_CATS.map((cat) => ({

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { FIXED_LABEL, MAIN_ACCOUNT, type FixedCat, type Outlook, type OutlookDay } from '@/lib/finance/model'
+import { addMonth, FIXED_LABEL, MAIN_ACCOUNT, type FixedCat, type Outlook, type OutlookDay } from '@/lib/finance/model'
 import { TrendChart } from './charts'
 import { COLOR } from './colors'
 import { eok2, Info, Notes, Panel, Table, td, tdl, won, won2 } from './ui'
@@ -45,12 +45,12 @@ export function CashOutlook({ o, line, end, base, check, checkMonth, receivables
           o.lateIn.n > 0 && <Link key="li" href={receivablesHref} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 입금 {won2(o.lateIn.krw)}, {o.lateIn.n}건은 선에 넣지 않았습니다(미수 탭)</Link>,
           o.lateOut.n > 0 && `예정일이 지난 지급 ${won2(o.lateOut.krw)}, ${o.lateOut.n}건은 오늘 나가는 것으로 넣었습니다.`,
           o.skipped.n > 0 && `정산일 임의, 서명 전 입금 ${won2(o.skipped.krw)}, ${o.skipped.n}건은 넣지 않았습니다.`,
-          end && `고정비: 은행 원장 마지막 날 ${md(end)}까지는 실제, 그 뒤는 ${base ? `${+base.slice(5)}월` : '지난달'} 원장을 같은 날로 옮긴 추정입니다(세금은 작년 같은 달). 급여는 합계만 보입니다.`,
+          end && `고정비: 은행 원장 마지막 날 ${md(end)}까지는 실제, 그 뒤는 ${base ? `${+addMonth(base, -2).slice(5)}~${+base.slice(5)}월` : '닫힌 석 달'} 원장의 분류별 월 합계 중앙값을 평소 날짜에 둔 추정입니다(세금은 작년 같은 달). 급여는 합계만 보입니다.`,
           !a && '통장 잔액(은행 파일 「예금잔액」 칸)이 들어오면 잔액 선과 기준선으로 바뀝니다.',
         ].filter(Boolean) as React.ReactNode[]} />
         {checkMonth && (
           <details className="text-sm">
-            <summary className="cursor-pointer text-neutral-400 hover:text-neutral-200">고정비 추정 맞춰 보기: {+checkMonth.slice(5)}월 실제 대 그 앞 달 원장으로 만든 예정 <Info text="예정은 앞 달 원장 줄을 같은 날로 옮긴 값(세금은 작년 같은 달)입니다. 차이가 크면 그 분류는 달마다 흔들린다는 뜻입니다." /></summary>
+            <summary className="cursor-pointer text-neutral-400 hover:text-neutral-200">고정비 추정 맞춰 보기: {+checkMonth.slice(5)}월 실제 대 그 앞 석 달 원장으로 만든 예정 <Info text="예정은 앞 석 달 분류별 월 합계의 중앙값(세금은 작년 같은 달)입니다. 차이가 크면 그 분류는 달마다 흔들린다는 뜻입니다." /></summary>
             <div className="mt-2">
               <Table head={['분류', '실제', '예정', '차이']}>
                 {check.map((x) => (
