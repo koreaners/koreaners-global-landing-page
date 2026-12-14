@@ -1000,6 +1000,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
   const tot = (k: 'count' | 'supply' | 'received' | 'cost') => model.owners.reduce((a, o) => a + o[k], 0)
   const tw = model.contracts.filter((x) => x.supply != null && x.c.twikr).length
   const people = Array.isArray(trend?.people?.months) && Array.isArray(trend?.people?.rows) ? trend!.people! : null
+  const roster = opsRoster(people, today) // 운영 캐파, 매출 바텀업만(분기 한 장은 구성원 DB 그대로)
   const inPeople = (n: string) => !!people?.rows.some((r) => r.name === n)
   const out = (n: string) => !!people?.rows.some((r) => r.name === n && r.status === '퇴사') || model.departed.includes(n)
   // 지급 연결도 「지급 없음」 계약도 없는 줄(rate null)의 변동비 0은 「원가 0」이 아니라 「모름」이라 「-」
@@ -1011,8 +1012,8 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
   return (
     <div className="space-y-4">
       {!trend && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 운영 캐파, 매출 바텀업, 분기 한 장을 숨겼습니다. 담당자 표는 노션 「담당자(정)」 기준입니다.</p>}
-      <Load people={people} gen={trend?.generated_at} today={trend?.today} />
-      <ReverseLive src={src} rates={rates} today={today} people={people} ongoing={ongoingDeals(trend)} isThin={isThin} gen={trend?.generated_at} />
+      <Load people={roster} gen={trend?.generated_at} today={trend?.today} />
+      <ReverseLive src={src} rates={rates} today={today} people={roster} ongoing={ongoingDeals(trend)} isThin={isThin} gen={trend?.generated_at} />
       <Panel id="owners" title="담당자별 계약" sub={`${cur}, 계약일 기준(계약일자, 없으면 시작일, 없으면 첫 입금일), 여러 명이 맡은 계약은 n분의 1. 상단 기간 선택은 이 표에만 적용됩니다`}>
         {rows.length ? (
           <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']} pin
@@ -1425,7 +1426,33 @@ function AsOf({ t }: { t?: string }) {
 }
 
 // 맡은 안건이 0건이어도 두 패널에 보일 사람(261129 나 7): 구성원 DB 기능(roles) 「운영」이고 재직(status). 퇴사자, 운영 아닌 0건 행은 숨김
-const opsOn = (r: NonNullable<FunnelTrend['people']>['rows'][number]) => r.roles.includes('운영') && r.status === '재직'
+// 합류 대기(wait, opsRoster)는 운영팀 줄에 흐리게만 보이고 운영팀 합계, 빈 석, 바텀업 인원에서 빠짐
+const opsOn = (r: NonNullable<FunnelTrend['people']>['rows'][number]) => r.roles.includes('운영') && r.status === '재직' && !r.wait
+
+// 운영팀 명단 조정(인혁 261214): 구성원 DB 「기능」보다 앞섬. OPS_OUT 은 운영에서 빼 그 밖 담당으로,
+// OPS_FROM 은 그날부터 운영팀으로 셈(전날까지는 wait: 흐린 줄, 그날 전 주별 칸은 joined 로 회색 빈칸). 날짜가 지나면 배포 없이 풀림
+const OPS_OUT = ['양준병']
+const OPS_FROM: Record<string, string> = { '츠가와 타다노스케': '2027-02-01' }
+function opsRoster(people: NonNullable<FunnelTrend['people']> | null, today: string): typeof people {
+  if (!people) return people
+  const n = people.ahead_at?.length ?? 0
+  // 맡은 안건이 없어 brain 이 행을 안 만든 사람은 0 행으로(brain 의 운영 0 행과 같은 모양)
+  const zero = (name: string): (typeof people.rows)[number] => ({
+    name, status: '재직', roles: [], m: {}, proc: { exc: [], late_creator: [], blocked: [] }, open: { backlog: [], open: [] },
+    load: { heads: 0, deals: 0, unknown: 0, deal_list: [] },
+    ahead: { at: Array(n).fill(0), est_freed: Array(n).fill(0), stale: 0, soon: 0, soon_heads: 0, soon_unknown: 0, soon_nodate: 0, stale_list: [], nodate_list: [] },
+  })
+  const rows = [...people.rows, ...Object.keys(OPS_FROM).filter((k) => !people.rows.some((r) => r.name === k)).map(zero)]
+  return {
+    ...people,
+    rows: rows.map((r) => {
+      if (OPS_OUT.includes(r.name)) return { ...r, roles: r.roles.filter((x) => x !== '운영'), out: true }
+      const from = OPS_FROM[r.name]
+      if (!from) return r
+      return { ...r, roles: r.roles.includes('운영') ? r.roles : [...r.roles, '운영'], joined: r.joined && r.joined > from ? r.joined : from, wait: today < from ? `${Number(from.slice(5, 7))}월 합류` : undefined }
+    }),
+  }
+}
 // 게이지 셋째 토막(날짜 없음, 정리 필요): 같은 색 사선 무늬
 const STRIPES = 'repeating-linear-gradient(135deg, #000 0 3px, transparent 3px 5px)'
 // 밝은 테마 막대 색(261130): DOT(500단계)는 회색 막대 바탕(#d2d2d2)과 흰 칸에서 대비 3 미만이라 같은 색의 짙은 단계로. [운영 중·사선, 곧 시작].
@@ -1438,7 +1465,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
   const cap = people?.load_cap // 상한 40석 기준(인혁 261204): 비율, 빈 석, 색. 세로선이 적정 캐파(75%)
   // 부담 = 진행 중 + 곧 시작 안건의 크리에이터 수(인혁 261128, 업로드 완료 전까지. 인원 미상 안건은 1명). 안건 수는 보조
   const busy = (r: NonNullable<typeof people>['rows'][number]) => (r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0)
-  const all = (people?.rows ?? []).filter((r) => !!r.load && ((r.load.deals ?? 0) + (r.ahead?.soon ?? 0) > 0 || opsOn(r))).sort((a, b) => busy(b) - busy(a))
+  const all = (people?.rows ?? []).filter((r) => !!r.load && ((r.load.deals ?? 0) + (r.ahead?.soon ?? 0) > 0 || opsOn(r) || !!r.wait || (!!r.out && r.status === '재직'))).sort((a, b) => busy(b) - busy(a))
   if (!cap || !all.length) return null
   // 토막 막대(나 1)는 brain 이 soon_nodate 를 내려 줄 때만. 옛 파일은 지금처럼 한 색 막대
   const segOn = all.some((r) => typeof r.ahead?.soon_nodate === 'number')
@@ -1493,7 +1520,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     const so = solo(r)
     // 토막: 운영 중 | 곧 시작 | 날짜 없음·정리 필요. 전체 폭은 그대로, 토막 폭은 원값 비율(음수는 0)
     const seg = a && typeof a.soon_nodate === 'number' ? [l.heads - a.stale, a.soon_heads - a.soon_nodate, a.stale + a.soon_nodate].map((x) => Math.max(0, x)) : null
-    const bar = (
+    const bar = r.wait ? <span className="text-xs text-neutral-400">{r.wait}(그 전엔 합계 제외)</span> : (
       <>
         <span className="w-9 shrink-0 text-right font-medium tabular-nums text-neutral-100">{b}석</span>
         {so ? <span className="flex-1" /> : (
@@ -1596,6 +1623,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
       // 입사 전 주(칸 날짜 < 입사일)는 null(합계에서 빠짐), 칸은 joined 로 회색 빈칸(인혁 261203)
       free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null || pre(h.d) ? null : free(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map((x, i) => (pre(i ? at[i - 1] : nowDay) ? null : free(x)))] : null,
       joined: r.joined ?? null,
+      wait: r.wait,
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
       bar,
       // 손볼 것 열 꼬리표: 보이는 값이 0이면 생략(공동 담당 1/3 몫이 「0명」으로 보이던 것)
