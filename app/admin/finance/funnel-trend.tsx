@@ -615,6 +615,9 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
     return own.length ? own : r ? [{ ...r, label: l }] : []
   }
   const { closed, full, pts } = ptsOf(t)
+  // 목표 점선은 달별 계단(brain goals, 261214 이후), 범례 값은 지도에서 고른 달(없으면 마지막 달) 목표. 옛 파일은 goal 하나
+  const gi = sel ? t.months.indexOf(sel.month) : -1
+  const goalAt = (goals: (number | null)[] | undefined, one: number) => (goals && gi >= 0 ? goals[gi] ?? one : one)
   const d = t.deals
   const leads = t.leads ? Object.entries(t.leads) : null
   // 건전성 차트 한 장(지도 순서대로 골라 씀)
@@ -622,11 +625,11 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
     <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? selTree.filter((r) => r.label === '매출(계약 단위)') : pickSel(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약의 공급가 합, 통과 매출 뺌. 지도 매출 줄과 같은 값' : h.label === '안건당 공헌이익' ? '계약일 기준' : '공헌이익은 계약일 기준, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? `${CB_TIMING}${h.label === '안건당 공헌이익' ? '(건당 값은 3개월 평균)' : ''}` : undefined}>
       <TrendChart
         unit={h.unit}
-        goal={h.unit === '%' ? h.goal * 100 : h.goal}
+        goal={(h.unit === '%' ? 100 : 1) * goalAt(h.goals, h.goal)}
         series={[{ key: 'v', name: h.adj ? '그 달' : h.label, color: C1, kind: 'line' }, ...(h.adj ? [{ key: 'a', name: h.unit === '원' ? '3개월 평균' : '3개월 합', color: C2, kind: 'line' as const }] : [])]}
         data={pts((i) => {
           const f = (x: number | null | undefined) => (x == null ? null : h.unit === '%' ? x * 100 : x)
-          return { v: f(h.v[i]), a: f(h.adj?.[i]) }
+          return { v: f(h.v[i]), a: f(h.adj?.[i]), goal_line: f(h.goals?.[i]) }
         })}
       />
     </Panel>
@@ -671,12 +674,12 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         {teams && <Panel id="c-deals" title="안건 수" href={`/admin/finance?tab=contracts&y=${t.today.slice(0, 4)}&m=${+t.today.slice(5, 7)}&b=contract`} rows={pick('안건 수')} note={`계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)의 달. 목표 ${d.goal}건은 신규 ${+(d.goal - d.repeat_goal).toFixed(1)}건과 재계약 ${d.repeat_goal}건(4~9월 평균 유지 가정)`}>
           <TrendChart
             unit="건"
-            goal={d.goal}
+            goal={goalAt(d.goals, d.goal)}
             series={[
               { key: 'new', name: '신규 고객 첫 계약', color: C1, kind: 'bar', stack: 'd' },
               { key: 'repeat', name: '재계약', color: C2, kind: 'bar', stack: 'd' },
             ]}
-            data={pts((i) => ({ new: d.new[i], repeat: d.repeat[i], title: `${full(i)} 합계 ${d.new[i] + d.repeat[i]}건` }))}
+            data={pts((i) => ({ new: d.new[i], repeat: d.repeat[i], title: `${full(i)} 합계 ${d.new[i] + d.repeat[i]}건`, goal_line: d.goals?.[i] }))}
           />
         </Panel>}
         {teams && d.repeat_amt && (

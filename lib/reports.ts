@@ -62,14 +62,14 @@ export type FunnelTrend = {
   months: string[]
   // repeat_amt(재계약 공급가 합, 원), repeat_x(직전 계약 대비 배수)는 11/10 이후 파일부터
   // repeat_pace(재계약 진도: 진도 곳 수, 코호트 곳 수, 말일 뒤 경과일, 기준선 비율)는 11/25 이후 파일부터, 열린 코호트 달만 값
-  deals: { goal: number; repeat_goal: number; new: number[]; repeat: number[]; repeat_amt?: number[]; repeat_amt_goal?: number; repeat_x?: (number | null)[]; repeat_pace?: { a: (number | null)[]; n: (number | null)[]; days: (number | null)[]; base: (number | null)[] } }
+  deals: { goal: number; goals?: number[]; repeat_goal: number; new: number[]; repeat: number[]; repeat_amt?: number[]; repeat_amt_goal?: number; repeat_x?: (number | null)[]; repeat_pace?: { a: (number | null)[]; n: (number | null)[]; days: (number | null)[]; base: (number | null)[] } }
   ontime: { a: number[]; k: number[] } // 기한 내 회수율. 11/9 배포 뒤 회차부터 공급가 금액(원), 그 전은 회차 건수
   remit: { a: number[]; k: number[] }
   // 컨택월 코호트. ripe 가 false 인 달(말일이 60일 안 지남)은 수주율을 그리지 않는다
   leads: Record<string, { n: number[]; won: number[]; ripe: boolean[]; new?: number[] }> | null // new: 신규 리드 막대(홈페이지는 사이트 문의), n: 수주율 코호트
   // 월간파이낸스 정본의 달별 값. % 단위는 비율(1 = 100%)
   // adj 는 그 달까지 3개월 합으로 낸 보정값(현금 기준 시차를 평평하게). 인당 매출에는 없다
-  health: { label: string; unit: '%' | '원'; goal: number; low: boolean; v: (number | null)[]; adj?: (number | null)[] }[] | null
+  health: { label: string; unit: '%' | '원'; goal: number; goals?: (number | null)[]; low: boolean; v: (number | null)[]; adj?: (number | null)[] }[] | null
   // 12/13 이후: 판관비 계정별 달별 금액(정본 「월간손익(계정별)」 탭, 인건비는 소계 한 줄). 정본 읽기 실패면 null
   sga_items?: Record<string, (number | null)[]> | null
   // 11/17 이후: 하이라키 지도 금액 칸(영업이익, 공헌이익, 고정비, 인건비, 공헌이익률, 건당 매출). 보고서 신호등 줄과 같은 모양, 정본 마지막 달 값

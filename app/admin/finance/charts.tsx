@@ -69,14 +69,17 @@ export function CashflowChart({ data, inColor, outColor, names }: { data: FlowPo
   )
 }
 
-// 지표 모니터링: 한 축 차트. 막대는 stack 이 같으면 쌓고, 목표는 점선. 툴팁은 점에 `${key}_t` 글자가 있으면 그것을, title 이 있으면 머리에
+// 지표 모니터링: 한 축 차트. 막대는 stack 이 같으면 쌓고, 목표는 점선. 툴팁은 점에 `${key}_t` 글자가 있으면 그것을, title 이 있으면 머리에.
+// 점에 goal_line(그 달 목표)이 있고 달마다 다르면 목표 점선을 달별 계단으로(인혁 261214). 모두 같으면 지금처럼 가로 점선 하나
 export type TrendSeries = { key: string; name: string; color: string; kind: 'bar' | 'line'; stack?: string }
 export type TrendPoint = { label: string; title?: string } & Record<string, string | number | null | undefined>
 
 // unit: 서버 화면에서 넘기므로 함수 대신 단위 글자. % 는 이미 100을 곱한 값
 export function TrendChart({ data, series, unit, goal, goalName = '목표' }: { data: TrendPoint[]; series: TrendSeries[]; unit: '건' | '곳' | '%' | '원'; goal?: number; goalName?: string }) {
   const fmt = (n: number) => (unit === '원' ? compact(n) : `${+n.toFixed(1)}${unit}`)
-  const max = Math.max(goal ?? 0, ...data.map((d) => {
+  const gl = data.map((d) => d.goal_line).filter((x): x is number => typeof x === 'number')
+  const step = gl.some((x) => x !== gl[0])
+  const max = Math.max(goal ?? 0, ...gl, ...data.map((d) => {
     const by: Record<string, number> = {}
     for (const s of series) by[s.stack ?? s.key] = (by[s.stack ?? s.key] ?? 0) + (Number(d[s.key]) || 0)
     return Math.max(0, ...Object.values(by))
@@ -110,9 +113,10 @@ export function TrendChart({ data, series, unit, goal, goalName = '목표' }: { 
             <XAxis dataKey="label" interval={0} minTickGap={4} tickLine={false} axisLine={{ stroke: 'var(--color-neutral-700)' }} tick={{ fill: 'var(--color-neutral-500)' }} />
             <YAxis tickLine={false} axisLine={false} width={52} tick={{ fill: 'var(--color-neutral-500)' }} tickFormatter={fmt} ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} />
             {min < 0 && <ReferenceLine y={0} stroke="var(--color-neutral-600)" />}
-            {goal != null && (
+            {goal != null && !step && (
               <ReferenceLine y={goal} stroke="var(--color-neutral-500)" strokeDasharray="4 4" />
             )}
+            {step && <Line dataKey="goal_line" type="step" stroke="var(--color-neutral-500)" strokeDasharray="4 4" strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} connectNulls />}
             <Tooltip
               cursor={{ fill: 'var(--admin-hover)' }}
               content={({ active, payload, label }) =>
