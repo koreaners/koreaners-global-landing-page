@@ -9,7 +9,8 @@ import { Info } from './ui'
 
 // b: 반올림한 지금 부담(미배정, 인계 미지정은 null). free: 지난 주 + 지금 + 주별 여유, 주별 칸이 없는 줄(미배정, 옛 파일)은 null
 // bar, body: 서버에서 그린 「지금 부담」 칸 안과 펼침(구성 줄, 안건 표). body 가 null 이면(옛 파일) 줄이 눌리지 않음. tags: 「손볼 것」 꼬리표
-export type HeatRow = { name: string; joined?: string | null; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
+// wait: 운영팀 합류 전 꼬리표(「2월 합류」). 있으면 줄이 흐리고 joined(합류일) 전 칸은 그 꼬리표를 단 회색 빈칸
+export type HeatRow = { name: string; joined?: string | null; wait?: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
 type Tips = { owner: string; busy: string; now: string; move: string; week: string; late: string; fix: string }
@@ -100,7 +101,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
     const hit = can ? { onClick: (e: React.MouseEvent) => { if (!(e.detail && moved.current)) toggle(r.name) } } : {}
     const bg = `${on ? TINT : 'bg-neutral-900'} ${can ? 'cursor-pointer' : ''}`
     // 그 밖 담당 흐림은 칸 안 내용에만(261130): 줄(tr)에 걸면 끌 때 「지금」 실선, 60일 점선이 고정 칸 위로 비침(collapse 경계선이 줄 묶음 밖에서 그려짐)
-    const dim = muted ? 'opacity-80' : ''
+    const dim = r.wait ? 'opacity-50' : muted ? 'opacity-80' : ''
     return (
       <Fragment key={r.name}>
         <tr className={on ? TINT : ''}>
@@ -115,7 +116,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
           <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className={`${dim} flex items-center gap-2`}>{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
             <td key={i} className={cell(i)}>
-              {x == null && r.joined && ds[i] < r.joined ? <span title="입사 전" className={`${dim} block rounded bg-neutral-800 py-1 text-xs`}>&nbsp;</span>
+              {x == null && r.joined && ds[i] < r.joined ? <span title={r.wait ?? '입사 전'} className={`${dim} block rounded bg-neutral-800 py-1 text-xs`}>&nbsp;</span>
                 : x == null ? <span className={`${dim} block py-1 text-center text-xs text-neutral-600`}>·</span> : (
                 <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}석 포함` : undefined}
                   className={`${dim} block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>

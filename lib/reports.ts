@@ -109,6 +109,8 @@ export type People = {
     status: '재직' | '퇴사' | ''
     roles: string[]
     joined?: string | null // 입사일(구성원 DB). 주별 칸에서 입사 전 주는 회색 빈칸, 261203 전 파일엔 없음
+    wait?: string // 사이트 opsRoster 가 붙임: 운영팀 합류 전 꼬리표(「2월 합류」), 있으면 흐린 줄이고 운영 인원에서 빠짐
+    out?: boolean // 사이트 opsRoster 가 붙임: 운영에서 뺀 사람(안건 0건이어도 그 밖 담당에 보임)
     m: Record<string, { deals: number; supply: number; contrib: number; rep_n: number; rep_amt: number; twikr_est: number; deal_list: PersonDeal[]; rep_list?: PersonRep[] }>
     proc: { exc: PersonItem[]; late_creator: PersonItem[]; blocked: PersonItem[]; margin?: PersonItem[] } // margin: 구간별 최소 마진 미달(입금 달), 261127 전 파일엔 없음
     open: { backlog: PersonItem[]; open: PersonItem[] }
