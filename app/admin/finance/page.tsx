@@ -45,7 +45,7 @@ type Tab = (typeof TABS)[number][0]
 
 const pct = (r: number | null | undefined) => (r == null ? '-' : `${(r * 100).toFixed(1)}%`)
 
-type Search = { tab?: string; y?: string; m?: string; sel?: string; b?: string; d?: string; f?: string; s?: string; o?: string; k?: string; st?: string; qt?: string } // o: 안건 탭을 담당자 한 명으로 거름, k/st: 캘린더 표 구분(in/out)과 상태(kind.state) 필터, qt: 담당자 탭 분기(2026-Q4)
+type Search = { tab?: string; y?: string; m?: string; sel?: string; b?: string; d?: string; f?: string; s?: string; o?: string; k?: string; st?: string; qt?: string; gone?: string } // gone=1: 캐파와 담당 탭 퇴사자 줄 보기. o: 안건 탭을 담당자 한 명으로 거름, k/st: 캘린더 표 구분(in/out)과 상태(kind.state) 필터, qt: 담당자 탭 분기(2026-Q4)
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search // 같은 키가 반복된 주소(?s=a&s=b)는 Next가 배열로 넘김: 첫 값만
@@ -93,7 +93,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   }
 
   const period = { year, month }
-  const model = buildModel(data.contracts, data.payouts, rates, period, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}, data.departed ?? [])
+  // 퇴사자(인혁 261214): 구성원 DB 퇴사일(마지막 근무일)이 오늘 전인 사람. 「재직」 칸은 보지 않음. 값은 퇴사일, 아니면 null
+  const goneOn = (n: string) => { const d = data.left?.[n]; return d && d < today ? d : null }
+  const model = buildModel(data.contracts, data.payouts, rates, period, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}, Object.keys(data.left ?? {}).filter((n) => goneOn(n)))
   // 트위커 표시라 받을 돈에서 뺀 회차 가운데 예정일이 지난 것과 예정일 없는 것(미수 탭 안내, 미수 표의 noDue 범위와 같은 조건)
   const twLate = model.receivables.twikr.filter((x) => x.due && x.due < today)
   const twNone = model.receivables.twikr.filter((x) => !x.due)
@@ -113,7 +115,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const years = [...new Set([...(data.contracts.map((c) => c.contractDate?.slice(0, 4)).filter(Boolean) as string[]), String(thisYear), ...(year != null ? [String(year)] : [])])].sort().reverse()
   const q = (over: Partial<Search>) => {
     const s = new URLSearchParams()
-    const keep = over.tab && over.tab !== tab ? {} : { f: sp.f, s: sp.s, o: sp.o, k: sp.k, st: sp.st, qt: sp.qt } // 탭을 옮기면 검색어, 정렬, 필터는 버림
+    const keep = over.tab && over.tab !== tab ? {} : { f: sp.f, s: sp.s, o: sp.o, k: sp.k, st: sp.st, qt: sp.qt, gone: sp.gone } // 탭을 옮기면 검색어, 정렬, 필터는 버림
     const merged = { tab, y: year == null ? 'all' : String(year), m: month ? String(month) : undefined, b: basis === 'contract' ? basis : undefined, ...keep, ...over }
     for (const [k, v] of Object.entries(merged)) if (v) s.set(k, v)
     return `/admin/finance?${s}`
@@ -194,7 +196,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} ongoing={q({ tab: 'ongoing' })} settle={q({ tab: 'ongoing', st: 'settle' })} />}
       {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} isThin={isThin} pinned={!!only} />}
-      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} cur={labels.cur} />}
+      {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} cur={labels.cur} goneOn={goneOn} showGone={sp.gone === '1'} />}
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
       {tab === 'receivables' && tw.length > 0 && (
         <details className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-4 py-2.5 text-xs text-neutral-400">
@@ -994,7 +996,7 @@ const OWNER_GAP = '2025년까지의 계약은 대부분 담당자(정)가 비어
 // 담당자별, 안건별 공급가는 회차 환율(ContractRow.supply)이라 개요 계약일 기준 매출(계약일 환율)과 다름
 const FX_NOTE = '외화 계약 공급가는 입금된 회차는 입금일 환율, 입금 전 회차는 오늘 환율이라 개요의 계약일 기준 매출과 조금 다를 수 있습니다.'
 
-function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, today, isThin, cur }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string; src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; isThin: (month: string) => boolean; cur: string }) {
+function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, today, isThin, cur, goneOn, showGone }: { model: Model; q: (o: Partial<Search>) => string; s?: string; year: number | null; trend: FunnelTrend | null; sel?: string; qt?: string; src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; isThin: (month: string) => boolean; cur: string; goneOn: (n: string) => string | null; showGone: boolean }) {
   const conf = ownerConfirmed(model.contracts, model.alias, model.dealOwner, isThin) // 마진, 마진율은 개요 마진 카드와 같은 원가 확정 계약만
   const sure = confirmedMargin(model.contracts, isThin) // 합계 줄: 담당자 줄 합(ownerConfirmed 합)과 같은 계약
   const tot = (k: 'count' | 'supply' | 'received' | 'cost') => model.owners.reduce((a, o) => a + o[k], 0)
@@ -1002,17 +1004,24 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
   const people = Array.isArray(trend?.people?.months) && Array.isArray(trend?.people?.rows) ? trend!.people! : null
   const roster = opsRoster(people, today) // 운영 캐파, 매출 바텀업만(분기 한 장은 구성원 DB 그대로)
   const inPeople = (n: string) => !!people?.rows.some((r) => r.name === n)
-  const out = (n: string) => !!people?.rows.some((r) => r.name === n && r.status === '퇴사') || model.departed.includes(n)
+  // 퇴사자 줄(인혁 261214): 기본은 숨기고 「퇴사자 보기」면 회색 참고 줄로. 합계는 늘 전체(줄만 숨김)
+  const hide = (n: string) => !showGone && !!goneOn(n)
+  const nGone = new Set([...model.owners.map((o) => o.owner), ...(people?.rows ?? []).map((r) => r.name)].filter((n) => goneOn(n))).size
   // 지급 연결도 「지급 없음」 계약도 없는 줄(rate null)의 변동비 0은 「원가 0」이 아니라 「모름」이라 「-」
   const costOf = (o: Model['owners'][number]) => (o.rate == null && !o.cost ? null : o.cost)
-  const rows = sortRows(model.owners, s, {
+  const rows = sortRows(model.owners.filter((o) => !hide(o.owner)), s, {
     owner: (o) => o.owner, count: (o) => o.count, supply: (o) => o.supply, received: (o) => o.received, cost: costOf,
     margin: (o) => conf.get(o.owner)?.margin ?? null, rate: (o) => conf.get(o.owner)?.rate ?? null,
   })
   return (
     <div className="space-y-4">
       {!trend && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 운영 캐파, 매출 바텀업, 분기 한 장을 숨겼습니다. 담당자 표는 노션 「담당자(정)」 기준입니다.</p>}
-      <Load people={roster} gen={trend?.generated_at} today={trend?.today} />
+      {nGone > 0 && (
+        <div className="flex justify-end text-xs">
+          <Link href={q({ gone: showGone ? undefined : '1' })} className={LINK}>{showGone ? '퇴사자 숨기기' : `퇴사자 보기 (${nGone}명)`}</Link>
+        </div>
+      )}
+      <Load people={roster} gen={trend?.generated_at} today={trend?.today} goneOn={goneOn} showGone={showGone} />
       <ReverseLive src={src} rates={rates} today={today} people={roster} ongoing={ongoingDeals(trend)} isThin={isThin} gen={trend?.generated_at} target={trend?.goal} />
       <Panel id="owners" title="담당자별 계약" sub={`${cur}, 계약일 기준(계약일자, 없으면 시작일, 없으면 첫 입금일), 여러 명이 맡은 계약은 n분의 1. 상단 기간 선택은 이 표에만 적용됩니다`}>
         {rows.length ? (
@@ -1021,10 +1030,10 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
             tips={[undefined, undefined, `계약 기준일이 고른 기간에 든 계약의 공급가(부가세 제외)입니다. ${FX_NOTE}`, '공급가 가운데 들어온 몫(부가세 제외)입니다. 노션 입금일이 있는 회차와 은행 원장 공급가 일부 입금을 셉니다. 입금일이 기간 밖이어도 셉니다. 트위커 공급 계약은 대금이 트위커 계좌로 가 입금일이 비어 있는 경우가 많습니다.', '연결된 크리에이터 지급 합계입니다. 송금 완료, 대기, 진행 중, 보류를 넣고 종결과 해제 금지 보류는 뺍니다. 마진을 세지 않는 계약의 지급도 들어 있습니다.', '개요의 구간별 마진율, 개요를 계약 기준으로 볼 때의 마진 타일과 같은 원가 확정 계약만 셉니다(공급가 − 연결 지급). 지급이 하나도 없는 계약, 원가 미확정, 누락 의심, 수출바우처, 지급이 덜 붙은 달(하이라키 지도가 「지급 덜 붙음」으로 표시한 달과 이번 달 이후)의 계약은 빠져서 공급가 − 변동비와 다릅니다. 「크리에이터 지급 없음」 계약은 원가 0으로 넣습니다.', '마진 ÷ 그 원가 확정 계약들의 공급가입니다. 원가 확정 계약이 없으면 「-」입니다.']}
             foot={<tr className="font-semibold"><td className={tdl}>합계</td><td className={td}>{cnt(tot('count'))}</td><Money n={tot('supply')} /><Money n={tot('received')} /><Money n={model.owners.some((o) => costOf(o) != null) ? tot('cost') : null} /><Money n={sure.n ? sure.margin : null} /><td className={td}>{pct(sure.rate)}</td></tr>}>
             {rows.map((o) => (
-              <tr key={o.owner} className={o.owner === sel ? 'bg-neutral-800/60' : ''}>
+              <tr key={o.owner} className={`${o.owner === sel ? 'bg-neutral-800/60' : ''}${goneOn(o.owner) ? ' text-neutral-500' : ''}`}>
                 <td className={`${tdl}${o.owner === sel ? ' bg-[color-mix(in_oklab,var(--color-neutral-800)_60%,var(--color-neutral-900))]!' : ''}`}>
                   {/* 사람 단면에 있는 이름은 분기 한 장으로, 없으면(주간 잡 전, 사람 단면에 없는 이름) 지금처럼 그 사람 안건 목록으로. 미배정은 분기 한 장에 계약이 안 보여 안건 목록으로(261208) */}
-                  <Link href={o.owner !== '미배정' && inPeople(o.owner) ? `${q({ sel: o.owner })}#quarter` : q({ tab: 'contracts', o: o.owner })} className={LINK}>{o.owner}{out(o.owner) ? ' (퇴사)' : ''}</Link>
+                  <Link href={o.owner !== '미배정' && inPeople(o.owner) ? `${q({ sel: o.owner })}#quarter` : q({ tab: 'contracts', o: o.owner })} className={goneOn(o.owner) ? 'text-neutral-500 underline-offset-2 hover:underline' : LINK}>{o.owner}{goneOn(o.owner) ? ` (퇴사 ${mdOf(goneOn(o.owner)!)})` : ''}</Link>
                 </td>
                 <td className={td}>{cnt(o.count)}</td>
                 <Money n={o.supply} />
@@ -1051,7 +1060,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
           people && '담당자 이름을 누르면 아래에 그 사람의 분기 한 장이 나옵니다. 미배정은 안건 목록으로 갑니다.',
         ]} />
       </Panel>
-      {trend && <Quarter model={model} q={q} people={people} sel={sel} qt={qt} gen={trend.generated_at} />}
+      {trend && <Quarter model={model} q={q} people={people} sel={sel} qt={qt} gen={trend.generated_at} goneOn={goneOn} showGone={showGone} />}
     </div>
   )
 }
@@ -1437,6 +1446,7 @@ function AsOf({ t }: { t?: string }) {
 
 // 맡은 안건이 0건이어도 두 패널에 보일 사람(261129 나 7): 구성원 DB 기능(roles) 「운영」이고 재직(status). 퇴사자, 운영 아닌 0건 행은 숨김
 // 합류 대기(wait, opsRoster)는 운영팀 줄에 흐리게만 보이고 운영팀 합계, 빈 석, 바텀업 인원에서 빠짐
+const mdOf = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` // YYYY-MM-DD -> M/D
 const opsOn = (r: NonNullable<FunnelTrend['people']>['rows'][number]) => r.roles.includes('운영') && r.status === '재직' && !r.wait
 
 // 운영팀 명단(인혁 261214): 구성원 DB 「운영 투입일」, 「운영 종료일」(brain ops_from, ops_to). brain ops_roster 와 같은 규칙으로
@@ -1462,7 +1472,7 @@ const LIGHT_SEG = { green: ['light:bg-emerald-900', 'light:bg-emerald-700'], yel
 
 /** 운영 리소스(인혁 261127~261129, 261129 게이지와 리소스 예측 두 패널을 한 표로): 사람마다 지금 부담(진행 중 + 곧 시작 안건의 크리에이터 수 합 ÷ 상한)과 주별 여유.
  *  값은 주간 잡 사람 단면 load.heads + ahead.soon_heads, 칸은 상한 − 그 주에도 진행 중일 크리에이터 수(people.ahead). 줄을 누르면 구성과 맡은 안건, 표 아래 「손볼 것」 */
-function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people']> | null; gen?: string; today?: string }) {
+function Load({ people, gen, today, goneOn = () => null, showGone = false }: { people: NonNullable<FunnelTrend['people']> | null; gen?: string; today?: string; goneOn?: (n: string) => string | null; showGone?: boolean }) {
   const cap = people?.load_cap // 상한 40석 기준(인혁 261204): 비율, 빈 석, 색. 세로선이 적정 캐파(75%)
   // 부담 = 진행 중 + 곧 시작 안건의 크리에이터 수(인혁 261128, 업로드 완료 전까지. 인원 미상 안건은 1명). 안건 수는 보조
   const busy = (r: NonNullable<typeof people>['rows'][number]) => (r.load?.heads ?? 0) + (r.ahead?.soon_heads ?? 0)
@@ -1620,6 +1630,7 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
     )
     return {
       name: r.name,
+      tag: goneOn(r.name) ? `퇴사 ${mdOf(goneOn(r.name)!)}` : undefined,
       b: so ? null : b,
       // 입사 전 주(칸 날짜 < 입사일)는 null(합계에서 빠짐), 칸은 joined 로 회색 빈칸(인혁 261203)
       free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null || pre(h.d) ? null : free(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map((x, i) => (pre(i ? at[i - 1] : nowDay) ? null : free(x)))] : null,
@@ -1635,8 +1646,10 @@ function Load({ people, gen, today }: { people: NonNullable<FunnelTrend['people'
   }
   // 운영팀(구성원 DB 기능 「운영」)을 위에, 트립브릿지 라인(기능 「트립브릿지」, 인혁 261129)을 가운데, 그 밖 담당과 미배정, 인계 미지정은 아래 묶음으로
   const ops = all.filter((r) => r.roles.includes('운영')).map(row)
-  const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지')).map(row)
-  const etc = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지'))
+  // 퇴사자는 운영팀 밖 묶음에서만 숨김(운영팀 합계는 그대로). 보기면 회색 줄에 퇴사일
+  const shown = (r: (typeof all)[number]) => showGone || !goneOn(r.name)
+  const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지') && shown(r)).map(row)
+  const etc = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지') && shown(r))
   const rest = [...etc.filter((r) => !solo(r)), ...etc.filter(solo)].map(row)
   // 손볼 것: 정리 필요, 시작일 필요(나 1, brain 묶음 2 전 파일엔 없음), 빠진 안건(나 6), 계약 인원 필요(deal_list 의 unknown 과 src 「지급」, 유니크코드로 한 줄. 코드가 없으면 page_id, 안건명)
   const stale = all.flatMap((r) => (r.ahead?.stale_list ?? []).map((x) => ({ ...x, who: r.name })))
@@ -1783,7 +1796,7 @@ function Items({ xs }: { xs: { code: string; name?: string; share?: number | nul
 }
 
 /** 담당자 탭 분기 한 장: 사람과 분기를 고르면 기여, 재계약, 절차, 흐름, 변화. 값은 주간 잡 사람 단면(추이 파일 people)의 석 달 합, 점수와 순위는 없음(설계 261125 결정 4) */
-function Quarter({ model, q, people, sel, qt, gen }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; sel?: string; qt?: string; gen?: string }) {
+function Quarter({ model, q, people, sel, qt, gen, goneOn, showGone }: { model: Model; q: (o: Partial<Search>) => string; people: NonNullable<FunnelTrend['people']> | null; sel?: string; qt?: string; gen?: string; goneOn: (n: string) => string | null; showGone: boolean }) {
   if (!people?.rows.length || !people.months.length) return <p id="quarter" className="text-sm text-neutral-500">사람 단면은 매일 아침(화~일 06:50, 월 07:00) 계산 뒤 표시됩니다.</p>
   const qs = quarters(people)
   const cq = qt && qs.includes(qt) ? qt : defaultQuarter(people)
@@ -1801,7 +1814,9 @@ function Quarter({ model, q, people, sel, qt, gen }: { model: Model; q: (o: Part
         {qs.map((k) => <Link key={k} href={`${q({ sel, qt: k })}#quarter`} className={chip(k === cq)}>{quarterTitle(people, k)}</Link>)}
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {people.rows.map((r) => <Link key={r.name} href={`${q({ sel: r.name, qt })}#quarter`} className={chip(r.name === sel)}>{r.name}{r.status === '퇴사' ? ' (퇴사)' : ''}</Link>)}
+        {people.rows.filter((r) => showGone || !goneOn(r.name) || r.name === sel).map((r) => (
+          <Link key={r.name} href={`${q({ sel: r.name, qt })}#quarter`} className={`${chip(r.name === sel)}${goneOn(r.name) ? ' opacity-60' : ''}`}>{r.name}{goneOn(r.name) ? ` (퇴사 ${mdOf(goneOn(r.name)!)})` : ''}</Link>
+        ))}
       </div>
       {sel && !x && <p className="text-sm text-neutral-500">{sel}: 사람 단면에 없는 이름입니다</p>}
       {x && (
