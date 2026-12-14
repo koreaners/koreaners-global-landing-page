@@ -1635,6 +1635,8 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
       free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null || pre(h.d) ? null : free(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map((x, i) => (pre(i ? at[i - 1] : nowDay) ? null : free(x)))] : null,
       joined: r.joined ?? null,
       left: out,
+      // 운영팀이던 퇴사자: 기능 「운영」, 또는 운영 종료일로 opsRoster 가 「운영」을 뺀 사람(out)
+      team: !!out && (r.roles.includes('운영') || !!r.out),
       wait: r.wait,
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
       bar,
@@ -1646,7 +1648,7 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
   }
   // 운영팀(구성원 DB 기능 「운영」)을 위에, 트립브릿지 라인(기능 「트립브릿지」, 인혁 261129)을 가운데, 그 밖 담당과 미배정, 인계 미지정은 아래 묶음으로
   const ops = all.filter((r) => r.roles.includes('운영') && !endOf(r)).map(row)
-  // 퇴사자(운영팀 포함, 인혁 261214)는 맨 아래 「퇴사자」 묶음: 회색 줄에 퇴사일(운영 종료일), 그 전 주만 칸, 운영팀 합계 밖. 안건이 없어도 첫 칸 날짜 뒤에 나간 사람은 보임(최근 순)
+  // 퇴사자(운영팀 포함, 인혁 261214)는 맨 아래 「퇴사자」 묶음: 회색 줄에 퇴사일(운영 종료일), 그 전 주만 칸. 운영팀이던 사람의 그 전 주 칸은 운영팀 합계에 넣음(team). 안건이 없어도 첫 칸 날짜 뒤에 나간 사람은 보임(최근 순)
   const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지') && !endOf(r)).map(row)
   const etc = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지') && !endOf(r))
   const d0 = past[0]?.d ?? nowDay
