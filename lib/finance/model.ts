@@ -993,7 +993,7 @@ export function payoutDue(p: Payout, byId: Map<string, Contract>, today: string)
 }
 
 // 나감 due: 송금 가능(고객사 입금 끝남), wait: 대기(고객사 입금 전, 계약 입금 예정일로 잡은 날짜)
-export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs' | 'paid' | 'plan' | 'recur' | 'expense'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string; fixed?: FixedCat; collect?: boolean } // collect: 고객사 수금 전 대기 행(수금 뒤에만 나감), notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey), fixed: 은행 원장 고정비 줄(paid 원장 실제, plan 추정, recur 정기지출 항목 결제일 예정, expense 개인지출 정산)
+export type CalItem = { kind: 'in' | 'out'; state: 'done' | 'flight' | 'due' | 'wait' | 'late' | 'guess' | 'unsigned' | 'docs' | 'paid' | 'plan' | 'recur' | 'expense' | 'arrears'; date: string; krw: number; title: string; sub: string; code: string | null; contractId: string | null; notionId: string | null; pay?: { id: string; pid: number | null }; manual?: boolean; creator?: string; fixed?: FixedCat; collect?: boolean } // collect: 고객사 수금 전 대기 행(수금 뒤에만 나감), notionId: 계약 노션 페이지(시트 행은 null), pay: 출금의 지급내역 노션 행, creator: 출금의 크리에이터 키(creatorKey), fixed: 은행 원장 고정비 줄(paid 원장 실제, plan 추정, recur 정기지출 항목 결제일 예정, expense 개인지출 정산)
 
 // 이미 나갔는지 모르는 행(출금 확인 필요)과 사람이 풀어야 하는 사유(계약서, 문서, 업로드, 계좌 등)로 막힌 대기, 송금 가능 행은
 // 자금 캘린더 출금 예정에서 뺌(보류처럼). 고객사 입금, 송금 예정일만 기다리는 대기는 그대로. 사유가 지워지면 다시 잡힘
@@ -1101,7 +1101,7 @@ function planMonth(lines: LedgerLine[], r: Rates, ym: string, base: string, skip
   }
   return out
 }
-const fixedItem = (date: string, cat: FixedCat, krw: number, state: 'paid' | 'plan' | 'recur' | 'late', sub: string, title = FIXED_LABEL[cat]): CalItem => ({ kind: 'out', state, date, krw, title, sub, code: null, contractId: null, notionId: null, fixed: cat })
+const fixedItem = (date: string, cat: FixedCat, krw: number, state: 'paid' | 'plan' | 'recur' | 'late' | 'arrears', sub: string, title = FIXED_LABEL[cat]): CalItem => ({ kind: 'out', state, date, krw, title, sub, code: null, contractId: null, notionId: null, fixed: cat })
 /** 정기지출 항목 DB(진행중, 월) 한 줄. day: 결제일(빈칸이면 null, 말일은 31) */
 export type Recurring = { name: string; day: number | null; krw: number }
 /** 경영지원 지급 DB 가운데 정기지출 항목에 걸린 미송금 행(송금 요청, 확인 필요, 원장 ID와 송금일 빈칸). date: 수신일, 없으면 납기일 */
@@ -1185,6 +1185,19 @@ export function expenseItems(xs: Expense[], from: string, to: string): CalItem[]
 }
 /** 정기지출 항목 미송금 행(지급 DB) → 출금 예정일 지남(13주 선에선 다른 지난 지급처럼 오늘 나감) */
 export const recurOpenItems = (xs: RecurringOpen[]): CalItem[] => xs.map((x) => fixedItem(x.date, 'opex', x.krw, 'late', `경영지원 지급 DB 미송금: ${x.title}`, `${x.name} 미송금`))
+/** 경영지원 지급 DB 체납 행(코리너스글로벌, 내용에 「체납」, 송금 요청이나 확인 필요, 원장 ID와 송금일 빈칸). payee: 거래처(기관), note: 비고 */
+export type Arrears = { payee: string; title: string; krw: number; note: string }
+/** 체납(인혁 261214): 납부일이 정해지지 않아 오늘 나가는 것으로(13주 선, 고정비 표 이번 달). 4대보험은 급여·4대보험, 세금은 세금, 그 밖(수도 등)은 뺌.
+ * 비고의 「일부 납부: … N원」은 이미 낸 몫이라 뺌(카드로 낸 몫은 카드 대금에 들어감) */
+export function arrearsItems(xs: Arrears[], today: string): CalItem[] {
+  return xs.flatMap((x) => {
+    const t = `${x.payee} ${x.title}`
+    const cat: FixedCat | null = /보험/.test(t) ? 'payroll' : /세무서|국세|지방세|소득세|부가가치세|주민세|면허세|법인세/.test(t) ? 'tax' : null
+    const part = [...x.note.matchAll(/일부 납부[^\n]*?([\d,]+)원/g)].reduce((a, m) => a + +m[1].replace(/,/g, ''), 0)
+    const krw = x.krw - part
+    return cat && krw > 0 ? [fixedItem(today, cat, krw, 'arrears', `경영지원 지급 DB 체납 ${x.krw.toLocaleString('ko-KR')}원${part ? `, 일부 납부 ${part.toLocaleString('ko-KR')}원 뺌` : ''}`, `${x.payee} 체납`)] : []
+  })
+}
 /** 고정비 표 줄(인혁 261213 「인건비 포함하되 분기쳐서」): 인건비는 합계만(급여 한 줄, 이름 없음) */
 export type FixedKey = FixedCat | 'recur' | 'expense'
 export const FIXED_ROWS: { key: FixedKey; label: string; people: boolean }[] = [
@@ -1194,7 +1207,7 @@ export const FIXED_ROWS: { key: FixedKey; label: string; people: boolean }[] = [
 ]
 /** 달별 고정비(months 순서). actual: 은행 원장 실제(정기지출 항목 줄은 recur로), plan: 원장 끝 뒤 자금 캘린더와 같은 예정(fixedItems 추정과 정기지출, 개인지출 정산).
  * 지난 개인지출 정산은 급여 줄에 섞여 나가 따로 못 가름 */
-export function fixedTable(lines: LedgerLine[], r: Rates, recur: Recurring[], expenses: Expense[], months: string[]): Map<FixedKey, { actual: number; plan: number }[]> {
+export function fixedTable(lines: LedgerLine[], r: Rates, recur: Recurring[], expenses: Expense[], months: string[], arrears: CalItem[] = []): Map<FixedKey, { actual: number; plan: number }[]> {
   const out = new Map(FIXED_ROWS.map((x) => [x.key, months.map(() => ({ actual: 0, plan: 0 }))]))
   const end = ledgerEnd(lines)
   if (!end || !months.length) return out
@@ -1214,6 +1227,7 @@ export function fixedTable(lines: LedgerLine[], r: Rates, recur: Recurring[], ex
     const i = at(x.date)
     if (i >= 0) out.get('expense')![i].plan += x.krw
   }
+  for (const x of arrears) { const i = at(x.date); if (i >= 0) out.get(x.fixed!)![i].plan += x.krw } // 체납: 오늘 달 예정
   return out
 }
 /** 지난달 맞춰 보기: month 실제(원장)와 그 앞 석 달 중앙값으로 만든 month 예정(세금은 작년 같은 달), 분류별. 정기지출 항목은 예상 금액을 운영비 예정에 더함 */
@@ -1252,7 +1266,7 @@ export function cashAnchor(lines: LedgerLine[], r: Rates): Anchor | null {
  * plan: 들어올 돈(입금 예정, 이미 들어온 것) + 나갈 돈, floor: 입금 0(이미 들어온 것만, 대표님 「바닥」 261104).
  * 지난 입금 예정(late)과 정산일 임의, 서명 전 입금은 넣지 않음(late는 lateIn 합계, 미수 탭). 지난 출금 예정(late)은 오늘 나가는 것으로 */
 export type OutlookDay = { date: string; plan: number; floor: number; in: number; out: Record<'creator' | FixedCat, number> }
-export type Outlook = { anchor: Anchor | null; start: number; days: OutlookDay[]; lateIn: { n: number; krw: number }; lateOut: { n: number; krw: number }; collect: { n: number; krw: number }; skipped: { n: number; krw: number }; low: { date: string; krw: number }; below: string | null }
+export type Outlook = { anchor: Anchor | null; start: number; days: OutlookDay[]; lateIn: { n: number; krw: number }; lateOut: { n: number; krw: number }; arrears: { n: number; krw: number }; collect: { n: number; krw: number }; skipped: { n: number; krw: number }; low: { date: string; krw: number }; below: string | null }
 export function cashOutlook(items: CalItem[], anchor: Anchor | null, today: string, n = 91, line: number | null = null): Outlook {
   const after = anchor ? anchor.at : new Date(Date.parse(today) - DAY).toISOString().slice(0, 10) // 이 날 뒤 흐름만
   const last = new Date(Date.parse(today) + (n - 1) * DAY).toISOString().slice(0, 10)
@@ -1260,7 +1274,7 @@ export function cashOutlook(items: CalItem[], anchor: Anchor | null, today: stri
   const days: OutlookDay[] = Array.from({ length: n }, (_, i) => ({ date: new Date(Date.parse(today) + i * DAY).toISOString().slice(0, 10), plan: 0, floor: 0, in: 0, out: zero() }))
   let start = anchor?.krw ?? 0
   let startFloor = start
-  const lateIn = { n: 0, krw: 0 }, lateOut = { n: 0, krw: 0 }, collect = { n: 0, krw: 0 }, skipped = { n: 0, krw: 0 }
+  const lateIn = { n: 0, krw: 0 }, lateOut = { n: 0, krw: 0 }, arrears = { n: 0, krw: 0 }, collect = { n: 0, krw: 0 }, skipped = { n: 0, krw: 0 }
   for (const x of items) {
     if (x.kind === 'in') {
       if (x.state === 'late') { lateIn.n++; lateIn.krw += x.krw; continue }
@@ -1268,8 +1282,9 @@ export function cashOutlook(items: CalItem[], anchor: Anchor | null, today: stri
     }
     // 예정일이 지났는데 고객사 수금 전인 대기 지급은 수금 뒤에만 나가므로 선에 넣지 않고 따로 셈(송금 규칙: 수금 미완료는 보류)
     if (x.kind === 'out' && x.state === 'late' && x.collect) { collect.n++; collect.krw += x.krw; continue }
-    const date = x.kind === 'out' && x.state === 'late' ? today : x.date
+    const date = x.kind === 'out' && (x.state === 'late' || x.state === 'arrears') ? today : x.date
     if (x.kind === 'out' && x.state === 'late') { lateOut.n++; lateOut.krw += x.krw }
+    else if (x.state === 'arrears') { arrears.n++; arrears.krw += x.krw }
     else if (date <= after) continue
     if (date > last) continue
     const v = x.kind === 'in' ? x.krw : -x.krw
@@ -1285,7 +1300,7 @@ export function cashOutlook(items: CalItem[], anchor: Anchor | null, today: stri
   for (const d of days) { d.plan = p += d.plan; d.floor = f += d.floor }
   const low = days.reduce((a, d) => (d.plan < a.plan ? d : a), days[0])
   const below = anchor && line != null ? (days.find((d) => d.plan < line)?.date ?? null) : null
-  return { anchor, start, days, lateIn, lateOut, collect, skipped, low: { date: low.date, krw: low.plan }, below }
+  return { anchor, start, days, lateIn, lateOut, arrears, collect, skipped, low: { date: low.date, krw: low.plan }, below }
 }
 
 // 담당자 탭 분기 한 장(설계 261125 「3. 개인 성과」, 「순서 3 설계」). 사람 단면(people)은 주간 잡이 계산해 추이 파일에 싣고 여기선 석 달을 더하기만 함
