@@ -62,14 +62,14 @@ export type FunnelTrend = {
   months: string[]
   // repeat_amt(재계약 공급가 합, 원), repeat_x(직전 계약 대비 배수)는 11/10 이후 파일부터
   // repeat_pace(재계약 진도: 진도 곳 수, 코호트 곳 수, 말일 뒤 경과일, 기준선 비율)는 11/25 이후 파일부터, 열린 코호트 달만 값
-  deals: { goal: number; repeat_goal: number; new: number[]; repeat: number[]; repeat_amt?: number[]; repeat_amt_goal?: number; repeat_x?: (number | null)[]; repeat_pace?: { a: (number | null)[]; n: (number | null)[]; days: (number | null)[]; base: (number | null)[] } }
+  deals: { goal: number; goals?: number[]; repeat_goal: number; new: number[]; repeat: number[]; repeat_amt?: number[]; repeat_amt_goal?: number; repeat_x?: (number | null)[]; repeat_pace?: { a: (number | null)[]; n: (number | null)[]; days: (number | null)[]; base: (number | null)[] } }
   ontime: { a: number[]; k: number[] } // 기한 내 회수율. 11/9 배포 뒤 회차부터 공급가 금액(원), 그 전은 회차 건수
   remit: { a: number[]; k: number[] }
   // 컨택월 코호트. ripe 가 false 인 달(말일이 60일 안 지남)은 수주율을 그리지 않는다
   leads: Record<string, { n: number[]; won: number[]; ripe: boolean[]; new?: number[] }> | null // new: 신규 리드 막대(홈페이지는 사이트 문의), n: 수주율 코호트
   // 월간파이낸스 정본의 달별 값. % 단위는 비율(1 = 100%)
   // adj 는 그 달까지 3개월 합으로 낸 보정값(현금 기준 시차를 평평하게). 인당 매출에는 없다
-  health: { label: string; unit: '%' | '원'; goal: number; low: boolean; v: (number | null)[]; adj?: (number | null)[] }[] | null
+  health: { label: string; unit: '%' | '원'; goal: number; goals?: (number | null)[]; low: boolean; v: (number | null)[]; adj?: (number | null)[] }[] | null
   // 12/13 이후: 판관비 계정별 달별 금액(정본 「월간손익(계정별)」 탭, 인건비는 소계 한 줄). 정본 읽기 실패면 null
   sga_items?: Record<string, (number | null)[]> | null
   // 11/17 이후: 하이라키 지도 금액 칸(영업이익, 공헌이익, 고정비, 인건비, 공헌이익률, 건당 매출). 보고서 신호등 줄과 같은 모양, 정본 마지막 달 값
@@ -83,6 +83,8 @@ export type FunnelTrend = {
   // 11/30 이후: 안건별 정담당(유니크코드 → 정본 이름, 운영보드 우선, 없으면 계약 담당자(정), 퇴사자 인계 반영, 미배정이면 키 없음)과 사람 단면(재무 「담당자」 탭 분기 한 장)
   deal_owner?: Record<string, string[]> | null
   people?: People | null
+  // 261214 이후: 이 달 목표 사슬(brain goals, 그 달 1일 운영 인원 × 1인 30석, 고정 입력). 매출 바텀업 맨 위 줄과 하이라키 안건 수 목표가 같은 값
+  goal?: { month: string; n: number; seats: number; deals: number; sales: number; cm: number; op: number; new: number } | null
   // 10/29 이후: 리포트 주 끝에서 거슬러 월~일 13주. 송금은 그 주 일요일 시점 값, leads 는 Lead Status 읽기 실패면 null
   weeks?: {
     start: string[]
@@ -109,8 +111,10 @@ export type People = {
     status: '재직' | '퇴사' | ''
     roles: string[]
     joined?: string | null // 입사일(구성원 DB). 주별 칸에서 입사 전 주는 회색 빈칸, 261203 전 파일엔 없음
-    wait?: string // 사이트 opsRoster 가 붙임: 운영팀 합류 전 꼬리표(「2월 합류」), 있으면 흐린 줄이고 운영 인원에서 빠짐
-    out?: boolean // 사이트 opsRoster 가 붙임: 운영에서 뺀 사람(안건 0건이어도 그 밖 담당에 보임)
+    ops_from?: string | null // 구성원 DB 운영 투입일(brain 261214 이후). 비면 기능 「운영」 재직자는 바로 운영 인원
+    ops_to?: string | null // 구성원 DB 운영 종료일(brain 261214 이후). 이날부터 운영 인원에서 빠짐
+    wait?: string // 사이트 opsRoster 가 붙임: 운영 투입일 전 꼬리표(「2월 합류」), 있으면 흐린 줄이고 운영 인원에서 빠짐
+    out?: boolean // 사이트 opsRoster 가 붙임: 운영 종료일이 지난 재직자(안건 0건이어도 그 밖 담당에 보임)
     m: Record<string, { deals: number; supply: number; contrib: number; rep_n: number; rep_amt: number; twikr_est: number; deal_list: PersonDeal[]; rep_list?: PersonRep[] }>
     proc: { exc: PersonItem[]; late_creator: PersonItem[]; blocked: PersonItem[]; margin?: PersonItem[] } // margin: 구간별 최소 마진 미달(입금 달), 261127 전 파일엔 없음
     open: { backlog: PersonItem[]; open: PersonItem[] }

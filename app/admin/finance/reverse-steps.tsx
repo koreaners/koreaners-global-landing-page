@@ -87,9 +87,9 @@ export function ReverseLadder({ team, nowTotal, ok, hi }: { team: number; nowTot
         <div className={row}>{via('÷ 운영 기간(안건 하나가 석을 잡는 기간)')}{pipes((b) => `÷ ${b.rot}개월`)}<span /></div>
         <div className={row}>{stage(3, '월 빈 석', '한 달에 새로 비는 석')}{boxes(bands.map((b) => b.heads), (i) => `${n1(bands[i].heads)}석`, (i) => `${nf(hi.bands[i].heads)}석`)}{tot(`${n1(okH)}석`, `${nf(hiH)}석`)}</div>
         <div className={row}>{via('÷ 건당 크리에이터(최근 9개월 실적)')}{pipes((b) => `÷ ${b.hpd.toFixed(1)}명`)}<span /></div>
-        <div className={row}>{stage(4, '월 수주 목표', '매달 새로 따야 하는 계약')}{boxes(bands.map((b) => b.deals), (i) => `${nf(bands[i].deals)}건`, (i) => `${nf(hi.bands[i].deals)}건`, (i) => `주 ${nf(bands[i].deals / 4.3)}건`)}{tot(`${nf(ok.deals)}건`, `${nf(hi.deals)}건`)}</div>
+        <div className={row}>{stage(4, '월 수주', '참고: 최근 실적으로 캐파를 채우는 계약')}{boxes(bands.map((b) => b.deals), (i) => `${nf(bands[i].deals)}건`, (i) => `${nf(hi.bands[i].deals)}건`, (i) => `주 ${nf(bands[i].deals / 4.3)}건`)}{tot(`${nf(ok.deals)}건`, `${nf(hi.deals)}건`)}</div>
         <div className={row}>{via('× 건당 공급가(최근 9개월 실적)')}{pipes((b) => `× ${b.perDeal}`)}<span /></div>
-        <div className={row}>{stage(5, '월 매출 목표', `운영팀이 캐파(상한의 ${Math.round((100 * ok.cap) / hi.cap)}%)만큼 찼을 때`)}{boxes(bands.map((b) => b.salesPct), (i) => bands[i].sales, (i) => hi.bands[i].sales)}{tot(ok.total, hi.total, true)}</div>
+        <div className={row}>{stage(5, '월 매출', `참고: 운영팀이 캐파(상한의 ${Math.round((100 * ok.cap) / hi.cap)}%)만큼 찼을 때`)}{boxes(bands.map((b) => b.salesPct), (i) => bands[i].sales, (i) => hi.bands[i].sales)}{tot(ok.total, hi.total, true)}</div>
         <div className={row}>{via('지금 진행 중 안건과 비교(공급가 ÷ 운영 기간)')}{pipes(() => '지금은?')}<span /></div>
         {/* ⑥ 목표 = 상자 전체, 초록 = 지금 채운 몫, 오른쪽 = 모자라는 금액 */}
         <div className={row}>{stage(6, '지금과 부족분', '초록 = 지금 채운 몫')}
@@ -119,9 +119,9 @@ export function ReverseSteps({ team, avg, nowTotal, ok, hi }: { team: number; av
   const T: [string, ReactNode][] = [
     ['운영팀 캐파', <>운영 {team}명 × 1인 {cap}석 = <b>캐파 {pool}석</b>(상한 1인 {hi.cap}석이면 {hi.pool}석). 점 하나가 크리에이터 1명이 차지하는 1석이고 한 줄이 운영 1명입니다. 목표는 캐파로 잡고, 상한이 운영팀이 낼 수 있는 매출의 한계입니다.</>],
     ['계약 1건은 몇 석을 쓰나', <>계약 1건은 <b>건당 크리에이터 × 운영 기간</b>만큼 석을 씁니다(석·월). {bands[0].label}은 {f1(bands[0].slots)}석, {bands[3].label}은 <b>{f1(bands[3].slots)}석</b>입니다. 건당 인원은 최근 9개월 실적, 기간은 운영보드 시작~종료일입니다.</>],
-    ['그래서 한 달에 몇 건 받을 수 있나', <>수주 비중({bands.map((b) => `${Math.round(b.mix * 100)}%`).join(' · ')})대로 섞으면 계약 1건이 평균 <b>{f1(avg)}석</b>을 씁니다. {pool}석 ÷ {f1(avg)}석 = <b>월 {Math.round(deals)}건</b>, 이게 월 수주 목표입니다(상한 {hi.pool}석이면 월 {Math.round(hi.deals)}건). 덜 받으면 석이 남고, 더 받으면 넘칩니다.</>],
+    ['그래서 한 달에 몇 건 받을 수 있나', <>수주 비중({bands.map((b) => `${Math.round(b.mix * 100)}%`).join(' · ')})대로 섞으면 계약 1건이 평균 <b>{f1(avg)}석</b>을 씁니다. {pool}석 ÷ {f1(avg)}석 = <b>월 {Math.round(deals)}건</b>, 이게 최근 실적 기준 월 수주입니다(참고, 이달 목표는 맨 위 줄. 상한 {hi.pool}석이면 월 {Math.round(hi.deals)}건). 덜 받으면 석이 남고, 더 받으면 넘칩니다.</>],
     ['구간으로 쪼개기', <>{Math.round(deals)}건을 같은 비중으로 나누면 <b>{bands.map((b) => Math.round(b.deals)).join(' · ')}건</b>(주 약 {bands.map((b) => Math.round(b.deals / 4.3)).join(' · ')}건, 상한이면 {hi.bands.map((b) => Math.round(b.deals)).join(', ')}건). 점 색은 그 건들이 차지하는 석이고, {bands[3].label}은 {Math.round(bands[3].deals)}건인데 {Math.round(bands[3].seats)}석을 씁니다.</>],
-    ['건수 × 건당 공급가 = 월 매출 목표', <>구간마다 월 수주 × 건당 공급가(최근 실적)를 곱하면 <b>월 {total}</b>입니다(상한 {hi.total}). 같은 석으로 큰 돈을 내는 구간이 큰 몫을 가져갑니다.</>],
+    ['건수 × 건당 공급가 = 월 매출(참고)', <>구간마다 월 수주 × 건당 공급가(최근 실적)를 곱하면 <b>월 {total}</b>입니다(상한 {hi.total}). 같은 석으로 큰 돈을 내는 구간이 큰 몫을 가져갑니다.</>],
     ['지금과 비교하면', <>초록은 지금 진행 중 안건의 월 매출(공급가 ÷ 운영 기간)이고 합은 <b>{nowTotal}</b>, 모자라는 금액은 <b>{short}</b>입니다(상한 기준 {hi.short}). 가장 큰 구멍은 <b>{bands[top].label} {bands[top].gap}</b>, 월 {Math.round(bands[top].deals)}건(주 약 {Math.round(bands[top].deals / 4.3)}건)이 목표입니다.</>],
   ]
   // 점 주인: 구간 자리 수를 반올림하고 끝 구간에서 합을 pool 에 맞춤
