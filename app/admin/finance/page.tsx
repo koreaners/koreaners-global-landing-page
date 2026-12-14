@@ -1013,7 +1013,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
     <div className="space-y-4">
       {!trend && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 운영 캐파, 매출 바텀업, 분기 한 장을 숨겼습니다. 담당자 표는 노션 「담당자(정)」 기준입니다.</p>}
       <Load people={roster} gen={trend?.generated_at} today={trend?.today} />
-      <ReverseLive src={src} rates={rates} today={today} people={roster} ongoing={ongoingDeals(trend)} isThin={isThin} gen={trend?.generated_at} />
+      <ReverseLive src={src} rates={rates} today={today} people={roster} ongoing={ongoingDeals(trend)} isThin={isThin} gen={trend?.generated_at} target={trend?.goal} />
       <Panel id="owners" title="담당자별 계약" sub={`${cur}, 계약일 기준(계약일자, 없으면 시작일, 없으면 첫 입금일), 여러 명이 맡은 계약은 n분의 1. 상단 기간 선택은 이 표에만 적용됩니다`}>
         {rows.length ? (
           <Table head={['담당자', '계약 수', '공급가', '입금액', '변동비', '마진', '마진율']} pin
@@ -1162,7 +1162,7 @@ function BandMargin({ model, isThin, gap25, period }: { model: Model; isThin: (m
 
 /** 리소스 역산 · 지금 운영 중(인혁 261202 「지금 보여지는 건 누적 쪽으로」): 운영보드 진행 중 안건(ongoingDeals)을 유니크코드로 계약 공급가 구간에 넣어
  *  구간별 진행 중 건수와 동시 목표(월 목표 × 운영 기간), 지금 쓰는 몫, 진행 중 1명당 공급가. 건당, 1명당 공헌이익은 진행 중엔 지급이 덜 붙어 최근 9개월 실적을 씀 */
-function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; people: NonNullable<FunnelTrend['people']> | null; ongoing: Deal[] | null; isThin: (month: string) => boolean; gen?: string }) {
+function ReverseLive({ src, rates, today, people, ongoing, isThin, gen, target }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; people: NonNullable<FunnelTrend['people']> | null; ongoing: Deal[] | null; isThin: (month: string) => boolean; gen?: string; target?: FunnelTrend['goal'] }) {
   const cap = people?.load_cap
   const team = (people?.rows ?? []).filter(opsOn)
   if (!cap || !team.length || !ongoing) return null
@@ -1296,11 +1296,21 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
   const total = running.reduce((a, xs) => a + xs.length, 0)
   const tip = '지금: 운영보드 상태 「진행 중」 안건입니다(운영 캐파 표 펼침과 같은 목록). 곧 시작(진행 전, 섭외 중)은 따로 셉니다.\n'
     + '구간: 유니크코드로 찾은 계약 공급가(부가세 제외, 원화 환산)입니다. 하한 포함, 상한 미포함입니다.\n'
-    + `목표: 캐파 ${okPool}석(1인 ${loadOk(cap)}석, 상한 ${pool}석의 75%)이 운영 기간 ${rm}개월마다 비니 월 빈 석 ${cnt(okPool / R)}석. 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나누고, 구간 월 빈 석 ÷ 건당 크리에이터 = 월 건수, × 건당 공급가 = 월 매출 목표입니다. 건당 값은 최근 9개월 실적입니다.\n`
+    + `이달 목표(맨 위 줄): brain 주간 잡이 그 달 1일 운영 인원(구성원 DB 기능 「운영」, 운영 투입일, 운영 종료일) × 1인 30석을 고정 입력(구간 비중, 운영 기간, 건당 크리에이터, 건당 공급가)으로 바꾼 값입니다. 하이라키 안건 수 목표와 같은 값이고 그 달 안에서는 바뀌지 않습니다.\n`
+    + `참고 계산(아래 막대, 카드, 표): 캐파 ${okPool}석(1인 ${loadOk(cap)}석, 상한 ${pool}석의 75%)이 운영 기간 ${rm}개월마다 비니 월 빈 석 ${cnt(okPool / R)}석. 소액 ${Math.round(TARGET_MIX[0] * 100)}% 안건 비중으로 구간에 나누고, 구간 월 빈 석 ÷ 건당 크리에이터 = 월 건수, × 건당 공급가 = 월 매출입니다. 건당 값은 최근 9개월 실적이라 달마다 움직입니다.\n`
     + '공헌이익은 진행 중 안건에 지급이 덜 붙어 최근 9개월 실적으로 씁니다.\n'
     + `지금 단가: 진행 중 + 곧 시작 안건(인원 미상 뺌)의 공급가 합 ÷ (크리에이터 수 × 구간 운영 기간)의 합 × 캐파 ${okPool}석. 지금 받은 안건의 1명당 공급가로 캐파를 채웠을 때 월 매출이라 적정 눈금과 같은 기준입니다.`
   return (
-    <Panel id="reverse" title={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">매출 바텀업 <Info text={tip} /><AsOf t={gen} /></span>} sub={`운영 적정 캐파(상한의 75%)를 월 매출로 바꾼 값입니다. 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
+    <Panel id="reverse" title={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">매출 바텀업 <Info text={tip} /><AsOf t={gen} /></span>} sub={`운영 적정 캐파(상한의 75%)를 월 매출로 바꾼 값입니다. 맨 위 줄이 이달 목표, 그 아래는 참고: 최근 ${MONTHS}개월(${from} ~ ${to}) 계약 ${cnt(n)}건 실적, 운영 기간 구간별(평균 ${rm}개월) 기준. 구간별 지금은 운영보드 진행 중 ${total}건${soon.some(Boolean) ? `, 곧 시작 ${soon.reduce((a, b) => a + b, 0)}건` : ''}`}>
+      {/* 이달 목표(인혁 261214): brain 이 낸 값 하나. 아래 9개월 실적 계산은 참고 */}
+      {target && (
+        <div className="space-y-1">
+          <p className="text-sm text-neutral-300">
+            {Number(target.month.slice(5))}월 목표: {Number(target.month.slice(5))}월 1일 운영 {target.n}명 × 1인 {Math.round(target.seats / target.n)}석 = 캐파 {target.seats}석 → 월 <b className="font-semibold text-neutral-50">{target.deals}건</b>, 매출 <b className="font-semibold text-neutral-50">{eok2(target.sales)}</b>, 공헌이익률 {target.cm}% 이상, 영업이익 {won2(target.op)}
+          </p>
+          <p className="text-xs text-neutral-500">아래는 참고(최근 {MONTHS}개월 실적 기준): 건당 크리에이터, 건당 공급가를 최근 실적으로 바꿔 넣은 값이라 목표와 다를 수 있습니다.</p>
+        </div>
+      )}
       {/* ① 지금 실적이 최대치의 어디쯤인가 */}
       <div className="space-y-2">
         <p className="text-sm text-neutral-300">
@@ -1411,7 +1421,7 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen }: { src:
       <Notes items={[
         `지금 빈 석 ${cnt(free)}석을 한 번에 채우는 계약 총액은 ${eok(free * max.perHead)}입니다. 한 번만 생기는 여유라 월 매출이 아닙니다.`,
         `「지급 붙은 계약 월평균」은 최근 ${MONTHS}개월 계약 가운데 크리에이터 지급이 붙은 계약만 셉니다. 같은 기간 매출 계약의 건수 ${pct(all.n ? n / all.n : null)}, 공급가 ${pct(all.supply ? sum('supply') / all.supply : null)}입니다.`,
-        '하이라키, 팀별 관리지표의 목표는 고정값이고, 이 패널은 최근 9개월 실적으로 매번 다시 셉니다.',
+        '하이라키, 팀별 관리지표의 목표는 맨 위 「이달 목표」 줄(그 달 1일 운영 인원 × 고정 입력, 그 달 안에서 고정)이고, 그 아래 이 패널 계산은 최근 9개월 실적으로 매번 다시 세는 참고값입니다.',
       ]} />
     </Panel>
   )
@@ -1429,27 +1439,18 @@ function AsOf({ t }: { t?: string }) {
 // 합류 대기(wait, opsRoster)는 운영팀 줄에 흐리게만 보이고 운영팀 합계, 빈 석, 바텀업 인원에서 빠짐
 const opsOn = (r: NonNullable<FunnelTrend['people']>['rows'][number]) => r.roles.includes('운영') && r.status === '재직' && !r.wait
 
-// 운영팀 명단 조정(인혁 261214): 구성원 DB 「기능」보다 앞섬. OPS_OUT 은 운영에서 빼 그 밖 담당으로,
-// OPS_FROM 은 그날부터 운영팀으로 셈(전날까지는 wait: 흐린 줄, 그날 전 주별 칸은 joined 로 회색 빈칸). 날짜가 지나면 배포 없이 풀림
-const OPS_OUT = ['양준병']
-const OPS_FROM: Record<string, string> = { '츠가와 타다노스케': '2027-02-01' }
+// 운영팀 명단(인혁 261214): 구성원 DB 「운영 투입일」, 「운영 종료일」(brain ops_from, ops_to). brain ops_roster 와 같은 규칙으로
+// 투입일이 오늘 뒤면 wait(흐린 줄, 투입일 전 주별 칸은 joined 로 회색 빈칸), 종료일이 오늘 이하인 재직자는 운영에서 빼 그 밖 담당(out, 0건이어도 보임).
+// 날짜가 지나면 배포 없이 풀림. 안건 없는 사람의 0 행은 brain 이 만듦
 function opsRoster(people: NonNullable<FunnelTrend['people']> | null, today: string): typeof people {
   if (!people) return people
-  const n = people.ahead_at?.length ?? 0
-  // 맡은 안건이 없어 brain 이 행을 안 만든 사람은 0 행으로(brain 의 운영 0 행과 같은 모양)
-  const zero = (name: string): (typeof people.rows)[number] => ({
-    name, status: '재직', roles: [], m: {}, proc: { exc: [], late_creator: [], blocked: [] }, open: { backlog: [], open: [] },
-    load: { heads: 0, deals: 0, unknown: 0, deal_list: [] },
-    ahead: { at: Array(n).fill(0), est_freed: Array(n).fill(0), stale: 0, soon: 0, soon_heads: 0, soon_unknown: 0, soon_nodate: 0, stale_list: [], nodate_list: [] },
-  })
-  const rows = [...people.rows, ...Object.keys(OPS_FROM).filter((k) => !people.rows.some((r) => r.name === k)).map(zero)]
   return {
     ...people,
-    rows: rows.map((r) => {
-      if (OPS_OUT.includes(r.name)) return { ...r, roles: r.roles.filter((x) => x !== '운영'), out: true }
-      const from = OPS_FROM[r.name]
-      if (!from) return r
-      return { ...r, roles: r.roles.includes('운영') ? r.roles : [...r.roles, '운영'], joined: r.joined && r.joined > from ? r.joined : from, wait: today < from ? `${Number(from.slice(5, 7))}월 합류` : undefined }
+    rows: people.rows.map((r) => {
+      if (r.ops_to && r.ops_to <= today) return { ...r, roles: r.roles.filter((x) => x !== '운영'), out: true }
+      const from = r.ops_from
+      if (!from || !r.roles.includes('운영') || today >= from) return r
+      return { ...r, joined: r.joined && r.joined > from ? r.joined : from, wait: `${Number(from.slice(5, 7))}월 합류` }
     }),
   }
 }

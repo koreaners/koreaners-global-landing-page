@@ -382,7 +382,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
               ) : b.label === '안건 수' && be ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   <p className="flex items-center gap-1">매출 바텀업 <span className="text-neutral-200">월 {be}건</span>
-                    <Info align="left" up text={'운영 캐파로 소화할 수 있는 한 달 안건 수(목표와 같음).\n계산: 운영 인원(구성원 DB 기능 「운영」 재직자) × 1인 30석 = 캐파, 운영 기간마다 비는 월 빈 석 ÷ 계약 금액 구간별 건당 크리에이터 수. 인원과 목표 건수는 「캐파와 담당」 탭 매출 바텀업과 같은 값.'} />
+                    <Info align="left" up text={'운영 캐파로 소화할 수 있는 한 달 안건 수(목표와 같음).\n계산: 그 달 1일 운영 인원(구성원 DB 기능 「운영」 재직자, 운영 투입일과 운영 종료일 반영) × 1인 30석 = 캐파, 운영 기간마다 비는 월 빈 석 ÷ 계약 금액 구간별 건당 크리에이터 수(고정 입력). 목표는 그 달 안에서 바뀌지 않음.\n「캐파와 담당」 탭 매출 바텀업 맨 위 「이달 목표」 줄과 같은 값. 그 아래 최근 9개월 실적 기준 계산은 참고라 다를 수 있음.'} />
                   </p>
                 </div>
               ) : b.label === '영업이익' && ratio && !none(ratio) ? (

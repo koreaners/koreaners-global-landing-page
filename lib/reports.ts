@@ -83,6 +83,8 @@ export type FunnelTrend = {
   // 11/30 이후: 안건별 정담당(유니크코드 → 정본 이름, 운영보드 우선, 없으면 계약 담당자(정), 퇴사자 인계 반영, 미배정이면 키 없음)과 사람 단면(재무 「담당자」 탭 분기 한 장)
   deal_owner?: Record<string, string[]> | null
   people?: People | null
+  // 261214 이후: 이 달 목표 사슬(brain goals, 그 달 1일 운영 인원 × 1인 30석, 고정 입력). 매출 바텀업 맨 위 줄과 하이라키 안건 수 목표가 같은 값
+  goal?: { month: string; n: number; seats: number; deals: number; sales: number; cm: number; op: number; new: number } | null
   // 10/29 이후: 리포트 주 끝에서 거슬러 월~일 13주. 송금은 그 주 일요일 시점 값, leads 는 Lead Status 읽기 실패면 null
   weeks?: {
     start: string[]
@@ -109,8 +111,10 @@ export type People = {
     status: '재직' | '퇴사' | ''
     roles: string[]
     joined?: string | null // 입사일(구성원 DB). 주별 칸에서 입사 전 주는 회색 빈칸, 261203 전 파일엔 없음
-    wait?: string // 사이트 opsRoster 가 붙임: 운영팀 합류 전 꼬리표(「2월 합류」), 있으면 흐린 줄이고 운영 인원에서 빠짐
-    out?: boolean // 사이트 opsRoster 가 붙임: 운영에서 뺀 사람(안건 0건이어도 그 밖 담당에 보임)
+    ops_from?: string | null // 구성원 DB 운영 투입일(brain 261214 이후). 비면 기능 「운영」 재직자는 바로 운영 인원
+    ops_to?: string | null // 구성원 DB 운영 종료일(brain 261214 이후). 이날부터 운영 인원에서 빠짐
+    wait?: string // 사이트 opsRoster 가 붙임: 운영 투입일 전 꼬리표(「2월 합류」), 있으면 흐린 줄이고 운영 인원에서 빠짐
+    out?: boolean // 사이트 opsRoster 가 붙임: 운영 종료일이 지난 재직자(안건 0건이어도 그 밖 담당에 보임)
     m: Record<string, { deals: number; supply: number; contrib: number; rep_n: number; rep_amt: number; twikr_est: number; deal_list: PersonDeal[]; rep_list?: PersonRep[] }>
     proc: { exc: PersonItem[]; late_creator: PersonItem[]; blocked: PersonItem[]; margin?: PersonItem[] } // margin: 구간별 최소 마진 미달(입금 달), 261127 전 파일엔 없음
     open: { backlog: PersonItem[]; open: PersonItem[] }
