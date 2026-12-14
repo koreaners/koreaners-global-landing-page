@@ -1517,8 +1517,11 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
   const srcTip = '인원은 운영보드 계약 인원, 확보 인원 중 큰 값이고, 둘 다 비어 있으면 지급 받는 사람 수입니다.\n'
     + '지급 기준: 계약 인원이 비어 지급 행 수로 센 안건입니다. 대행사 묶음 지급은 1명으로 잡히니 운영보드 「계약 인원」을 채워 주세요.\n'
     + '미상: 셋 다 없어 1명으로 셈.'
+  // 지금 운영 명단 밖으로 나간 날(인혁 261214): 퇴사일, 없으면 운영 종료일이 지난 퇴사 처리자(리카처럼 퇴사일 전 휴가). 운영 종료 재직자는 그 밖 담당 그대로
+  const endOf = (r: (typeof all)[number]) => goneOn(r.name) ?? (r.out && r.status !== '재직' ? r.ops_to ?? null : null)
   const row =(r: (typeof all)[number]): HeatRow => {
-    const pre = (d: string) => !!r.joined && d < r.joined
+    const out = endOf(r) // 그 날 뒤 칸은 빈칸
+    const pre = (d: string) => (!!r.joined && d < r.joined) || (!!out && d > out)
     const l = r.load!
     const a = r.ahead
     // 한 번만 반올림(261129): 「지금」 여유 = 상한 − 이 값, 색과 %도 이 값으로
@@ -1528,7 +1531,7 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
     const so = solo(r)
     // 토막: 운영 중 | 곧 시작 | 날짜 없음·정리 필요. 전체 폭은 그대로, 토막 폭은 원값 비율(음수는 0)
     const seg = a && typeof a.soon_nodate === 'number' ? [l.heads - a.stale, a.soon_heads - a.soon_nodate, a.stale + a.soon_nodate].map((x) => Math.max(0, x)) : null
-    const bar = r.wait ? <span className="text-xs text-neutral-400">{r.wait}(그 전엔 합계 제외)</span> : (
+    const bar = out ? <span className="text-xs text-neutral-400">{goneOn(r.name) ? '퇴사' : '운영 종료'} {mdOf(out)}</span> : r.wait ? <span className="text-xs text-neutral-400">{r.wait}(그 전엔 합계 제외)</span> : (
       <>
         <span className="w-9 shrink-0 text-right font-medium tabular-nums text-neutral-100">{b}석</span>
         {so ? <span className="flex-1" /> : (
@@ -1627,11 +1630,13 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
     )
     return {
       name: r.name,
-      tag: goneOn(r.name) ? `퇴사 ${mdOf(goneOn(r.name)!)}` : undefined,
       b: so ? null : b,
       // 입사 전 주(칸 날짜 < 입사일)는 null(합계에서 빠짐), 칸은 joined 로 회색 빈칸(인혁 261203)
       free: a && at.length && !so ? [...past.map((h) => (h.v[r.name] == null || pre(h.d) ? null : free(h.v[r.name]))), ...[l.heads + a.soon_heads, ...a.at].map((x, i) => (pre(i ? at[i - 1] : nowDay) ? null : free(x)))] : null,
       joined: r.joined ?? null,
+      left: out,
+      // 운영팀이던 퇴사자: 기능 「운영」, 또는 운영 종료일로 opsRoster 가 「운영」을 뺀 사람(out)
+      team: !!out && (r.roles.includes('운영') || !!r.out),
       wait: r.wait,
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
       bar,
@@ -1642,11 +1647,12 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
     }
   }
   // 운영팀(구성원 DB 기능 「운영」)을 위에, 트립브릿지 라인(기능 「트립브릿지」, 인혁 261129)을 가운데, 그 밖 담당과 미배정, 인계 미지정은 아래 묶음으로
-  const ops = all.filter((r) => r.roles.includes('운영')).map(row)
-  // 퇴사자는 운영팀 밖 묶음에서 빼 맨 아래 「퇴사자」 묶음(회색 줄에 퇴사일). 운영팀 합계는 그대로
-  const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지') && !goneOn(r.name)).map(row)
-  const etc = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지') && !goneOn(r.name))
-  const gone = all.filter((r) => !r.roles.includes('운영') && goneOn(r.name)).map(row)
+  const ops = all.filter((r) => r.roles.includes('운영') && !endOf(r)).map(row)
+  // 퇴사자(운영팀 포함, 인혁 261214)는 맨 아래 「퇴사자」 묶음: 회색 줄에 퇴사일(운영 종료일), 그 전 주만 칸. 운영팀이던 사람의 그 전 주 칸은 운영팀 합계에 넣음(team). 안건이 없어도 첫 칸 날짜 뒤에 나간 사람은 보임(최근 순)
+  const tb = all.filter((r) => !r.roles.includes('운영') && r.roles.includes('트립브릿지') && !endOf(r)).map(row)
+  const etc = all.filter((r) => !r.roles.includes('운영') && !r.roles.includes('트립브릿지') && !endOf(r))
+  const d0 = past[0]?.d ?? nowDay
+  const gone = (people?.rows ?? []).filter((r) => !!r.load && !!endOf(r) && (all.includes(r) || endOf(r)! >= d0)).sort((a, b) => endOf(b)!.localeCompare(endOf(a)!)).map(row)
   const rest = [...etc.filter((r) => !solo(r)), ...etc.filter(solo)].map(row)
   // 손볼 것: 정리 필요, 시작일 필요(나 1, brain 묶음 2 전 파일엔 없음), 빠진 안건(나 6), 계약 인원 필요(deal_list 의 unknown 과 src 「지급」, 유니크코드로 한 줄. 코드가 없으면 page_id, 안건명)
   const stale = all.flatMap((r) => (r.ahead?.stale_list ?? []).map((x) => ({ ...x, who: r.name })))

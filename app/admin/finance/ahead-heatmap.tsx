@@ -10,7 +10,8 @@ import { Info } from './ui'
 // b: 반올림한 지금 부담(미배정, 인계 미지정은 null). free: 지난 주 + 지금 + 주별 여유, 주별 칸이 없는 줄(미배정, 옛 파일)은 null
 // bar, body: 서버에서 그린 「지금 부담」 칸 안과 펼침(구성 줄, 안건 표). body 가 null 이면(옛 파일) 줄이 눌리지 않음. tags: 「손볼 것」 꼬리표
 // wait: 운영팀 합류 전 꼬리표(「2월 합류」). 있으면 줄이 흐리고 joined(합류일) 전 칸은 그 꼬리표를 단 회색 빈칸
-export type HeatRow = { name: string; tag?: string; joined?: string | null; wait?: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
+// left: 퇴사일(퇴사자 묶음). 그 뒤 칸은 「퇴사 후」 회색 빈칸. team: 나가기 전 운영팀이던 퇴사자(그 전 주 칸은 운영팀 합계에 넣음)
+export type HeatRow = { name: string; joined?: string | null; left?: string | null; team?: boolean; wait?: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
 type Tips = { owner: string; busy: string; now: string; move: string; week: string; late: string; fix: string }
@@ -101,7 +102,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
     const hit = can ? { onClick: (e: React.MouseEvent) => { if (!(e.detail && moved.current)) toggle(r.name) } } : {}
     const bg = `${on ? TINT : 'bg-neutral-900'} ${can ? 'cursor-pointer' : ''}`
     // 그 밖 담당 흐림은 칸 안 내용에만(261130): 줄(tr)에 걸면 끌 때 「지금」 실선, 60일 점선이 고정 칸 위로 비침(collapse 경계선이 줄 묶음 밖에서 그려짐)
-    const dim = r.wait || r.tag ? 'opacity-50' : muted ? 'opacity-80' : '' // tag: 퇴사자 참고 줄(퇴사 M/D)
+    const dim = r.wait || r.left ? 'opacity-50' : muted ? 'opacity-80' : '' // left: 퇴사자 줄
     return (
       <Fragment key={r.name}>
         <tr className={on ? TINT : ''}>
@@ -109,14 +110,14 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
             {can ? (
               <button type="button" aria-expanded={on} className={`${dim} flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500`}>
                 <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
-                <span className="truncate" title={r.name}>{r.name}</span>{r.tag && <span className="shrink-0 text-xs text-neutral-500">({r.tag})</span>}
+                <span className="truncate" title={r.name}>{r.name}</span>
               </button>
-            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span>{r.tag && <span className="shrink-0 text-xs text-neutral-500">({r.tag})</span>}</span>}
+            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span></span>}
           </td>
           <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className={`${dim} flex items-center gap-2`}>{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
             <td key={i} className={cell(i)}>
-              {x == null && r.joined && ds[i] < r.joined ? <span title={r.wait ?? '입사 전'} className={`${dim} block rounded bg-neutral-800 py-1 text-xs`}>&nbsp;</span>
+              {x == null && ((r.joined && ds[i] < r.joined) || (r.left && ds[i] > r.left)) ? <span title={r.left && ds[i] > r.left ? '퇴사 후' : r.wait ?? '입사 전'} className={`${dim} block rounded bg-neutral-800 py-1 text-xs`}>&nbsp;</span>
                 : x == null ? <span className={`${dim} block py-1 text-center text-xs text-neutral-600`}>·</span> : (
                 <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}석 포함` : undefined}
                   className={`${dim} block rounded py-1 text-center text-xs tabular-nums ${tone(x, cap)} ${r.est[i] >= 0.5 ? 'underline decoration-dotted underline-offset-2' : ''}`}>{x}</span>
@@ -141,8 +142,10 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
     )
   }
   // 운영팀 합계: 주마다 여유 합(0 미만은 0, 남의 여유를 깎지 않게)과 초과 합을 따로. 지난 주는 기록 있는 사람만, 아무도 없으면 「·」
-  const sums = cols.map((_, i) => ops.reduce((s, r) => (r.free?.[i] == null ? s : s + Math.max(0, r.free[i]!)), 0))
-  const has = cols.map((_, i) => ops.some((r) => r.free?.[i] != null))
+  // 운영팀이던 퇴사자 줄도 넣음(인혁 261214): 퇴사일 뒤 칸은 null 이라 그 주에 운영팀이던 사람만 더해짐
+  const team = [...ops, ...gone.filter((r) => r.team)]
+  const sums = cols.map((_, i) => team.reduce((s, r) => (r.free?.[i] == null ? s : s + Math.max(0, r.free[i]!)), 0))
+  const has = cols.map((_, i) => team.some((r) => r.free?.[i] != null))
   const total = sums[past]
   const over = ops.reduce((s, r) => s + Math.max(0, -fr(r, past)), 0)
   const sumRow = (
