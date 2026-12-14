@@ -43,6 +43,7 @@ export function CashOutlook({ o, line, end, base, receivablesHref, error }: { o:
         </Table>
         <Notes items={[
           o.lateIn.n > 0 && <Link key="li" href={receivablesHref} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 입금 {won2(o.lateIn.krw)}, {o.lateIn.n}건은 선에 넣지 않았습니다(미수 탭)</Link>,
+          o.arrears.n > 0 && <span key="ar" className="text-red-400">세금, 4대보험 체납 {won2(o.arrears.krw)}, {o.arrears.n}건은 납부일이 정해지지 않아 오늘 나가는 것으로 넣었습니다(경영지원 지급 DB).</span>,
           o.lateOut.n > 0 && `예정일이 지난 지급 ${won2(o.lateOut.krw)}, ${o.lateOut.n}건은 오늘 나가는 것으로 넣었습니다.`,
           o.collect.n > 0 && <span key="co" className="text-neutral-600">예정일이 지났지만 고객사 수금 전인 지급 {won2(o.collect.krw)}, {o.collect.n}건은 수금 뒤에 나가므로 선에 넣지 않았습니다.</span>,
           '개인지출 정산은 승인 달 다음 달 10일 급여일에 합계 한 줄로 넣었습니다(급여 칸). 급여 추정(석 달 중앙값)에 지난 개인지출이 이미 섞여 있을 수 있어 보수적인 값입니다.',

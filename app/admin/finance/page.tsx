@@ -13,7 +13,7 @@ import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, arrearsItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { CashOutlook } from './cash-outlook'
 import { FixedCosts } from './fixed-costs'
@@ -130,8 +130,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const horizon = new Date(Date.parse(today) + 90 * 86_400_000).toISOString().slice(0, 10)
   const outMonths: string[] = []
   if (tab === 'calendar') for (let ym = addMonth(today.slice(0, 7), -12); ym <= horizon.slice(0, 7); ym = addMonth(ym, 1)) outMonths.push(ym)
-  const outlook = tab === 'calendar' ? cashOutlook([...outMonths.flatMap((ym) => calendarMonth(data.contracts, data.payouts, rates, ym, today, data.bankLinks)), ...fixedItems(ledger, rates, anchor?.at ?? today, horizon, data.recurring), ...recurOpenItems(data.recurOpen ?? []), ...expenseItems(data.expenses ?? [], anchor?.at ?? today, horizon)], anchor, today, 91, Number(process.env.CASH_FLOOR_KRW) || null) : null
-  const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`), data.recurring), ...recurOpenItems((data.recurOpen ?? []).filter((x) => x.date.startsWith(calYm))), ...expenseItems(data.expenses ?? [], end && end > `${calYm}-01` ? end : `${calYm}-01`, monthEnd(`${calYm}-01`)).filter((x) => x.date > (end ?? ''))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
+  const arrears = arrearsItems(data.arrears ?? [], today)
+  const outlook = tab === 'calendar' ? cashOutlook([...arrears, ...outMonths.flatMap((ym) => calendarMonth(data.contracts, data.payouts, rates, ym, today, data.bankLinks)), ...fixedItems(ledger, rates, anchor?.at ?? today, horizon, data.recurring), ...recurOpenItems(data.recurOpen ?? []), ...expenseItems(data.expenses ?? [], anchor?.at ?? today, horizon)], anchor, today, 91, Number(process.env.CASH_FLOOR_KRW) || null) : null
+  const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`), data.recurring), ...recurOpenItems((data.recurOpen ?? []).filter((x) => x.date.startsWith(calYm))), ...arrears.filter((x) => x.date.startsWith(calYm)), ...expenseItems(data.expenses ?? [], end && end > `${calYm}-01` ? end : `${calYm}-01`, monthEnd(`${calYm}-01`)).filter((x) => x.date > (end ?? ''))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
 
   return (
     <div className="space-y-6">
@@ -185,7 +186,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
         blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
       {outlook && <CashOutlook o={outlook} line={Number(process.env.CASH_FLOOR_KRW) || null} end={end} base={end ? fixedBase(end) : null} receivablesHref={q({ tab: 'receivables' })} error={data.ledgerError} />}
-      {tab === 'calendar' && <FixedCosts months={fixedMonths} cur={today.slice(0, 7)} rows={fixedTable(ledger, rates, data.recurring ?? [], data.expenses ?? [], fixedMonths)} end={end} check={end ? fixedCheck(ledger, rates, fixedBase(end), data.recurring) : []} checkMonth={end ? fixedBase(end) : null} />}
+      {tab === 'calendar' && <FixedCosts months={fixedMonths} cur={today.slice(0, 7)} rows={fixedTable(ledger, rates, data.recurring ?? [], data.expenses ?? [], fixedMonths, arrears)} end={end} check={end ? fixedCheck(ledger, rates, fixedBase(end), data.recurring) : []} checkMonth={end ? fixedBase(end) : null} />}
       {tab === 'calendar' && <CashTrend />}
       {tab === 'calendar' && <Calendar part="list" items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
@@ -2052,21 +2053,21 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
 }
 
 const CAL_STATE: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-', paid: '-', plan: '-', recur: '-', expense: '-' },
-  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)', paid: '고정비(은행 원장)', plan: '고정비 추정(석 달 중앙값)', recur: '정기지출(결제일)', expense: '개인지출 정산(승인 다음 달 10일)' },
+  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-', paid: '-', plan: '-', recur: '-', expense: '-', arrears: '-' },
+  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)', paid: '고정비(은행 원장)', plan: '고정비 추정(석 달 중앙값)', recur: '정기지출(결제일)', expense: '개인지출 정산(승인 다음 달 10일)', arrears: '체납(납부일 미정)' },
 }
 // 개요와 같은 뜻: 들어온 돈 파랑, 나간 돈 주황, 예정은 입출금 모두 회색(칸의 +, − 부호로 구분), 예정일 지남 빨강(261116 감사, 전엔 입금 초록, 출금 파랑)
 const DUE = COLOR.due
 const GUESS = COLOR.guess
 const UNSIGNED = COLOR.unsigned
 const CAL_COLOR: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE, paid: REV, plan: DUE, recur: DUE, expense: DUE },
+  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE, paid: REV, plan: DUE, recur: DUE, expense: DUE, arrears: DUE },
   // 출금 예정은 송금 준비 상태(입금 전, 서류·계좌 대기 등)를 색으로 나누지 않음, 구분은 목록 상태 칸에만(Leo 261107 「경영 가시성에 도움 안 됨」)
-  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE, paid: SET, plan: DUE, recur: DUE, expense: DUE },
+  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE, paid: SET, plan: DUE, recur: DUE, expense: DUE, arrears: ALERT },
 }
 const CAL_LINES: [CalItem['kind'], CalItem['state'][], string][] = [
   ['in', ['done'], '입금'], ['in', ['due'], '입금 예정'], ['in', ['late'], '입금 예정일 지남'], ['in', ['guess'], '입금 예정(정산일 임의)'], ['in', ['unsigned'], '입금 예정(서명 전)'],
-  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'], ['out', ['paid'], '고정비'], ['out', ['plan'], '고정비 추정'], ['out', ['recur'], '정기지출'], ['out', ['expense'], '개인지출 정산'],
+  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'], ['out', ['paid'], '고정비'], ['out', ['plan'], '고정비 추정'], ['out', ['recur'], '정기지출'], ['out', ['expense'], '개인지출 정산'], ['out', ['arrears'], '체납(납부일 미정)'],
 ]
 
 const LIST = 'cal-list'
@@ -2147,7 +2148,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
         <Card label="입금 예정" value={won2(sum(items, 'in', ['due', 'late', 'guess']))} note={`부가세 포함${inLate > 0 ? `, 그중 예정일 지남 ${won2(inLate)}` : ''}${inGuess > 0 ? `, 정산일 임의 ${won2(inGuess)}(월 누적에는 뺌)` : ''}.${unsigned > 0 ? ` 서명 전 계약 ${won2(unsigned)}은 합계 밖.` : ''}`} />
         <Card label="출금" value={won2(sum(items, 'out', ['done']))} note="실지급액(3.3% 공제 뒤), 송금일" />
         <Card label="출금 예정" value={won2(sum(items, 'out', ['flight', 'due', 'wait', 'late', 'guess', 'docs']))} note={`실지급액${outLate > 0 ? `, 그중 예정일 지남 ${won2(outLate)}` : ''}${outGuess > 0 ? `, 정산일 임의 ${won2(outGuess)}(월 누적에는 뺌)` : ''}. 보류와 사람 확인으로 막힌 행은 뺌${blocked?.n ? `(막힌 ${blocked.n}건 ${won2(blocked.krw)}은 정산 마스터에)` : ''}`} />
-        <Card label="고정비" value={won2(sum(items, 'out', ['paid', 'plan', 'recur', 'expense']))} note={`급여·4대보험, 카드, 세금, 대출, 운영비(은행 원장 분류, 합계만). 원장 마지막 날까지 실제${sum(items, 'out', ['recur']) > 0 ? `, 그 뒤 임대료 같은 정기지출 ${won2(sum(items, 'out', ['recur']))}은 정기지출 항목 결제일, 예상 금액` : ''}${sum(items, 'out', ['expense']) > 0 ? `, 개인지출 정산 ${won2(sum(items, 'out', ['expense']))}은 승인 다음 달 10일 급여일` : ''}${sum(items, 'out', ['plan']) > 0 ? `, 나머지 ${won2(sum(items, 'out', ['plan']))}은 닫힌 석 달 월 합계 중앙값 추정(세금은 작년 같은 달)` : ''}`} />
+        <Card label="고정비" value={won2(sum(items, 'out', ['paid', 'plan', 'recur', 'expense', 'arrears']))} note={`급여·4대보험, 카드, 세금, 대출, 운영비(은행 원장 분류, 합계만). 원장 마지막 날까지 실제${sum(items, 'out', ['arrears']) > 0 ? `, 세금, 4대보험 체납 ${won2(sum(items, 'out', ['arrears']))}은 납부일 미정이라 오늘` : ''}${sum(items, 'out', ['recur']) > 0 ? `, 그 뒤 임대료 같은 정기지출 ${won2(sum(items, 'out', ['recur']))}은 정기지출 항목 결제일, 예상 금액` : ''}${sum(items, 'out', ['expense']) > 0 ? `, 개인지출 정산 ${won2(sum(items, 'out', ['expense']))}은 승인 다음 달 10일 급여일` : ''}${sum(items, 'out', ['plan']) > 0 ? `, 나머지 ${won2(sum(items, 'out', ['plan']))}은 닫힌 석 달 월 합계 중앙값 추정(세금은 작년 같은 달)` : ''}`} />
       </div>
       {overdue && overdue.n > 0 && cur === today.slice(0, 7) && <p className="text-xs"><Link href={overdue.href} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 매출채권 전체(기간 무관) {won2(overdue.krw)}, {overdue.n}건</Link></p>}
       <div className="overflow-hidden rounded-xl border border-neutral-800">
@@ -2170,7 +2171,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
                 <span className={`self-start ${date === today ? 'rounded bg-neutral-100 px-1 font-semibold text-neutral-900' : 'text-neutral-500'}`}>{i + 1}</span>
                 {CAL_LINES.map(([kind, states, label]) => {
                   const k = sum(xs, kind, states)
-                  return k > 0 && <span key={label} className="block break-keep tabular-nums leading-snug" style={{ color: CAL_COLOR[kind][states[0]] }} title={`${label} ${won(k)}`}>{kind === 'in' ? '+' : '−'}<span className="sm:hidden">{man(k)}{states.some((s) => s === 'guess' || s === 'unsigned') ? '*' : ''}</span><span className="hidden sm:inline"> {won2(k)}{states.includes('guess') ? ' 임의' : states.includes('unsigned') ? ' 서명 전' : states.includes('late') ? (kind === 'in' ? ' 입금 예정일 지남' : ' 출금 예정일 지남') : ''}</span><Overdue show={date < today && xs.some((x) => x.kind === kind && states.includes(x.state) && ODD.includes(x.state))} short /></span>
+                  return k > 0 && <span key={label} className="block break-keep tabular-nums leading-snug" style={{ color: CAL_COLOR[kind][states[0]] }} title={`${label} ${won(k)}`}>{kind === 'in' ? '+' : '−'}<span className="sm:hidden">{man(k)}{states.some((s) => s === 'guess' || s === 'unsigned') ? '*' : ''}</span><span className="hidden sm:inline"> {won2(k)}{states.includes('guess') ? ' 임의' : states.includes('unsigned') ? ' 서명 전' : states.includes('late') ? (kind === 'in' ? ' 입금 예정일 지남' : ' 출금 예정일 지남') : states.includes('arrears') ? ' 체납' : ''}</span><Overdue show={date < today && xs.some((x) => x.kind === kind && states.includes(x.state) && ODD.includes(x.state))} short /></span>
                 })}
                 <span className="mt-auto block border-t border-neutral-700 pt-1 tabular-nums leading-snug" style={{ color: b < 0 ? ALERT : 'var(--color-neutral-300)' }} title={`월 누적(월초 0 기준) ${won(b)}`}>
                   {b < 0 ? '−' : ''}<span className="sm:hidden">{b === 0 ? '0' : man(Math.abs(b))}</span><span className="hidden sm:inline">{b === 0 ? '0원' : won2(Math.abs(b))} 월 누적{(gin > 0 || gout > 0) && <> <Info up align={(lead + i) % 7 >= 4 ? 'right' : 'left'} text={`정산일 임의는 월 누적에 넣지 않았습니다.${gin > 0 ? ` 입금 +${won2(gin)}` : ''}${gout > 0 ? ` 출금 −${won2(gout)}` : ''}`} /></>}</span>
@@ -2215,7 +2216,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
                 </div>
                 <div className="shrink-0 text-right">
                   <span className="block tabular-nums text-neutral-100">{x.kind === 'in' ? '+' : '−'}{won(x.krw)}</span>
-                  <span className="block text-xs text-neutral-400"><span style={x.state === 'late' ? { color: ALERT } : undefined}>{['guess', 'unsigned'].includes(x.state) ? CAL_STATE[x.kind][x.state] : CAL_STATE[x.kind][x.state].replace(/\(.*\)/, '')}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></span>
+                  <span className="block text-xs text-neutral-400"><span style={x.state === 'late' || x.state === 'arrears' ? { color: ALERT } : undefined}>{['guess', 'unsigned', 'arrears'].includes(x.state) ? CAL_STATE[x.kind][x.state] : CAL_STATE[x.kind][x.state].replace(/\(.*\)/, '')}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></span>
                 </div>
               </li>
             ))}
@@ -2246,7 +2247,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
                 </td>
                 <td className={tdl}>{x.kind === 'in' ? '입금' : '출금'}</td>
                 {/* 상태 칸은 중립색, 예정일 지남만 빨강(261116 감사) */}
-                <td className={`${tdl} whitespace-nowrap text-neutral-400`}><span style={x.state === 'late' ? { color: ALERT } : undefined}>{CAL_STATE[x.kind][x.state]}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></td>
+                <td className={`${tdl} whitespace-nowrap text-neutral-400`}><span style={x.state === 'late' || x.state === 'arrears' ? { color: ALERT } : undefined}>{CAL_STATE[x.kind][x.state]}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></td>
                 <td className={td}>{won(x.krw)}</td>
               </tr>
             ))}

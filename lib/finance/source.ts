@@ -1,6 +1,6 @@
 // 노션 Contract DB, 지급내역 DB 전체 조회와 정리. next 에 기대지 않아 점검 스크립트도 그대로 쓴다.
 import { Client } from '@notionhq/client'
-import { ledgerCat, recurItems, payDay, type Expense, type LedgerLine, type Recurring, type RecurringOpen, nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
+import { ledgerCat, recurItems, payDay, type Expense, type LedgerLine, type Recurring, type RecurringOpen, type Arrears, nameKey, ownerAlias, type BankLink, type Contract, type Currency, type Payout } from './model'
 import { createAdminClient } from '../supabase/admin'
 
 type Prop = { type: string; [k: string]: unknown }
@@ -135,6 +135,7 @@ export type FinanceData = {
   expenses?: Expense[] // 결재 개인지출(승인, 처리함 끝) 4개월 전부터, 승인 시각과 원화 금액만(이름 없음). 자금 캘린더 개인지출 정산 줄
   recurring?: Recurring[] // 정기지출 항목(진행중, 월, 예상 금액 있음). 자금 캘린더 정기 운영비 예정 줄
   recurOpen?: RecurringOpen[] // 그 항목에 걸린 경영지원 지급 DB 미송금 행
+  arrears?: Arrears[] // 경영지원 지급 DB 체납 미송금 행(세금, 4대보험). 자금 캘린더 오늘 출금
   recurError?: string | null
   ledger?: LedgerLine[] // 은행 원장 13개월 전 1일부터 전 줄(받는 사람 이름 없음, 고정비 분류). 자금 캘린더 고정비, 잔액 기준점. 이 칸이 없던 캐시 값은 undefined
   ledgerError?: string | null
@@ -205,7 +206,10 @@ async function readRecurring(notion: Client) {
     const krw = num(p, '청구 금액') ?? 0
     return name && date && krw > 0 && ['송금 요청', '확인 필요'].includes(str(p, '상태')) && !str(p, '원장 ID') && !day(p, '송금일') ? [{ name, date, krw, title: str(p, '내용') }] : []
   })
-  return { recurring, recurOpen, match }
+  // 체납(인혁 261214): 코리너스글로벌, 내용에 「체납」, 미송금(송금일이나 원장 ID가 생기면 빠짐). 분류와 일부 납부 빼기는 arrearsItems
+  const arrears: Arrears[] = ps.flatMap((p) => str(p, '내용').includes('체납') && str(p, '법인') === '코리너스글로벌' && ['송금 요청', '확인 필요'].includes(str(p, '상태')) && !str(p, '원장 ID') && !day(p, '송금일') && (num(p, '청구 금액') ?? 0) > 0
+    ? [{ payee: str(p, '거래처'), title: str(p, '내용'), krw: num(p, '청구 금액')!, note: str(p, '비고') }] : [])
+  return { recurring, recurOpen, match, arrears }
 }
 
 export async function loadFinance(env: Record<string, string | undefined>): Promise<FinanceData> {
@@ -259,7 +263,7 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   let recurError: string | null = null
   const recur = await readRecurring(notion).catch((e) => {
     recurError = `정기지출 항목, 경영지원 지급 DB 조회 실패: ${e?.status ?? ''} ${e?.code ?? e?.message ?? e}`
-    return { recurring: [] as Recurring[], recurOpen: [] as RecurringOpen[], match: [] }
+    return { recurring: [] as Recurring[], recurOpen: [] as RecurringOpen[], match: [], arrears: [] as Arrears[] }
   })
   try {
     ;[ledger, expenses] = await Promise.all([readLedger(recur.match), readExpenses().catch((e) => {
@@ -269,7 +273,7 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   } catch (e) {
     ledgerError = e instanceof Error ? e.message : String(e)
   }
-  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError, expenses, recurring: recur.recurring, recurOpen: recur.recurOpen, recurError,
+  return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError, expenses, recurring: recur.recurring, recurOpen: recur.recurOpen, arrears: recur.arrears, recurError,
     alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))),
     departed: mb.filter((x) => str(x, '재직') === '퇴사').map((x) => str(x, '이름')).filter(Boolean) }
 }
