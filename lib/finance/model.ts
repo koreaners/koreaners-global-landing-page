@@ -435,7 +435,7 @@ export type Model = {
   payables: Bucket[] // 줄 돈 상태 묶음(부가세 포함, grossPayoutKrw)
   alias: Record<string, string> // owners 를 묶은 담당자 별칭 표(ownerAlias), 화면이 ownersOf 에 같은 표를 넘김
   dealOwner: Record<string, string[]> // 주간 잡 안건별 정담당 표(추이 파일 deal_owner), 화면이 ownersOf 에 같은 표를 넘김
-  departed: string[] // 구성원 DB 「재직」이 퇴사인 사람 이름(FinanceData.departed), 담당자 표 퇴사 표시
+  departed: string[] // 퇴사자 이름(구성원 DB 퇴사일이 오늘 전, 화면이 FinanceData.left 에서 골라 넘김)
 }
 
 const DAY = 86_400_000

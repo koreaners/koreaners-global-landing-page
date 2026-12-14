@@ -139,7 +139,7 @@ export type FinanceData = {
   recurError?: string | null
   ledger?: LedgerLine[] // 은행 원장 13개월 전 1일부터 전 줄(받는 사람 이름 없음, 고정비 분류). 자금 캘린더 고정비, 잔액 기준점. 이 칸이 없던 캐시 값은 undefined
   ledgerError?: string | null
-  departed?: string[] // 구성원 DB 「재직」이 퇴사인 사람의 「이름」(담당자 표 퇴사 표시). 구성원 DB를 못 읽으면 빈 목록, 이 칸이 없던 캐시 값은 undefined
+  left?: Record<string, string> // 구성원 DB 「퇴사일」(마지막 근무일, YYYY-MM-DD)이 있는 사람: 이름 -> 퇴사일. 퇴사 판단은 「재직」 칸이 아니라 이 날짜(인혁 261214). 구성원 DB를 못 읽으면 빈 표
 }
 
 /** 은행 원장(Supabase bank_transactions, RLS로 service_role만 읽음) 입금 줄 가운데 계약 연결이 있는 줄의 links를 펼침.
@@ -275,7 +275,7 @@ export async function loadFinance(env: Record<string, string | undefined>): Prom
   }
   return { contracts, payouts: bindPayeeByName(p.map(toPayout)), ig, igError, fetchedAt: new Date().toISOString(), bankLinks, bankError, aliasError, ledger, ledgerError, expenses, recurring: recur.recurring, recurOpen: recur.recurOpen, arrears: recur.arrears, recurError,
     alias: ownerAlias(mb.map((x) => ({ name: str(x, '이름'), aka: String(val(x, '표기') ?? '').split(',') }))),
-    departed: mb.filter((x) => str(x, '재직') === '퇴사').map((x) => str(x, '이름')).filter(Boolean) }
+    left: Object.fromEntries(mb.map((x) => [str(x, '이름'), day(x, '퇴사일')] as const).filter(([n, d]) => n && d)) as Record<string, string> }
 }
 
 /** 수취인 관계가 빈 지급(2025 소급 행 등)은 같은 제목의 수취인이 전체에서 하나뿐일 때만 그 수취인으로 묶음. 둘 이상이면 동명이인일 수 있어 그대로(261113 감사 #12).

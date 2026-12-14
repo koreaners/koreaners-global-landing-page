@@ -10,7 +10,7 @@ import { Info } from './ui'
 // b: 반올림한 지금 부담(미배정, 인계 미지정은 null). free: 지난 주 + 지금 + 주별 여유, 주별 칸이 없는 줄(미배정, 옛 파일)은 null
 // bar, body: 서버에서 그린 「지금 부담」 칸 안과 펼침(구성 줄, 안건 표). body 가 null 이면(옛 파일) 줄이 눌리지 않음. tags: 「손볼 것」 꼬리표
 // wait: 운영팀 합류 전 꼬리표(「2월 합류」). 있으면 줄이 흐리고 joined(합류일) 전 칸은 그 꼬리표를 단 회색 빈칸
-export type HeatRow = { name: string; joined?: string | null; wait?: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
+export type HeatRow = { name: string; tag?: string; joined?: string | null; wait?: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
 type Tips = { owner: string; busy: string; now: string; move: string; week: string; late: string; fix: string }
@@ -101,7 +101,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
     const hit = can ? { onClick: (e: React.MouseEvent) => { if (!(e.detail && moved.current)) toggle(r.name) } } : {}
     const bg = `${on ? TINT : 'bg-neutral-900'} ${can ? 'cursor-pointer' : ''}`
     // 그 밖 담당 흐림은 칸 안 내용에만(261130): 줄(tr)에 걸면 끌 때 「지금」 실선, 60일 점선이 고정 칸 위로 비침(collapse 경계선이 줄 묶음 밖에서 그려짐)
-    const dim = r.wait ? 'opacity-50' : muted ? 'opacity-80' : ''
+    const dim = r.wait || r.tag ? 'opacity-50' : muted ? 'opacity-80' : '' // tag: 퇴사자 참고 줄(퇴사 M/D)
     return (
       <Fragment key={r.name}>
         <tr className={on ? TINT : ''}>
@@ -109,9 +109,9 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
             {can ? (
               <button type="button" aria-expanded={on} className={`${dim} flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500`}>
                 <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
-                <span className="truncate" title={r.name}>{r.name}</span>
+                <span className="truncate" title={r.name}>{r.name}</span>{r.tag && <span className="shrink-0 text-xs text-neutral-500">({r.tag})</span>}
               </button>
-            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span></span>}
+            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span>{r.tag && <span className="shrink-0 text-xs text-neutral-500">({r.tag})</span>}</span>}
           </td>
           <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className={`${dim} flex items-center gap-2`}>{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
