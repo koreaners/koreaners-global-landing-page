@@ -21,7 +21,7 @@ const tone = (f: number, cap: number) => TONE[loadTone(cap - f, cap)]
 // 펼친 줄 배경: neutral-800 절반을 neutral-900 위에 섞은 불투명 색(고정 칸 아래로 끌린 칸이 비치지 않게). 밝은 테마도 같은 변수라 따라감
 const TINT = 'bg-[color-mix(in_oklab,var(--color-neutral-800)_50%,var(--color-neutral-900))]'
 
-export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tips, fixes }: { cap: number; cols: string[]; ds: string[]; past?: number; late: number; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[]; tips: Tips; fixes: Fix[] }) {
+export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gone = [], tips, fixes }: { cap: number; cols: string[]; ds: string[]; past?: number; late: number; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[]; gone?: HeatRow[]; tips: Tips; fixes: Fix[] }) {
   const [dragging, setDragging] = useState(false)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   const [byFree, setByFree] = useState(false)
@@ -92,7 +92,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
   const months = ds.map((d, i) => (i && d.slice(0, 7) === ds[i - 1].slice(0, 7) ? '' : `${(i ? yy(i) !== yy(i - 1) : yy(i) !== yy(past)) ? `${yy(i)}년 ` : ''}${Number(d.slice(5, 7))}월`))
   // 펼침 안 ⓘ 말풍선 방향: 표 줄(합계, 묶음 머리 줄 '' 포함) 아래쪽 절반은 위로(tip-up), 위쪽은 아래로. 말풍선이 표 상자 위아래로 넘쳐 세로 스크롤이 생기지 않게
   // ponytail: 줄 순서로만 정함. 줄이 아주 적으면(대략 12줄 미만) 어느 쪽도 다 안 들어갈 수 있음, 그때는 펼칠 때 상자 안 위치를 재서 정함
-  const flat = [...order(ops).map((r) => r.name), '', ...(tb.length ? ['', ...order(tb).map((r) => r.name)] : []), ...(rest.length ? ['', ...order(rest).map((r) => r.name)] : [])]
+  const flat = [...order(ops).map((r) => r.name), '', ...(tb.length ? ['', ...order(tb).map((r) => r.name)] : []), ...(rest.length ? ['', ...order(rest).map((r) => r.name)] : []), ...(gone.length ? ['', ...order(gone).map((r) => r.name)] : [])]
   // 한 줄: 담당(펼침 화살표) | 지금 부담 | 지난 주, 지금, 주별 여유 칸 | 손볼 것 꼬리표. 누르면(Enter, Space는 이름 버튼) 아래에 구성과 안건
   const line = (muted: boolean) => (r: HeatRow) => {
     const can = r.body != null // 옛 파일(안건 목록 없음)은 펼침 없음: 커서, 화살표, 버튼(포커스) 모두 뺌
@@ -235,6 +235,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, tip
             {order(tb).map(line(false))}
             {rest.length > 0 && sub('그 밖 담당')}
             {order(rest).map(line(true))}
+            {gone.length > 0 && sub('퇴사자')}
+            {order(gone).map(line(true))}
           </tbody>
         </table>
       </div>
