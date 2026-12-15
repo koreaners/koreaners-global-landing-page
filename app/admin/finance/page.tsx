@@ -141,7 +141,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`), data.recurring), ...recurOpenItems((data.recurOpen ?? []).filter((x) => x.date.startsWith(calYm))), ...arrears.filter((x) => x.date.startsWith(calYm)), ...expenseItems(data.expenses ?? [], end && end > `${calYm}-01` ? end : `${calYm}-01`, monthEnd(`${calYm}-01`)).filter((x) => x.date > (end ?? ''))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
 
   return (
-    <div className={`space-y-6 ${tab === 'contracts' || tab === 'creators' ? WIDE_TEXT : ''}`} data-wide={tab === 'contracts' || tab === 'creators' || undefined}>
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold text-neutral-50">{TABS.find(([k]) => k === tab)?.[1]}</h1>
@@ -708,8 +708,10 @@ function CodeLink({ c, q }: { c: Contract; q?: (o: Partial<Search>) => string })
   return q ? <Link href={q({ tab: 'contracts', y: 'all', m: undefined, sel: c.id })} className={cls}>{c.code}</Link> : <>{c.code}</>
 }
 
-function CostNote({ f, n, left }: { f: CostFlag; n?: number; left?: boolean }) {
+function CostNote({ f, n, left, icon }: { f: CostFlag; n?: number; left?: boolean; icon?: boolean }) {
   if (!f) return null
+  // icon: 한 줄 표 칸 안에서 글 대신 색 ⓘ만(누락 의심 주황, 미확정 회색), 설명은 말풍선 첫 줄
+  if (icon) return <span className="ml-1"><Info text={`${f === 'missing' ? '원가 누락 의심' : '원가 미확정'}${n ? ` 계약 ${n}건` : ''}\n${COST_TIP[f]}`} align="right" tone={f === 'missing' ? 'text-amber-400' : 'text-neutral-500'} /></span>
   return (
     <span className={`flex items-center gap-1 text-xs ${left ? '' : 'justify-end ml-auto max-w-[7rem] whitespace-normal break-keep '}${f === 'missing' ? 'text-amber-400' : 'text-neutral-500'}`}>
       {f === 'missing' ? '원가 누락 의심' : '원가 미확정'}{n ? ` 계약 ${n}건` : ''}<Info text={COST_TIP[f]} align={left ? 'left' : 'right'} />
@@ -776,38 +778,37 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
           <Link href={q({ st: undefined })} className="text-xs text-neutral-400 hover:text-neutral-200">전체 안건 보기</Link>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <SearchBox q={q} f={f} n={rows.length} total={pool.length} placeholder="코드, 브랜드, 법인, 담당자" />
-      </div>
+      {/* 정산 마스터와 같은 모양(인혁 261215 「/admin/payouts 요래야」): 패널 카드 안 표, 칸 폭 고정, 행은 한 줄(넘치면 말줄임, 설명은 ⓘ와 마우스 올림) */}
+      <Panel title={`안건 (${rows.length}건)`} sub="노션 계약 DB 계약마다 공급가, 입금, 변동비(연결된 지급 합), 마진입니다. 코드를 누르면 노션 계약 페이지, 변동비를 누르면 지급 행이 열립니다" action={<SearchBox q={q} f={f} n={rows.length} total={pool.length} placeholder="코드, 브랜드, 법인, 담당자" />}>
       <Table head={['코드', '브랜드', '담당자', '계약일', '공급가', '입금', '입금 예정일', '지난 날수', '변동비', '마진', '계약서']} left={2} tall foot={tot}
+        cols={['auto', '8.5rem', '6.5rem', '5.75rem', '6.25rem', '6.25rem', '6.25rem', '4.75rem', '5.25rem', '8.5rem', '3.25rem']}
         sort={{ keys: ['code', 'brand', 'owner', 'day', 'supply', 'received', 'due', 'overdue', 'cost', 'margin', null], cur: s, href: (k) => q({ s: k }) }}>
         {rows.map((x) => (
-          <tr key={x.c.id} className={`[&>td]:align-top ${x.c.id === sel ? 'bg-sky-950/40' : (x.margin ?? 0) < 0 ? 'bg-red-950/50' : ''}`}>
+          <tr key={x.c.id} className={x.c.id === sel ? 'bg-sky-950/40' : (x.margin ?? 0) < 0 ? 'bg-red-950/50' : ''}>
             {/* 고정 첫 칸은 공용 표가 바탕색을 칠해 행 색조가 가려짐: 같은 색을 바탕 위에 섞어 덮음 */}
-            <td className={`${tdl} w-[1%] whitespace-nowrap${x.c.id === sel ? ' bg-[color-mix(in_oklab,var(--color-sky-950)_40%,var(--color-neutral-900))]!' : (x.margin ?? 0) < 0 ? ' bg-[color-mix(in_oklab,var(--color-red-950)_50%,var(--color-neutral-900))]!' : ''}`}>
-              <span className="flex max-w-[11rem] items-center gap-1 min-[96rem]:max-w-[13rem] min-[120rem]:max-w-[28rem]">
+            <td className={`${tdl}${x.c.id === sel ? ' bg-[color-mix(in_oklab,var(--color-sky-950)_40%,var(--color-neutral-900))]!' : (x.margin ?? 0) < 0 ? ' bg-[color-mix(in_oklab,var(--color-red-950)_50%,var(--color-neutral-900))]!' : ''}`}>
+              <span className="flex min-w-0 items-center gap-1">
                 {x.c.source === 'sheet'
                   ? <Link href={q({ sel: x.c.id })} className={`flex min-w-0 ${LINK}`} title={x.c.code}><Code code={x.c.code} /></Link>
                   : <a href={`https://www.notion.so/${x.c.id.replace(/-/g, '')}`} target="_blank" className={`flex min-w-0 ${LINK}`} title={`${x.c.code} (노션 열기)`}><Code code={x.c.code} /></a>}
                 {x.c.source === 'sheet' && <span className="inline-flex shrink-0 items-center gap-0.5"><span className="rounded bg-neutral-800 px-1 text-[10px] text-neutral-400">시트</span><Info text="노션 계약 DB에 없어 운영 대시보드 시트에서 읽은 계약" /></span>}
               </span>
             </td>
-            {/* 글자 칸은 내용 폭만(w-[1%]), 남는 폭은 숫자 칸으로(인혁 261215: 브랜드 칸이 비어 보이게 넓음) */}
-            <td className={`${tdl} w-[1%] whitespace-nowrap`}>
-              <span className="block max-w-[8rem] truncate min-[96rem]:max-w-[11rem] min-[120rem]:max-w-[20rem]" title={x.c.brand || x.c.corp}>{x.c.brand || x.c.corp}</span>
+            <td className={tdl}>
+              <span className="block truncate" title={x.c.brand || x.c.corp}>{x.c.brand || x.c.corp}</span>
             </td>
-            <td className={td}><Owner names={who(x)} /></td>
+            <td className={td}><span className="block truncate" title={who(x).join(', ')}>{who(x).join(', ')}</span></td>
             <td className={td}>{x.day ?? '-'}</td>
             <td className={td} title={won(x.supply)}>{x.supply == null ? '-' : won2(x.supply)}
-              {x.c.supplyKrw == null && x.c.supplyJpy != null && <span className="block text-xs text-neutral-500">엔화 환산</span>}</td>
+              {x.c.supplyKrw == null && x.c.supplyJpy != null && <span className="text-xs text-neutral-500"> 엔화</span>}</td>
             <td className={td} title={won(x.received)}>{x.supply == null ? '-' : `${won2(x.received)}${x.estimated ? ' (어림)' : ''}`}</td>
             <td className={td}>{x.open ? (x.due ?? <span className="text-neutral-500">예정일 없음</span>) : '-'}</td>
             <td className={`${td}${x.overdue && !x.c.twikr ? ' font-semibold text-red-400' : ''}`}>{!x.overdue ? '-' : x.c.twikr ? <span className="text-neutral-500">트위커 수금</span> : `${x.overdue}일`}</td>
             <td className={td} title={x.c.source === 'sheet' ? '지급 연결 전(시트 계약)' : x.margin == null && !x.cost ? undefined : won(x.cost)}>{x.c.source === 'sheet' ? '-' : <Link href={q({ sel: x.c.id })} className={LINK}>{x.margin == null && !x.cost ? '-' : won2(x.cost)}</Link>}</td>
             <td className={`${td}${(x.margin ?? 0) < 0 ? ' font-semibold text-red-400' : ''}`} title={x.c.source === 'sheet' ? '지급 연결 전(시트 계약)' : won(x.margin)}>
-              {/* 마진이 없으면 「-」 한 줄 위에 사유를 또 쌓지 않고 사유만 한 줄(인혁 261215: 행 높이가 들쭉날쭉) */}
-              {x.margin != null ? <>{won2(x.margin)}<span className="block text-xs text-neutral-500">{pct(x.rate)}</span></> : x.c.source !== 'sheet' && x.supply != null ? <span className="text-xs text-neutral-500">지급 연결 없음</span> : '-'}
-              <CostNote f={x.costFlag} />
+              {/* 한 줄: 마진 옆에 마진율, 마진이 없으면 사유만. 원가 덜 붙음은 색 ⓘ */}
+              {x.margin != null ? <>{won2(x.margin)}<span className="text-xs text-neutral-500"> {pct(x.rate)}</span></> : x.c.source !== 'sheet' && x.supply != null ? <span className="text-xs text-neutral-500">지급 연결 없음</span> : '-'}
+              <CostNote f={x.costFlag} icon />
             </td>
             <td className={td}>{x.c.link ? <a href={x.c.link} target="_blank" className={LINK}>열기</a> : <span className="text-neutral-600">-</span>}</td>
           </tr>
@@ -831,6 +832,7 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
       ]} />
         </div>
       </details>
+      </Panel>
     </div>
   )
 }
@@ -956,18 +958,16 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
         <Card label={f ? '마진 총액 (검색 결과)' : '마진 총액'} value={won2(tot.margin)} note={`매출 몫 − 원가 ${won2(tot.cost)}, 마진율 ${pct(tot.revenue ? tot.margin / tot.revenue : null)}, 참여당 평균 ${per(tot.margin, tot.rn)}${sureIds ? `, 원가 확정 계약만 마진율 ${pct(sureRev ? sure.reduce((a, x) => a + x.share - x.paid, 0) / sureRev : null)}` : ''}`} />
         <Card label={f ? '정산 합계 (검색 결과)' : '정산 합계'} value={won2(tot.paid)} note={`상태 무관 지급 ${tot.pn}행, 건당 평균 ${per(tot.paid, tot.pn)}`} />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchBox q={q} f={f} n={rows.length} total={model.creators.length} placeholder="크리에이터 이름, 인스타 아이디" />
-        {!pinned && <Link href="/admin/payouts" className={MORE}>정산 마스터에서 보기 <Arrow /></Link>}
-      </div>
+      {/* 정산 마스터 「크리에이터별」과 같은 모양(인혁 261215): 패널 카드 안 표, 행은 한 줄 */}
+      <Panel title={`크리에이터별 (${rows.length}명)`} sub="매출 몫은 계약 공급가를 정산금 비중으로 나눈 몫이고, 매출 몫 − 원가 = 마진입니다. 이름을 누르면 그 크리에이터만 봅니다" action={<div className="flex flex-wrap items-center gap-3"><SearchBox q={q} f={f} n={rows.length} total={model.creators.length} placeholder="크리에이터 이름, 인스타 아이디" />{!pinned && <Link href="/admin/payouts" className={MORE}>정산 마스터에서 보기 <Arrow /></Link>}</div>}>
       <Table head={['이름, 인스타', '통화', '매출 몫', '매출 건수', '참여당 평균 매출', '원가', '마진', '참여당 평균 마진', '마진율', '정산 합계', '정산 건수', '건당 평균 정산', '송금 완료', '진행 중', '대기, 보류']} tall tips={CREATOR_TIPS}
         groups={[['', 2], ['수익성', 7], ['지급 현황', 6]]}
         sort={{ keys: ['name', null, 'revenue', 'revenueCount', 'avgRevenue', 'cost', 'margin', 'avgMargin', 'rate', 'paid', 'paidCount', 'avgPaid', 'done', 'inFlight', 'held'], cur: s, href: (k) => q({ s: k }) }}>
         {rows.map((x) => (
           <tr key={x.key}>
-            <td className={`${tdl} w-[1%] whitespace-nowrap`}>
-              <Link href={q({ sel: x.key })} className={`block max-w-[11rem] truncate whitespace-nowrap min-[120rem]:max-w-[18rem] ${LINK}`} title={x.name}>{x.name}</Link>
-              {igs.get(x.key)?.size ? <span className="block max-w-[11rem] truncate text-xs min-[120rem]:max-w-[18rem]"><Insta urls={igs.get(x.key)} /></span> : null}
+            <td className={tdl}>
+              <Link href={q({ sel: x.key })} className={`block max-w-[10.5rem] truncate whitespace-nowrap ${LINK}`} title={x.name}>{x.name}</Link>
+              {igs.get(x.key)?.size ? <span className="block max-w-[10.5rem] truncate text-xs"><Insta urls={igs.get(x.key)} /></span> : null}
             </td>
             <td className={td}>{x.currencies.join(', ') || '-'}</td>
             <Money n={x.revenue} />
@@ -976,7 +976,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
             <Money n={cost(x)} />
             <Money n={margin(x)} />
             <Money n={avgMargin(x)} />
-            <td className={td}>{pct(rate(x))}<CostNote f={costOf(x)} n={x.shares.filter((s) => s.flag === costOf(x)).length} /></td>
+            <td className={td}>{pct(rate(x))}<CostNote f={costOf(x)} n={x.shares.filter((s) => s.flag === costOf(x)).length} icon /></td>
             <Money n={x.paid} />
             <td className={td}>{x.paidCount}</td>
             <Money n={avgPaid(x)} />
@@ -1005,6 +1005,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
       ]} />
         </div>
       </details>
+      </Panel>
     </div>
   )
 }
@@ -1016,8 +1017,6 @@ function ownerRate(r: number | null | undefined) {
 
 // 2025 계약은 대부분 백필이라 원천 자료에 담당자가 없음(261113 감사: 2025년 공급가 83%가 담당자 없음)
 const OWNER_GAP = '2025년까지의 계약은 대부분 담당자(정)가 비어 있어 「미배정」으로 잡힙니다.'
-// 넓은 화면의 안건, 크리에이터 표 글자(인혁 261215 「글자 크기」): 1536px부터 본문 15px, 1920px부터 16px. 머리글과 칸 안 작은 줄도 한 단계씩. 1440 이하는 그대로
-const WIDE_TEXT = 'min-[96rem]:[&_.tbl_table]:text-[15px] min-[96rem]:[&_.tbl_thead]:text-[13px] min-[120rem]:[&_.tbl_table]:text-base min-[120rem]:[&_.tbl_thead]:text-sm min-[120rem]:[&_.tbl_tbody_.text-xs]:text-[13px]'
 // 담당자별, 안건별 공급가는 회차 환율(ContractRow.supply)이라 개요 계약일 기준 매출(계약일 환율)과 다름
 const FX_NOTE = '외화 계약 공급가는 입금된 회차는 입금일 환율, 입금 전 회차는 오늘 환율이라 개요의 계약일 기준 매출과 조금 다를 수 있습니다.'
 
