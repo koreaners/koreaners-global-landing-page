@@ -141,7 +141,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`), data.recurring), ...recurOpenItems((data.recurOpen ?? []).filter((x) => x.date.startsWith(calYm))), ...arrears.filter((x) => x.date.startsWith(calYm)), ...expenseItems(data.expenses ?? [], end && end > `${calYm}-01` ? end : `${calYm}-01`, monthEnd(`${calYm}-01`)).filter((x) => x.date > (end ?? ''))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
 
   return (
-    <div className="space-y-6" data-wide={tab === 'contracts' || tab === 'creators' || undefined}>
+    <div className={`space-y-6 ${tab === 'contracts' || tab === 'creators' ? WIDE_TEXT : ''}`} data-wide={tab === 'contracts' || tab === 'creators' || undefined}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold text-neutral-50">{TABS.find(([k]) => k === tab)?.[1]}</h1>
@@ -784,7 +784,7 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
         {rows.map((x) => (
           <tr key={x.c.id} className={`[&>td]:align-top ${x.c.id === sel ? 'bg-sky-950/40' : (x.margin ?? 0) < 0 ? 'bg-red-950/50' : ''}`}>
             {/* 고정 첫 칸은 공용 표가 바탕색을 칠해 행 색조가 가려짐: 같은 색을 바탕 위에 섞어 덮음 */}
-            <td className={`${tdl}${x.c.id === sel ? ' bg-[color-mix(in_oklab,var(--color-sky-950)_40%,var(--color-neutral-900))]!' : (x.margin ?? 0) < 0 ? ' bg-[color-mix(in_oklab,var(--color-red-950)_50%,var(--color-neutral-900))]!' : ''}`}>
+            <td className={`${tdl} w-[1%] whitespace-nowrap${x.c.id === sel ? ' bg-[color-mix(in_oklab,var(--color-sky-950)_40%,var(--color-neutral-900))]!' : (x.margin ?? 0) < 0 ? ' bg-[color-mix(in_oklab,var(--color-red-950)_50%,var(--color-neutral-900))]!' : ''}`}>
               <span className="flex max-w-[11rem] items-center gap-1 min-[96rem]:max-w-[13rem] min-[120rem]:max-w-[28rem]">
                 {x.c.source === 'sheet'
                   ? <Link href={q({ sel: x.c.id })} className={`flex min-w-0 ${LINK}`} title={x.c.code}><Code code={x.c.code} /></Link>
@@ -792,8 +792,9 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
                 {x.c.source === 'sheet' && <span className="inline-flex shrink-0 items-center gap-0.5"><span className="rounded bg-neutral-800 px-1 text-[10px] text-neutral-400">시트</span><Info text="노션 계약 DB에 없어 운영 대시보드 시트에서 읽은 계약" /></span>}
               </span>
             </td>
-            <td className={tdl}>
-              <span className="block max-w-[8rem] truncate min-[96rem]:max-w-[11rem] min-[120rem]:max-w-[24rem]" title={x.c.brand || x.c.corp}>{x.c.brand || x.c.corp}</span>
+            {/* 글자 칸은 내용 폭만(w-[1%]), 남는 폭은 숫자 칸으로(인혁 261215: 브랜드 칸이 비어 보이게 넓음) */}
+            <td className={`${tdl} w-[1%] whitespace-nowrap`}>
+              <span className="block max-w-[8rem] truncate min-[96rem]:max-w-[11rem] min-[120rem]:max-w-[20rem]" title={x.c.brand || x.c.corp}>{x.c.brand || x.c.corp}</span>
             </td>
             <td className={td}><Owner names={who(x)} /></td>
             <td className={td}>{x.day ?? '-'}</td>
@@ -964,7 +965,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
         sort={{ keys: ['name', null, 'revenue', 'revenueCount', 'avgRevenue', 'cost', 'margin', 'avgMargin', 'rate', 'paid', 'paidCount', 'avgPaid', 'done', 'inFlight', 'held'], cur: s, href: (k) => q({ s: k }) }}>
         {rows.map((x) => (
           <tr key={x.key}>
-            <td className={tdl}>
+            <td className={`${tdl} w-[1%] whitespace-nowrap`}>
               <Link href={q({ sel: x.key })} className={`block max-w-[11rem] truncate whitespace-nowrap min-[120rem]:max-w-[18rem] ${LINK}`} title={x.name}>{x.name}</Link>
               {igs.get(x.key)?.size ? <span className="block max-w-[11rem] truncate text-xs min-[120rem]:max-w-[18rem]"><Insta urls={igs.get(x.key)} /></span> : null}
             </td>
@@ -1015,6 +1016,8 @@ function ownerRate(r: number | null | undefined) {
 
 // 2025 계약은 대부분 백필이라 원천 자료에 담당자가 없음(261113 감사: 2025년 공급가 83%가 담당자 없음)
 const OWNER_GAP = '2025년까지의 계약은 대부분 담당자(정)가 비어 있어 「미배정」으로 잡힙니다.'
+// 넓은 화면의 안건, 크리에이터 표 글자(인혁 261215 「글자 크기」): 1536px부터 본문 15px, 1920px부터 16px. 머리글과 칸 안 작은 줄도 한 단계씩. 1440 이하는 그대로
+const WIDE_TEXT = 'min-[96rem]:[&_.tbl_table]:text-[15px] min-[96rem]:[&_.tbl_thead]:text-[13px] min-[120rem]:[&_.tbl_table]:text-base min-[120rem]:[&_.tbl_thead]:text-sm min-[120rem]:[&_.tbl_tbody_.text-xs]:text-[13px]'
 // 담당자별, 안건별 공급가는 회차 환율(ContractRow.supply)이라 개요 계약일 기준 매출(계약일 환율)과 다름
 const FX_NOTE = '외화 계약 공급가는 입금된 회차는 입금일 환율, 입금 전 회차는 오늘 환율이라 개요의 계약일 기준 매출과 조금 다를 수 있습니다.'
 
