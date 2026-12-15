@@ -14,7 +14,7 @@ import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, arrearsItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, arrearsItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ContractRow, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { CashOutlook } from './cash-outlook'
 import { FixedCosts } from './fixed-costs'
@@ -54,8 +54,17 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const only = pinnedTab(await adminRole()) as Tab | null
   const tab: Tab = only ?? ((TABS.find(([k]) => k === sp.tab)?.[0] ?? 'summary') as Tab)
   if (tab === 'funnel' || tab === 'teams') return <FunnelTrendTab y={sp.y} m={sp.m} view={tab} /> // 노션을 읽지 않고 주간 잡이 올린 파일만
+  // 기본 연도도 한국 시간 오늘에서(서버는 UTC라 새해 첫날 0~9시에 전년으로 열리던 문제, 261113 감사)
+  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10) // KST
+  const thisYear = Number(today.slice(0, 4))
+  const yn = Number(sp.y)
+  const year = sp.y === 'all' ? null : Number.isInteger(yn) && yn >= 2000 && yn <= 2100 ? yn : thisYear
+  const month = year != null && Number(sp.m) >= 1 && Number(sp.m) <= 12 ? Number(sp.m) : null
+  const basis: Basis = sp.b === 'contract' ? 'contract' : 'cash'
   if (tab === 'ongoing') {
-    const t = await readTrend().catch(() => null)
+    // 보기 칩의 계약 건수(전체, 완료, 수출바우처)만 노션 캐시에서. 못 읽어도 운영보드 표는 그대로
+    const [t, fin] = await Promise.all([readTrend().catch(() => null), Promise.all([getFinance(), getRates()]).catch(() => null)])
+    const counts = fin && viewCounts(buildModel(fin[0].contracts, fin[0].payouts, fin[1], { year, month }, today, basis).contracts, boardCodes(t))
     // 보기를 옮겨도 고른 기간, 기준은 그대로
     const keep = (o: Record<string, string>) => { const s = new URLSearchParams(o); for (const k of ['y', 'm', 'b'] as const) if (sp[k]) s.set(k, sp[k]!); return `/admin/finance?${s}` }
     return (
@@ -64,18 +73,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <h1 className="text-xl font-semibold text-neutral-50">안건</h1>
           <div className="text-xs text-neutral-500">운영보드 기준(매일 아침 계산){t?.generated_at ? `, ${stamp(t.generated_at)}` : ''}</div>
         </div>
-        <Views cur={sp.st === 'settle' ? 'settle' : 'ongoing'} {...ongoingCount(ongoingDeals(t))} ns={t?.people?.settle?.length ?? null} all={keep({ tab: 'contracts' })} voucher={keep({ tab: 'contracts', st: 'voucher' })} ongoing={keep({ tab: 'ongoing' })} settle={keep({ tab: 'ongoing', st: 'settle' })} />
+        <Views cur={sp.st === 'settle' ? 'settle' : 'ongoing'} {...ongoingCount(ongoingDeals(t))} ns={t?.people?.settle?.length ?? null} c={counts} href={{ all: keep({ tab: 'contracts' }), done: keep({ tab: 'contracts', st: 'done' }), voucher: keep({ tab: 'contracts', st: 'voucher' }), ongoing: keep({ tab: 'ongoing' }), settle: keep({ tab: 'ongoing', st: 'settle' }) }} />
         {!t ? <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못했습니다. 잠시 뒤 다시 열어 보십시오.</p> : sp.st === 'settle' ? <SettleTab t={t} /> : <OngoingTab t={t} />}
       </div>
     )
   }
-  // 기본 연도도 한국 시간 오늘에서(서버는 UTC라 새해 첫날 0~9시에 전년으로 열리던 문제, 261113 감사)
-  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10) // KST
-  const thisYear = Number(today.slice(0, 4))
-  const yn = Number(sp.y)
-  const year = sp.y === 'all' ? null : Number.isInteger(yn) && yn >= 2000 && yn <= 2100 ? yn : thisYear
-  const month = year != null && Number(sp.m) >= 1 && Number(sp.m) <= 12 ? Number(sp.m) : null
-  const basis: Basis = sp.b === 'contract' ? 'contract' : 'cash'
 
   let data: Awaited<ReturnType<typeof getFinance>>
   let rates: Rates
@@ -97,6 +99,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // 퇴사자(인혁 261214): 구성원 DB 퇴사일(마지막 근무일)이 오늘 전인 사람. 「재직」 칸은 보지 않음. 값은 퇴사일, 아니면 null
   const goneOn = (n: string) => { const d = data.left?.[n]; return d && d < today ? d : null }
   const model = buildModel(data.contracts, data.payouts, rates, period, today, basis, data.bankLinks, data.alias, trend?.deal_owner ?? {}, Object.keys(data.left ?? {}).filter((n) => goneOn(n)))
+  const board = boardCodes(trend) // 안건 탭 완료 칩: 운영보드 진행 중, 정산 중 유니크코드
   // 트위커 표시라 받을 돈에서 뺀 회차 가운데 예정일이 지난 것과 예정일 없는 것(미수 탭 안내, 미수 표의 noDue 범위와 같은 조건)
   const twLate = model.receivables.twikr.filter((x) => x.due && x.due < today)
   const twNone = model.receivables.twikr.filter((x) => !x.due)
@@ -194,8 +197,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       {tab === 'calendar' && <Calendar part="list" items={calItems} ym={calYm} today={today} sel={sp.d} q={q} f={sp.f} s={sp.s} k={sp.k} st={sp.st}
         overdue={{ krw: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.krw, 0), n: model.receivables.buckets.filter((b) => b.alert).reduce((a, b) => a + b.count, 0), href: q({ tab: 'contracts', st: 'overdue' }) }}
         blocked={{ n: held.length, krw: held.reduce((a, p) => a + (netPayoutKrw(p, rates) ?? 0), 0) }} />}
-      {tab === 'contracts' && (!sp.st || sp.st === 'voucher') && <Views cur={sp.st === 'voucher' ? 'voucher' : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} all={q({ st: undefined, sel: undefined })} voucher={q({ st: 'voucher', sel: undefined })} ongoing={q({ tab: 'ongoing' })} settle={q({ tab: 'ongoing', st: 'settle' })} />}
-      {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} />}
+      {tab === 'contracts' && (!sp.st || sp.st === 'voucher' || sp.st === 'done') && <Views cur={sp.st === 'voucher' || sp.st === 'done' ? sp.st : 'all'} {...ongoingCount(ongoingDeals(trend))} ns={trend?.people?.settle?.length ?? null} c={viewCounts(model.contracts, board)} href={{ all: q({ st: undefined, sel: undefined }), done: q({ st: 'done', sel: undefined }), voucher: q({ st: 'voucher', sel: undefined }), ongoing: q({ tab: 'ongoing' }), settle: q({ tab: 'ongoing', st: 'settle' }) }} />}
+      {tab === 'contracts' && <Contracts model={model} rates={rates} sel={sp.sel} q={q} f={sp.f} s={sp.s} o={sp.o} st={sp.st} today={today} board={board} />}
       {tab === 'creators' && <Creators model={model} rates={rates} all={data.payouts} contracts={data.contracts} ig={data.ig} igError={data.igError} today={today} sel={sp.sel} q={q} f={sp.f} s={sp.s} basis={basis} isThin={isThin} pinned={!!only} />}
       {tab === 'owners' && <Owners model={model} q={q} s={sp.s} year={year} trend={trend} sel={sp.sel} qt={sp.qt} src={data} rates={rates} today={today} isThin={isThin} cur={labels.cur} goneOn={goneOn} />}
       {tab === 'basis' && <Basis model={model} rates={rates} basis={basis} src={data} q={q} />}
@@ -320,14 +323,26 @@ function Legend({ items }: { items: [string, string][] }) {
 /** 안건 탭 보기 전환(인혁 261130 「진행 중 안건이랑 안건 합칠 수 있지 않나」): 노션 계약 전체 | 운영보드 진행 중 안건. 출처가 달라 표는 따로, 메뉴만 하나 */
 // 보기 탭 숫자: 운영보드 「진행 중」만 세고 진행 전, 섭외 중은 곧 시작으로 따로(아래 「진행 중」 카드와 같은 수)
 const ongoingCount = (d: Deal[] | null) => ({ n: d ? d.filter((x) => x.status === '진행 중').length : null, soon: d?.filter((x) => x.status !== '진행 중').length ?? 0 })
-function Views({ cur, n, soon, ns, all, voucher, ongoing, settle }: { cur: 'all' | 'ongoing' | 'settle' | 'voucher'; n: number | null; soon: number; ns?: number | null; all: string; voucher: string; ongoing: string; settle: string }) {
-  const it = (on: boolean) => `rounded-md px-3 py-1.5 text-sm ${on ? 'bg-neutral-800 text-neutral-50' : 'text-neutral-400 hover:text-neutral-200'}`
+// 필터 칩(안건 탭 보기, 자금 캘린더 입출금 표가 같이 씀). 칩 글자는 중립색, 고른 칩만 표면 한 단계(261116 감사: 상태 칩마다 다른 색이라 강조가 묻힘)
+const chip = (on: boolean) => `rounded-full border border-neutral-800 px-2 py-0.5 ${on ? 'bg-neutral-800 text-neutral-100' : 'text-neutral-400 hover:text-neutral-200'}`
+// 완료(인혁 261215): 운영보드 진행 중(곧 시작 포함)에도 정산 중에도 없고, 받을 회차가 없고, 송금 전 연결 지급도 없는 계약(종결, 해제 금지 보류는 나가지 않을 행).
+// 그 밖(보드는 끝났는데 받을 돈이나 보낼 돈이 남은 계약)은 칩 없이 전체에만 듦
+const boardCodes = (t: FunnelTrend | null) => new Set([...(ongoingDeals(t) ?? []), ...(t?.people?.settle ?? [])].map((x) => x.code).filter(Boolean))
+const isDone = (x: ContractRow, board: Set<string>) => !board.has(x.c.code) && !x.open && x.payouts.every((p) => p.status === '송금 완료' || isDead(p))
+const viewCounts = (rows: ContractRow[], board: Set<string>) => ({ all: rows.length, done: rows.filter((x) => isDone(x, board)).length, voucher: rows.filter((x) => x.c.voucher).length })
+type View = 'all' | 'ongoing' | 'settle' | 'done' | 'voucher'
+const VIEW_TIP = '전체와 완료: 고른 기간에 계약 기준일이 든 노션 계약 수입니다. 수출바우처도 같습니다.\n진행 중, 정산 중: 운영보드 지금 상태라 기간과 무관합니다.\n완료: 운영보드 진행 중(곧 시작 포함)에도 정산 중에도 없고, 받을 회차가 없고, 송금 전 크리에이터 지급도 없는 계약입니다(종결, 해제 금지 보류는 뺌).\n그 밖: 운영보드에선 끝났는데 받을 회차나 송금 전 지급이 남은 계약은 전체에만 듭니다.\n수출바우처: 상태가 아니라 계약 유형이라 진행 중, 정산 중, 완료와 겹칩니다.'
+function Views({ cur, n, soon, ns, c, href }: { cur: View; n: number | null; soon: number; ns?: number | null; c?: ReturnType<typeof viewCounts> | null; href: Record<View, string> }) {
+  const k = (x?: number | null) => (x != null ? ` ${x}` : '')
   return (
-    <div className="inline-flex flex-wrap gap-1 rounded-lg border border-neutral-800 bg-neutral-900 p-1">
-      <Link href={all} className={it(cur === 'all')}>전체 계약</Link>
-      <Link href={ongoing} className={it(cur === 'ongoing')}>진행 중 안건{n != null ? ` ${n}건${soon ? `(곧 시작 ${soon})` : ''}` : ''}</Link>
-      {ns != null && <Link href={settle} className={it(cur === 'settle')}>정산 중 안건 {ns}건</Link>}
-      <Link href={voucher} className={it(cur === 'voucher')}>수출바우처</Link>
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <Link href={href.all} className={chip(cur === 'all')}>전체{k(c?.all)}</Link>
+      <Link href={href.ongoing} className={chip(cur === 'ongoing')}>진행 중{k(n)}{soon ? `(곧 시작 ${soon})` : ''}</Link>
+      {ns != null && <Link href={href.settle} className={chip(cur === 'settle')}>정산 중{k(ns)}</Link>}
+      <Link href={href.done} className={chip(cur === 'done')}>완료{k(c?.done)}</Link>
+      <span className="mx-1 text-neutral-700">|</span>
+      <Link href={href.voucher} className={chip(cur === 'voucher')}>수출바우처{k(c?.voucher)}</Link>
+      <Info text={VIEW_TIP} />
     </div>
   )
 }
@@ -702,15 +717,15 @@ function CostNote({ f, n, left }: { f: CostFlag; n?: number; left?: boolean }) {
   )
 }
 
-function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today }: { model: Model; rates: Rates; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; o?: string; st?: string; today: string }) {
+function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }: { model: Model; rates: Rates; sel?: string; q: (o: Partial<Search>) => string; f?: string; s?: string; o?: string; st?: string; today: string; board: Set<string> }) {
   // st=overdue: 개요 「입금 예정일이 지난 매출채권」 카드와 같은 회차만
   if (st === 'overdue') return <OverdueTable model={model} today={today} allHref={q({ st: undefined })} />
   // st=receivable: 개요 「매출채권」 카드 잔액을 이루는 회차 전체
   if (st === 'receivable') return <OverdueTable model={model} today={today} all allHref={q({ st: undefined })} />
   const picked = model.contracts.find((x) => x.c.id === sel)
   // st=cost: 기준 탭 「원가 누락 의심」 계약만
-  // st=voucher: 계약 DB 「수출바우처」 칸에 값이 있는 계약만
-  const all = st === 'cost' ? model.contracts.filter((x) => x.costFlag === 'missing') : st === 'nolink' ? model.contracts.filter(noLinkPaid) : st === 'voucher' ? model.contracts.filter((x) => x.c.voucher) : model.contracts
+  // st=voucher: 계약 DB 「수출바우처」 칸에 값이 있는 계약만, st=done: 완료(isDone)
+  const all = st === 'cost' ? model.contracts.filter((x) => x.costFlag === 'missing') : st === 'nolink' ? model.contracts.filter(noLinkPaid) : st === 'voucher' ? model.contracts.filter((x) => x.c.voucher) : st === 'done' ? model.contracts.filter((x) => isDone(x, board)) : model.contracts
   // 담당자 칸, 검색, 정렬, o 필터 모두 같은 담당(주간 잡 정담당 우선, ownersOf)
   const who = (x: (typeof all)[number]) => ownersOf(x.c, model.alias, model.dealOwner)
   const pool = o ? all.filter((x) => who(x).includes(o)) : all
@@ -2174,8 +2189,6 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
   // 합계는 보이는 행(검색, 필터 적용) 기준. 입금과 출금은 따로 더함
   const tot = (kind: CalItem['kind']) => { const xs = rows.filter((x) => x.kind === kind); return { n: xs.length, krw: xs.reduce((a, x) => a + x.krw, 0) } }
   const [tin, tout] = [tot('in'), tot('out')]
-  // 칩 글자는 중립색, 고른 칩만 표면 한 단계(261116 감사: 상태 칩마다 다른 색이라 강조가 묻힘)
-  const chip = (on: boolean) => `rounded-full border border-neutral-800 px-2 py-0.5 ${on ? 'bg-neutral-800 text-neutral-100' : 'text-neutral-400 hover:text-neutral-200'}`
   const states = [...new Map(byKind.map((x) => [sk(x), x])).values()]
   const [inLate, inGuess, unsigned] = [sum(items, 'in', ['late']), sum(items, 'in', ['guess']), sum(items, 'in', ['unsigned'])]
   const [outLate, outGuess] = [lateOut, sum(items, 'out', ['guess'])]
