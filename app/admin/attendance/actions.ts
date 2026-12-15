@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { gate } from '@/lib/admin-gate'
-import { clearable, editorOf, fixTimes } from './time'
+import { clearable, editorOf, fixTimes, hm } from './time'
 
 // 근태 정정(인혁, 건우만). 정정 칸(fix_*)에만 쓰고 봇이 쓰는 처음 기록(first_at, last_at)은 두므로 봇 탭과 겹치지 않음.
 // 기록이 없는 날(미출근)은 source 'fix', taps 0 줄을 새로 만듦. 지우기: ATT_FROM 뒤 탭이 0인 줄(정정, auto8로 만든 줄)은 줄째 지우고, 그 밖은 정정 칸만 비움(ATT_FROM 전 옮겨 온 원본은 남김). 탭 있는 줄의 정정이 이미 비었으면 그대로 돌아감
@@ -26,7 +26,7 @@ export async function fixAttendance(fd: FormData) {
   }
 
   const db = createAdminClient()
-  const { data: cur, error } = await db.from('hr_attendance').select('id, taps, fix_by').eq('slack_id', slack).eq('workday', day).maybeSingle()
+  const { data: cur, error } = await db.from('hr_attendance').select('id, taps, fix_by, first_at, last_at, fix_first_at, fix_last_at').eq('slack_id', slack).eq('workday', day).maybeSingle()
   // DB 실패는 그 줄 옆에 고정 문구로(원문은 서버 로그에만, 주소에 넣지 않음)
   if (error) { console.error('[attendance] fix failed', error.message); redirect(back({ e: `${slack}:${day}`, err: '저장하지 못했습니다. 잠시 뒤 다시 시도하십시오' })) }
 
@@ -46,7 +46,7 @@ export async function fixAttendance(fd: FormData) {
 
   let t: { first: string; last: string }
   try {
-    t = fixTimes(day, s('first'), s('last'))
+    t = fixTimes(day, s('first'), s('last'), cur ? { first: hm(cur.fix_first_at ?? cur.first_at), last: hm(cur.fix_last_at ?? cur.last_at) } : {})
   } catch (e) {
     redirect(back({ e: `${slack}:${day}`, err: e instanceof Error ? e.message : String(e) }))
   }

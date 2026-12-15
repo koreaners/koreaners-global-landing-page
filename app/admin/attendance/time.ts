@@ -130,14 +130,17 @@ export const editorOf = (email?: string | null) => (email && Object.hasOwn(EDITO
 export const clearable = (r: { workday: string; taps: number; fix_by: string | null }) => (r.taps === 0 && r.workday >= ATT_FROM ? 'row' : r.fix_by ? 'fix' : null)
 
 /** 정정 입력(HH:MM 둘)을 근무일 기준 ISO 로. 하루가 05:00에 바뀌므로 05:00 전 시각은 다음 날. 퇴근이 출근보다 늦어야 함 */
-export function fixTimes(workday: string, first: string, last: string) {
-  const at = (t: string) => {
+/** 정정 시각은 10분 단위(인혁 261215). 고치지 않고 그대로 둔 지금 값(keep, 찍힌 탭 그대로)은 받음 */
+export const on10 = (t: string) => /^\d\d:\d0$/.test(t)
+export function fixTimes(workday: string, first: string, last: string, keep: { first?: string; last?: string } = {}) {
+  const at = (t: string, k?: string) => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error('시각은 HH:MM 으로 넣어 주십시오')
+    if (!on10(t) && t !== k) throw new Error('정정 시각은 10분 단위로 넣어 주십시오(예: 18:10)')
     const d = new Date(`${workday}T12:00:00Z`)
     if (t < '05:00') d.setUTCDate(d.getUTCDate() + 1)
     return `${d.toISOString().slice(0, 10)}T${t}:00+09:00`
   }
-  const [a, b] = [at(first), at(last)]
+  const [a, b] = [at(first, keep.first), at(last, keep.last)]
   if (Date.parse(b) <= Date.parse(a)) throw new Error('퇴근이 출근보다 늦어야 합니다(05:00 전 시각은 다음 날로 봅니다)')
   return { first: a, last: b }
 }

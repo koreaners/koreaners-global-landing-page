@@ -96,6 +96,11 @@ assert.deepEqual(fixTimes('2026-11-30', '22:00', '01:30'), { first: '2026-11-30T
 assert.throws(() => fixTimes('2026-11-09', '18:00', '09:00'))
 assert.throws(() => fixTimes('2026-11-09', '9:00', '18:00'))
 assert.throws(() => fixTimes('2026-11-09', '09:00', '09:00'))
+// 정정은 10분 단위(인혁 261215). 고치지 않은 지금 값은 그대로 받음
+assert.throws(() => fixTimes('2026-11-09', '09:03', '18:00'), /10분 단위/)
+assert.throws(() => fixTimes('2026-11-09', '09:00', '18:05'), /10분 단위/)
+assert.equal(fixTimes('2026-11-09', '09:03', '18:10', { first: '09:03', last: '17:57' }).first, '2026-11-09T09:03:00+09:00')
+assert.throws(() => fixTimes('2026-11-09', '09:03', '18:07', { first: '09:03', last: '17:57' }), /10분 단위/)
 
 assert.equal(editorOf('Leo@Koreaners.com'), 'U0A7ZHM3WAH')
 assert.equal(editorOf('john.park@koreaners.com'), 'U09JYMFS64Q')
