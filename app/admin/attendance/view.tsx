@@ -262,11 +262,11 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="space-y-1">
                     <span className="block text-xs text-neutral-500">출근</span>
-                    <input type="time" name="first" required step={on10(firstDef) ? 600 : 60} defaultValue={firstDef} className={inp} />
+                    <input type="time" name="first" required step={!firstDef || on10(firstDef) ? 600 : 60} defaultValue={firstDef} className={inp} />
                   </label>
                   <label className="space-y-1">
                     <span className="block text-xs text-neutral-500">퇴근</span>
-                    <input type="time" name="last" required step={on10(lastDef) ? 600 : 60} defaultValue={lastDef} className={inp} />
+                    <input type="time" name="last" required step={!lastDef || on10(lastDef) ? 600 : 60} defaultValue={lastDef} className={inp} />
                   </label>
                   <div className="min-w-48 flex-1">{memo}</div>
                 </div>
@@ -311,7 +311,7 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
                     const on = editing(x)
                     const f = `${ROW}-f`
                     const tIn = (n: string, val: string, label: string) => (
-                      <input form={f} name={n} defaultValue={val} required autoFocus={n === 'first'} pattern={on10(val) ? "([01]\\d|2[0-3]):[0-5]0" : "([01]\\d|2[0-3]):[0-5]\\d"} title="HH:MM(24시간), 10분 단위. 퇴근이 05:00 전이면 다음 날" inputMode="numeric" maxLength={5} aria-label={label} className="w-14 rounded border border-neutral-600 bg-neutral-950 px-1 py-0.5 text-right tabular-nums text-neutral-100" />
+                      <input form={f} name={n} defaultValue={val} required autoFocus={n === 'first'} pattern={!val || on10(val) ? "([01]\\d|2[0-3]):[0-5]0" : "([01]\\d|2[0-3]):[0-5]\\d"} title="HH:MM(24시간), 10분 단위. 퇴근이 05:00 전이면 다음 날" inputMode="numeric" maxLength={5} aria-label={label} className="w-14 rounded border border-neutral-600 bg-neutral-950 px-1 py-0.5 text-right tabular-nums text-neutral-100" />
                     )
                     return (
                       <tr key={`${x.slack_id}-${x.workday}`} id={on ? ROW : undefined} className={on ? 'scroll-mt-16 bg-neutral-800/60' : undefined}>
