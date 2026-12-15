@@ -778,9 +778,10 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
           <Link href={q({ st: undefined })} className="text-xs text-neutral-400 hover:text-neutral-200">전체 안건 보기</Link>
         </div>
       )}
+      {/* pin: 표 상자 안 스크롤 없이 페이지(main) 전체가 스크롤, 머리글은 페이지 위에 붙음(인혁 261215 「전체 페이지가 되어야」) */}
       {/* 정산 마스터와 같은 모양(인혁 261215 「/admin/payouts 요래야」): 패널 카드 안 표, 칸 폭 고정, 행은 한 줄(넘치면 말줄임, 설명은 ⓘ와 마우스 올림) */}
       <Panel title={`안건 (${rows.length}건)`} sub="노션 계약 DB 계약마다 공급가, 입금, 변동비(연결된 지급 합), 마진입니다. 코드를 누르면 노션 계약 페이지, 변동비를 누르면 지급 행이 열립니다" action={<SearchBox q={q} f={f} n={rows.length} total={pool.length} placeholder="코드, 브랜드, 법인, 담당자" />}>
-      <Table head={['코드', '브랜드', '담당자', '계약일', '공급가', '입금', '입금 예정일', '지난 날수', '변동비', '마진', '계약서']} left={2} tall foot={tot}
+      <Table head={['코드', '브랜드', '담당자', '계약일', '공급가', '입금', '입금 예정일', '지난 날수', '변동비', '마진', '계약서']} left={2} pin foot={tot}
         cols={['auto', '8.5rem', '6.5rem', '5.75rem', '6.25rem', '6.25rem', '6.25rem', '4.75rem', '5.25rem', '8.5rem', '3.25rem']}
         sort={{ keys: ['code', 'brand', 'owner', 'day', 'supply', 'received', 'due', 'overdue', 'cost', 'margin', null], cur: s, href: (k) => q({ s: k }) }}>
         {rows.map((x) => (
@@ -960,7 +961,7 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
       </div>
       {/* 정산 마스터 「크리에이터별」과 같은 모양(인혁 261215): 패널 카드 안 표, 행은 한 줄 */}
       <Panel title={`크리에이터별 (${rows.length}명)`} sub="매출 몫은 계약 공급가를 정산금 비중으로 나눈 몫이고, 매출 몫 − 원가 = 마진입니다. 이름을 누르면 그 크리에이터만 봅니다" action={<div className="flex flex-wrap items-center gap-3"><SearchBox q={q} f={f} n={rows.length} total={model.creators.length} placeholder="크리에이터 이름, 인스타 아이디" />{!pinned && <Link href="/admin/payouts" className={MORE}>정산 마스터에서 보기 <Arrow /></Link>}</div>}>
-      <Table head={['이름, 인스타', '통화', '매출 몫', '매출 건수', '참여당 평균 매출', '원가', '마진', '참여당 평균 마진', '마진율', '정산 합계', '정산 건수', '건당 평균 정산', '송금 완료', '진행 중', '대기, 보류']} tall tips={CREATOR_TIPS}
+      <Table head={['이름, 인스타', '통화', '매출 몫', '매출 건수', '참여당 평균 매출', '원가', '마진', '참여당 평균 마진', '마진율', '정산 합계', '정산 건수', '건당 평균 정산', '송금 완료', '진행 중', '대기, 보류']} pin tips={CREATOR_TIPS}
         groups={[['', 2], ['수익성', 7], ['지급 현황', 6]]}
         sort={{ keys: ['name', null, 'revenue', 'revenueCount', 'avgRevenue', 'cost', 'margin', 'avgMargin', 'rate', 'paid', 'paidCount', 'avgPaid', 'done', 'inFlight', 'held'], cur: s, href: (k) => q({ s: k }) }}>
         {rows.map((x) => (
