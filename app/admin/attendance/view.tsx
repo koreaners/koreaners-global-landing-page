@@ -4,7 +4,7 @@ import { AutoForm } from '../finance/auto-form'
 import { COLOR } from '../finance/colors'
 import { Card, Info, Table, td, tdl } from '../finance/ui'
 import { fixAttendance } from './actions'
-import { addMonth, ATT_FROM, clearable, dayLabel, hhmm, hm, kstDate, net, overlapMin, today, view as view0, type Absent, type Att, type Off } from './time'
+import { addMonth, ATT_FROM, clearable, dayLabel, hhmm, hm, kstDate, net, on10, overlapMin, today, view as view0, type Absent, type Att, type Off } from './time'
 
 const WORK_TIP = '출근부터 퇴근까지 머문 시간에서 휴게를 뺀 시간입니다. 머문 시간이 5시간 이상이면 1시간, 4시간 30분 이상이면 30분을 빼고, 그 미만은 빼지 않습니다(슬랙 출퇴근 봇과 같은 계산).'
 const STATE_TIP = '미출근과 누락은 그날 자정이 지난 뒤에 판정합니다. 미출근: 출근 기록이 아예 없는 평일입니다(공휴일, 휴가 예약이나 사용 날, 입사 전은 뺌. 시간 연차는 출근하는 날이라 포함). 퇴근 누락: 출근과 마지막 기록이 1시간 안이라 퇴근 기록이 없는 날입니다(자정 전에는 근무 중). 출근 누락: 그날 첫 기록이 16시 뒤라 출근 없이 퇴근만 있는 날입니다(바로 표시). 정정: 고친 날이며(빠진 평일을 자동으로 채운 날 포함. 8시간으로 채우고, 16시 뒤 한 번만 찍힌 날은 그 탭을 퇴근으로 둠), ⓘ에 처음 기록과 정정자가 있습니다. 휴가: 출근 기록 없이 그날 종일 휴가인 줄입니다. 겹침: 휴가 시각 안에 출근해 있던 시간입니다(종일 휴가 날은 머문 시간 전체). 합계에는 근로와 휴가 신청 시간이 둘 다 들어갑니다.'
@@ -122,7 +122,7 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
         </button>
       )}
       <Link href={link({ d: day }, `#${LIST}`)} className="px-2 text-neutral-400 hover:text-neutral-200">취소</Link>
-      <span className="text-xs text-neutral-500">퇴근이 05:00 전이면 다음 날입니다. {target && clearable(target) === 'row' ? '탭 기록이 없는 줄이라 지우면 미출근으로 돌아갑니다.' : '정정 지우기는 처음 탭 기록으로 되돌립니다.'}</span>
+      <span className="text-xs text-neutral-500">10분 단위로 넣습니다. 퇴근이 05:00 전이면 다음 날입니다. {target && clearable(target) === 'row' ? '탭 기록이 없는 줄이라 지우면 미출근으로 돌아갑니다.' : '정정 지우기는 처음 탭 기록으로 되돌립니다.'}</span>
     </div>
   )
   const head = ['날짜', '이름', '휴가', '출근', '퇴근', '근로시간(휴게 제외)', '합계', '탭 수', '상태', ...(edit ? [''] : [])]
@@ -262,11 +262,11 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
                 <div className="flex flex-wrap items-end gap-3">
                   <label className="space-y-1">
                     <span className="block text-xs text-neutral-500">출근</span>
-                    <input type="time" name="first" required defaultValue={firstDef} className={inp} />
+                    <input type="time" name="first" required step={on10(firstDef) ? 600 : 60} defaultValue={firstDef} className={inp} />
                   </label>
                   <label className="space-y-1">
                     <span className="block text-xs text-neutral-500">퇴근</span>
-                    <input type="time" name="last" required defaultValue={lastDef} className={inp} />
+                    <input type="time" name="last" required step={on10(lastDef) ? 600 : 60} defaultValue={lastDef} className={inp} />
                   </label>
                   <div className="min-w-48 flex-1">{memo}</div>
                 </div>
@@ -311,7 +311,7 @@ export function AttendanceView({ m, u, d, st, rows, absents, names, fixers = {},
                     const on = editing(x)
                     const f = `${ROW}-f`
                     const tIn = (n: string, val: string, label: string) => (
-                      <input form={f} name={n} defaultValue={val} required autoFocus={n === 'first'} pattern="([01]\d|2[0-3]):[0-5]\d" title="HH:MM(24시간). 퇴근이 05:00 전이면 다음 날" inputMode="numeric" maxLength={5} aria-label={label} className="w-14 rounded border border-neutral-600 bg-neutral-950 px-1 py-0.5 text-right tabular-nums text-neutral-100" />
+                      <input form={f} name={n} defaultValue={val} required autoFocus={n === 'first'} pattern={on10(val) ? "([01]\\d|2[0-3]):[0-5]0" : "([01]\\d|2[0-3]):[0-5]\\d"} title="HH:MM(24시간), 10분 단위. 퇴근이 05:00 전이면 다음 날" inputMode="numeric" maxLength={5} aria-label={label} className="w-14 rounded border border-neutral-600 bg-neutral-950 px-1 py-0.5 text-right tabular-nums text-neutral-100" />
                     )
                     return (
                       <tr key={`${x.slack_id}-${x.workday}`} id={on ? ROW : undefined} className={on ? 'scroll-mt-16 bg-neutral-800/60' : undefined}>
