@@ -97,19 +97,25 @@ export function Table({ head, left = 1, sort, tall, pin, tips, foot, groups, col
   // sort가 없으면 화면 안 정렬(auto-sort.tsx): 모든 표는 머리글을 눌러 정렬할 수 있어야 함(인혁 261125)
   const Wrap = sort ? Fragment : AutoSort
   const cur = typeof sort?.cur === 'string' ? sort.cur : '' // 주소 값이라 배열(?s=a&s=b)이 올 수 있음(정산 마스터는 sp.s를 그대로 넘김)
+  // 칸 묶음 구분(인혁 261215 「수익성, 지급 현황이 한눈에 갈라져 보이게」): 묶음 경계에 세로선, 이름 있는 묶음을 하나 걸러 옅은 바탕(머리글은 칸마다, 본문은 colgroup)
+  const spans = groups?.map(([, n], i) => ({ n, i, from: groups.slice(0, i).reduce((a, [, m]) => a + m, 0) }))
+  const tint = (i: number) => i % 2 === 0 && !!groups?.[i]?.[0]
+  const grpOf = (c: number) => spans?.find((x) => c >= x.from && c < x.from + x.n)
+  const edge = 'inset 1px 0 0 var(--color-neutral-700)'
   return (
     <Wrap>
     <Box className={`tbl ${pin ? 'max-sm:overflow-auto' : 'overflow-auto'} rounded-xl border border-neutral-800 bg-neutral-900 ${tall ? 'sm:max-h-[calc(100dvh-16rem)]' : ''}`}>
       {/* 좁은 화면에선 칸 수 × 6rem 아래로 줄이지 않고 가로 스크롤(칸이 찌그러져 숫자, 날짜가 여러 줄로 꺾이던 것). cols가 있으면 칸 폭 합(auto는 10rem) */}
       <table style={{ '--tmin': cols ? `calc(${cols.map((w) => (w === 'auto' ? '10rem' : w)).join(' + ')})` : `${head.length * 6}rem` } as React.CSSProperties} className={`w-full max-sm:min-w-(--tmin) ${cols ? 'table-fixed' : ''} text-[13px] 2xl:text-sm [&_tbody_td:first-child]:sticky [&_tbody_td:first-child]:left-0 [&_tbody_td:first-child]:bg-neutral-900 [&_thead_th:first-child]:sticky [&_thead_th:first-child]:left-0 [&_thead_th:first-child]:z-20 [&_thead_th:first-child]:bg-neutral-900`}>
         {cols && <colgroup>{cols.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>}
+        {!cols && spans?.map((x) => <colgroup key={x.i} span={x.n} className={`${x.i ? 'border-l border-neutral-700' : ''} ${tint(x.i) ? 'bg-neutral-800/35' : ''}`} />)}
         {/* pin: main의 위 여백(py-8)만큼 올려 붙여야 머리글 위로 행이 비치지 않음 */}
         <thead className={`sticky top-0 ${pin ? 'sm:-top-8' : ''} z-10 bg-neutral-900 text-[12px] text-neutral-500 max-sm:[&_th]:whitespace-nowrap`}>
           {groups && (
             <tr>
               {groups.map(([g, n], i) => (
                 // 테두리 대신 inset 그림자: border-collapse 표의 고정 머리글은 크롬이 테두리를 안 칠해 그 1px 틈으로 스크롤된 행이 비침
-                <th key={i} colSpan={n} style={{ boxShadow: [g && 'inset 0 -1px 0 var(--color-neutral-700)', i && 'inset 1px 0 0 var(--color-neutral-800)'].filter(Boolean).join(', ') || undefined }} className="px-1.5 2xl:px-2 pt-2 pb-1 font-semibold text-neutral-300 max-sm:text-left">{g}</th>
+                <th key={i} colSpan={n} style={{ boxShadow: [g && 'inset 0 -1px 0 var(--color-neutral-700)', i && edge].filter(Boolean).join(', ') || undefined }} className={`px-1.5 2xl:px-2 pt-2 pb-1 font-semibold text-neutral-300 max-sm:text-left ${tint(i) ? 'bg-neutral-800/60' : ''}`}>{g}</th>
               ))}
             </tr>
           )}
@@ -118,8 +124,9 @@ export function Table({ head, left = 1, sort, tall, pin, tips, foot, groups, col
               const k = sort?.keys[i]
               const on = k != null && cur.replace('-', '') === k
               const desc = on && cur.startsWith('-')
+              const gp = grpOf(i)
               return (
-                <th key={h} className={`break-keep px-1.5 2xl:px-2 py-2 font-medium ${i < left ? 'text-left' : 'text-right'}`}>
+                <th key={h} style={gp?.i && gp.from === i ? { boxShadow: edge } : undefined} className={`break-keep px-1.5 2xl:px-2 py-2 font-medium ${i < left ? 'text-left' : 'text-right'} ${gp && tint(gp.i) ? 'bg-neutral-800/60' : ''}`}>
                   <span className="inline-flex items-center gap-1">
                     {!sort ? <SortHead i={i}>{h}</SortHead> : k == null ? h : (
                       <Link href={sort!.href(on && desc ? k : `-${k}`)} className={on ? 'text-neutral-100' : 'hover:text-neutral-200'}>
