@@ -83,7 +83,7 @@ const teamHref = (name: string, labels: string[]) => {
   return !labels.length ? '#c-other-fixed' : TEAMS_TAB.includes(c) ? chartHref(c) : `${TEAMS_URL}#t-lights`
 }
 const ToChart = ({ name, children }: { name: string; children: React.ReactNode }) =>
-  CHART_OF[name] ? <a href={chartHref(CHART_OF[name])} title={TEAMS_TAB.includes(CHART_OF[name]) ? '팀별 관리지표 탭 추이 차트로' : '아래 추이 차트로'} className="truncate underline-offset-2 hover:text-neutral-50 hover:underline">{children}</a> : <span className="truncate">{children}</span>
+  CHART_OF[name] ? <a href={chartHref(CHART_OF[name])} title={TEAMS_TAB.includes(CHART_OF[name]) ? '팀별 관리지표 탭 추이 차트로' : '아래 추이 차트로'} className="underline-offset-2 hover:text-neutral-50 hover:underline">{children}</a> : <span>{children}</span>
 
 // 하이라키 팀별 관리지표(노션 「코리너스 하이라키 지표 트리」 표와 같은 팀, 같은 순서). [번호, 보고서 줄 이름]. 값과 색은 보고서 줄 그대로
 const TEAMS: [string, [string, string][]][] = [
@@ -233,7 +233,8 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto }: { b: Map
     // 높이 0 줄(top = cy)에서 세로 가운데 맞춤이라 늘어나도 선이 칸 가운데에 닿음. transform 은 ⓘ 말풍선을 이웃 칸 밑에 가둬 안 씀
     <div style={{ left: `${COL[b.col].x}%`, width: `${COL[b.col].w}%`, top: b.cy }} className="absolute flex h-0 items-center">
     <div style={{ minHeight: h }} className={`flex w-full flex-col justify-center rounded-lg border bg-neutral-900 px-3 py-1.5 ${r?.light === 'red' ? 'border-red-500/70' : r?.light === 'yellow' ? 'border-amber-400/70' : r?.light === 'green' ? 'border-emerald-500/70' : 'border-neutral-700'}`}>
-      <p className="flex items-center gap-1.5 text-xs font-medium text-neutral-300">
+      {/* 칸 이름은 자르지 않음: 배지(액션 없음)와 한 줄에 안 들어가면 배지가 다음 줄로(261215 「기타 ···」) */}
+      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-neutral-300">
         <Dot light={r?.light} hollow={plain(r)} />
         <ToChart name={b.label}>{b.label}</ToChart>
         {tip && <Info text={tip} align={right} />}
