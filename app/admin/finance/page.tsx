@@ -141,7 +141,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const calItems = tab === 'calendar' ? [...calendarMonth(data.contracts, data.payouts, rates, calYm, today, data.bankLinks), ...fixedItems(ledger, rates, `${calYm}-01`, monthEnd(`${calYm}-01`), data.recurring), ...recurOpenItems((data.recurOpen ?? []).filter((x) => x.date.startsWith(calYm))), ...arrears.filter((x) => x.date.startsWith(calYm)), ...expenseItems(data.expenses ?? [], end && end > `${calYm}-01` ? end : `${calYm}-01`, monthEnd(`${calYm}-01`)).filter((x) => x.date > (end ?? ''))].sort((a, b) => a.date.localeCompare(b.date) || b.krw - a.krw) : []
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-wide={tab === 'contracts' || tab === 'creators' || undefined}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-xl font-semibold text-neutral-50">{TABS.find(([k]) => k === tab)?.[1]}</h1>
@@ -782,10 +782,10 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
       <Table head={['코드', '브랜드', '담당자', '계약일', '공급가', '입금', '입금 예정일', '지난 날수', '변동비', '마진', '계약서']} left={2} tall foot={tot}
         sort={{ keys: ['code', 'brand', 'owner', 'day', 'supply', 'received', 'due', 'overdue', 'cost', 'margin', null], cur: s, href: (k) => q({ s: k }) }}>
         {rows.map((x) => (
-          <tr key={x.c.id} className={x.c.id === sel ? 'bg-sky-950/40' : (x.margin ?? 0) < 0 ? 'bg-red-950/50' : ''}>
+          <tr key={x.c.id} className={`[&>td]:align-top ${x.c.id === sel ? 'bg-sky-950/40' : (x.margin ?? 0) < 0 ? 'bg-red-950/50' : ''}`}>
             {/* 고정 첫 칸은 공용 표가 바탕색을 칠해 행 색조가 가려짐: 같은 색을 바탕 위에 섞어 덮음 */}
             <td className={`${tdl}${x.c.id === sel ? ' bg-[color-mix(in_oklab,var(--color-sky-950)_40%,var(--color-neutral-900))]!' : (x.margin ?? 0) < 0 ? ' bg-[color-mix(in_oklab,var(--color-red-950)_50%,var(--color-neutral-900))]!' : ''}`}>
-              <span className="flex max-w-[11rem] items-center gap-1 2xl:max-w-[13rem]">
+              <span className="flex max-w-[11rem] items-center gap-1 min-[96rem]:max-w-[13rem] min-[120rem]:max-w-[28rem]">
                 {x.c.source === 'sheet'
                   ? <Link href={q({ sel: x.c.id })} className={`flex min-w-0 ${LINK}`} title={x.c.code}><Code code={x.c.code} /></Link>
                   : <a href={`https://www.notion.so/${x.c.id.replace(/-/g, '')}`} target="_blank" className={`flex min-w-0 ${LINK}`} title={`${x.c.code} (노션 열기)`}><Code code={x.c.code} /></a>}
@@ -793,7 +793,7 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
               </span>
             </td>
             <td className={tdl}>
-              <span className="block max-w-[8rem] truncate" title={x.c.brand || x.c.corp}>{x.c.brand || x.c.corp}</span>
+              <span className="block max-w-[8rem] truncate min-[96rem]:max-w-[11rem] min-[120rem]:max-w-[24rem]" title={x.c.brand || x.c.corp}>{x.c.brand || x.c.corp}</span>
             </td>
             <td className={td}><Owner names={who(x)} /></td>
             <td className={td}>{x.day ?? '-'}</td>
@@ -804,14 +804,18 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
             <td className={`${td}${x.overdue && !x.c.twikr ? ' font-semibold text-red-400' : ''}`}>{!x.overdue ? '-' : x.c.twikr ? <span className="text-neutral-500">트위커 수금</span> : `${x.overdue}일`}</td>
             <td className={td} title={x.c.source === 'sheet' ? '지급 연결 전(시트 계약)' : x.margin == null && !x.cost ? undefined : won(x.cost)}>{x.c.source === 'sheet' ? '-' : <Link href={q({ sel: x.c.id })} className={LINK}>{x.margin == null && !x.cost ? '-' : won2(x.cost)}</Link>}</td>
             <td className={`${td}${(x.margin ?? 0) < 0 ? ' font-semibold text-red-400' : ''}`} title={x.c.source === 'sheet' ? '지급 연결 전(시트 계약)' : won(x.margin)}>
-              {x.margin == null ? '-' : won2(x.margin)}
-              <span className="block text-xs text-neutral-500">{x.c.source !== 'sheet' && x.supply != null && x.margin == null ? '지급 연결 없음' : pct(x.rate)}</span>
+              {/* 마진이 없으면 「-」 한 줄 위에 사유를 또 쌓지 않고 사유만 한 줄(인혁 261215: 행 높이가 들쭉날쭉) */}
+              {x.margin != null ? <>{won2(x.margin)}<span className="block text-xs text-neutral-500">{pct(x.rate)}</span></> : x.c.source !== 'sheet' && x.supply != null ? <span className="text-xs text-neutral-500">지급 연결 없음</span> : '-'}
               <CostNote f={x.costFlag} />
             </td>
-            <td className={td}>{x.c.link ? <a href={x.c.link} target="_blank" className={LINK}>열기</a> : '-'}</td>
+            <td className={td}>{x.c.link ? <a href={x.c.link} target="_blank" className={LINK}>열기</a> : <span className="text-neutral-600">-</span>}</td>
           </tr>
         ))}
       </Table>
+      {/* 각주 열 줄이 표 높이를 깎아 7줄만 보이던 것(인혁 261215): 크리에이터 탭처럼 접음 */}
+      <details className="text-xs text-neutral-500">
+        <summary className="cursor-pointer select-none text-neutral-400 hover:text-neutral-200">칸 읽는 법</summary>
+        <div className="mt-1">
       <Notes items={[
         '입금 예정일: 아직 받지 않은 회차의 가장 이른 정산일입니다.',
         '지난 날수: 입금 예정일에서 오늘까지 지난 날수입니다.',
@@ -824,6 +828,8 @@ function Contracts({ model, rates, sel, q, f, s = '-day', o, st, today, board }:
         '기간은 계약일(없으면 시작일, 첫 입금일)로 고르고, 현금 기준, 계약일 기준 선택과 무관합니다.',
         FX_NOTE,
       ]} />
+        </div>
+      </details>
     </div>
   )
 }
@@ -959,8 +965,8 @@ function Creators({ model, rates, all, contracts, ig, igError, today, sel, q, f,
         {rows.map((x) => (
           <tr key={x.key}>
             <td className={tdl}>
-              <Link href={q({ sel: x.key })} className={`block max-w-[11rem] truncate whitespace-nowrap ${LINK}`} title={x.name}>{x.name}</Link>
-              {igs.get(x.key)?.size ? <span className="block max-w-[11rem] truncate text-xs"><Insta urls={igs.get(x.key)} /></span> : null}
+              <Link href={q({ sel: x.key })} className={`block max-w-[11rem] truncate whitespace-nowrap min-[120rem]:max-w-[18rem] ${LINK}`} title={x.name}>{x.name}</Link>
+              {igs.get(x.key)?.size ? <span className="block max-w-[11rem] truncate text-xs min-[120rem]:max-w-[18rem]"><Insta urls={igs.get(x.key)} /></span> : null}
             </td>
             <td className={td}>{x.currencies.join(', ') || '-'}</td>
             <Money n={x.revenue} />
