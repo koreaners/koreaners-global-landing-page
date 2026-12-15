@@ -123,8 +123,7 @@ export function AdminLayoutClient({ children, role, editor, theme: initial = 'da
         </Suspense>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto px-4 py-8 sm:px-6 2xl:px-8">
-        {/* 칸 많은 표 화면(data-wide)은 1280px 상한을 풀어 큰 화면을 다 씀(인혁 261215 「안건, 크리에이터 너무 좁고」) */}
-        <div className="mx-auto max-w-7xl has-[[data-wide]]:max-w-none">{children}</div>
+        <div className="mx-auto max-w-7xl">{children}</div>
       </main>
     </div>
   )
