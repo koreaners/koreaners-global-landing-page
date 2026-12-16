@@ -1,6 +1,6 @@
 'use client'
 // 운영 리소스 한 표(인혁 261127, 261129 게이지와 리소스 예측 통합): 사람마다 지금 부담 막대와 주별 여유. 입력 줄(시작일, 필요 인원, 나눠 맡기)은 뺌(인혁 261129)
-// 칸 값은 상한 − 그 주에도 진행 중일 크리에이터 수. 기본 순서는 지금 부담 큰 순, 머리글 버튼으로 지금 여유 큰 순. 줄을 누르면 구성과 안건(여러 줄 동시)
+// 칸 값은 1인 기준(적정 캐파) − 그 주에도 진행 중일 크리에이터 수. 기본 순서는 지금 부담 큰 순, 머리글 버튼으로 지금 여유 큰 순. 줄을 누르면 구성과 안건(여러 줄 동시)
 // 지난 주 칸(인혁 261129): 주간 잡이 쌓은 기록이 「지금」 왼쪽에 붙고, 처음엔 「지금」이 고정 열 바로 오른쪽에 오게 스크롤. 마우스로 끌어 좌우로 넘김
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowDownUp, ChevronRight } from 'lucide-react'
@@ -16,8 +16,8 @@ export type HeatRow = { name: string; joined?: string | null; left?: string | nu
 type Fix = { id: string; label: string }
 type Tips = { owner: string; busy: string; now: string; move: string; week: string; late: string; fix: string }
 
-// 칸 색은 게이지와 같은 함수(colors.ts loadTone). 여유 f = 상한 − 반올림한 부담이라 부담 = cap − f
-const TONE = { red: 'bg-red-500/45 text-red-50', yellow: 'bg-amber-400/35 text-amber-50', green: 'bg-emerald-500/15 text-neutral-100' }
+// 칸 색은 게이지와 같은 함수(colors.ts loadTone). 여유 f = 기준 − 반올림한 부담이라 부담 = cap − f. 기준 초과(빨강)는 진하게(인혁 261216 「레드레드」)
+const TONE = { red: 'bg-red-500/75 font-semibold text-red-50', yellow: 'bg-amber-400/35 text-amber-50', green: 'bg-emerald-500/15 text-neutral-100' }
 const tone = (f: number, cap: number) => TONE[loadTone(cap - f, cap)]
 // 펼친 줄 배경: neutral-800 절반을 neutral-900 위에 섞은 불투명 색(고정 칸 아래로 끌린 칸이 비치지 않게). 밝은 테마도 같은 변수라 따라감
 const TINT = 'bg-[color-mix(in_oklab,var(--color-neutral-800)_50%,var(--color-neutral-900))]'
@@ -96,6 +96,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
   const flat = [...order(ops).map((r) => r.name), '', ...(tb.length ? ['', ...order(tb).map((r) => r.name)] : []), ...(rest.length ? ['', ...order(rest).map((r) => r.name)] : []), ...(gone.length ? ['', ...order(gone).map((r) => r.name)] : [])]
   // 한 줄: 담당(펼침 화살표) | 지금 부담 | 지난 주, 지금, 주별 여유 칸 | 손볼 것 꼬리표. 누르면(Enter, Space는 이름 버튼) 아래에 구성과 안건
   const line = (muted: boolean) => (r: HeatRow) => {
+    const hot = r.b != null && r.b > cap ? 'font-semibold text-red-400' : '' // 기준 초과한 사람 이름도 빨강
     const can = r.body != null // 옛 파일(안건 목록 없음)은 펼침 없음: 커서, 화살표, 버튼(포커스) 모두 뺌
     const on = can && open.has(r.name)
     // 펼침은 고정 칸(이름, 지금 부담)만: 주별 칸, 손볼 것 칸은 끌기, 선택 자리라 눌러도 안 펼침(261129). 펼친 줄과 펼침 영역은 같은 배경
@@ -110,9 +111,9 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
             {can ? (
               <button type="button" aria-expanded={on} className={`${dim} flex w-full min-w-0 items-center gap-1 rounded text-left outline-none focus-visible:ring-1 focus-visible:ring-neutral-500`}>
                 <ChevronRight aria-hidden className={`size-3 shrink-0 text-neutral-500 transition-transform ${on ? 'rotate-90' : ''}`} />
-                <span className="truncate" title={r.name}>{r.name}</span>
+                <span className={`truncate ${hot}`} title={r.name}>{r.name}</span>
               </button>
-            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className="truncate" title={r.name}>{r.name}</span></span>}
+            ) : <span className={`${dim} flex min-w-0 items-center gap-1`}><span aria-hidden className="size-3 shrink-0" /><span className={`truncate ${hot}`} title={r.name}>{r.name}</span></span>}
           </td>
           <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className={`${dim} flex items-center gap-2`}>{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
