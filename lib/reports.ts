@@ -1,4 +1,4 @@
-import type { DealK } from './finance/model'
+import type { BandInputs, DealK } from './finance/model'
 // 경영진 보고서 비공개 버킷. 정책은 supabase/migrations 의 admin_reports 마이그레이션
 export const REPORTS_BUCKET = 'admin-reports'
 
@@ -91,7 +91,8 @@ export type FunnelTrend = {
   // deal 은 안건별 하한 식의 상수(brain deal_lines, 261216 2차 뒤). 없으면 견적 계산기가 빈 화면
   // small 은 300만 미만 1인, 다인 손익분기(표시만, 하한과 목표는 300만 미만 줄 그대로). share 는 건수 비중
   band_lines?: { n: number; be: number[]; floor: number[]; goal: number[]; be_all: number; now: number | null; deal?: DealK
-    small?: { rows: { label: string; share: number; heads: number; price: number; be: number }[]; total: number } } | null
+    small?: { rows: { label: string; share: number; heads: number; price: number; be: number }[]; total: number }
+    inputs?: BandInputs } | null // inputs: 마진 시뮬레이터 입력 원값(item 121, 어드민 전용 화면만 씀)
   // 10/29 이후: 리포트 주 끝에서 거슬러 월~일 13주. 송금은 그 주 일요일 시점 값, leads 는 Lead Status 읽기 실패면 null
   weeks?: {
     start: string[]
