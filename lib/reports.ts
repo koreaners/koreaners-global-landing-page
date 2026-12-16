@@ -1,3 +1,4 @@
+import type { DealK } from './finance/model'
 // 경영진 보고서 비공개 버킷. 정책은 supabase/migrations 의 admin_reports 마이그레이션
 export const REPORTS_BUCKET = 'admin-reports'
 
@@ -85,6 +86,10 @@ export type FunnelTrend = {
   people?: People | null
   // 261214 이후: 이 달 목표 사슬(brain goals, 그 달 1일 운영 인원 × 1인 30석, 고정 입력). 매출 바텀업 맨 위 줄과 하이라키 안건 수 목표가 같은 값
   goal?: { month: string; n: number; seats: number; deals: number; sales: number; cm: number; op: number; new: number } | null
+  // 261216 이후: 구간 세 선(brain band_lines, 손으로 정한 운영 인원 기준). be, floor, goal 은 300만 미만부터 네 구간 정수 %, be_all 은 목표 매출 기준 전사 손익분기 %,
+  // now 는 같은 고정비 ÷ 지금 매출(계약 단위 3개월 평균) %. now 는 표시만, 선은 움직이지 않음
+  // deal 은 안건별 하한 식의 상수(brain deal_lines, 261216 2차 뒤). 없으면 견적 계산기가 빈 화면
+  band_lines?: { n: number; be: number[]; floor: number[]; goal: number[]; be_all: number; now: number | null; deal?: DealK } | null
   // 10/29 이후: 리포트 주 끝에서 거슬러 월~일 13주. 송금은 그 주 일요일 시점 값, leads 는 Lead Status 읽기 실패면 null
   weeks?: {
     start: string[]

@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
-import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, TrendingUp, Target, Banknote, Clock, HandCoins, Sun, Moon } from 'lucide-react'
+import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, TrendingUp, Target, Banknote, Calculator, Clock, HandCoins, Sun, Moon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { gate, pinnedTab } from '@/lib/admin-gate'
@@ -12,7 +12,7 @@ import { gate, pinnedTab } from '@/lib/admin-gate'
 type Item = readonly [string, string, LucideIcon]
 const NAV: readonly (readonly [string, readonly Item[]])[] = [
   ['경영', [['summary', '개요', LayoutDashboard], ['funnel', '하이라키', TrendingUp], ['teams', '팀별 관리지표', Target]]],
-  ['재무', [['calendar', '자금 캘린더', CalendarDays], ['/admin/payouts', '정산 마스터', Banknote]]],
+  ['재무', [['calendar', '자금 캘린더', CalendarDays], ['/admin/payouts', '정산 마스터', Banknote], ['/admin/quote', '견적 계산기', Calculator]]],
   ['운영', [['contracts', '안건', Briefcase], ['creators', '크리에이터', Users], ['owners', '캐파와 담당', UserCog]]],
   ['인사', [['/admin/attendance', '근태', Clock]]],
 ]

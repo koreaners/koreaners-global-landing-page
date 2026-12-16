@@ -183,7 +183,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       </div>
 
       {tab === 'summary' && all && <Overview model={model} prior={prior} isThin={isThin} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
-      {tab === 'summary' && <BandMargin model={model} isThin={isThin} gap25={year == null || year < 2026} period={year == null ? '전체 기간' : `${year}년${month ? ` ${month}월` : ''}`} />}
+      {tab === 'summary' && <BandMargin model={model} lines={trend?.band_lines ?? null} isThin={isThin} gap25={year == null || year < 2026} period={year == null ? '전체 기간' : `${year}년${month ? ` ${month}월` : ''}`} />}
       {tab === 'summary' && <BandShare src={data} rates={rates} today={today} isThin={isThin} />}
       {(tab === 'owners' || tab === 'contracts' || tab === 'receivables') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.recurError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">정기지출 항목 DB를 읽지 못해 임대료 같은 정기 운영비를 결제일 대신 석 달 중앙값으로만 추정합니다: {data.recurError}</p>}
@@ -1151,14 +1151,17 @@ function BandShare({ src, rates, today, isThin }: { src: Pick<FinanceData, 'cont
 
 const BAND_MARGIN_HINT = `${CONFIRMED_HINT}
 구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.
-하한: 미달이면 결재입니다. 300만 미만 34%는 바닥이라 그 아래는 받지 않습니다. 하이라키 「구간별 최소 마진 미달 안건」과 같은 값입니다.
-목표: 구간 운영 인건비 비중 + 공통 몫 36.5%로, 가중하면 44%(영업이익 매출의 10%)입니다.
+손익분기: 구간에 나눈 고정비 ÷ 구간 매출(영업이익 0). 운영, 영업, 경영지원, 나머지 고정비를 각각의 기준으로 구간에 나눕니다.
+하한: 미달이면 결재입니다. 하이라키 「구간별 최소 마진 미달 안건」, 봇 섭외 예산과 같은 식입니다.
+목표: 영업이익 목표를 맞추는 마진입니다.
+지금 매출 기준 손익분기: 같은 고정비 ÷ 지금 매출입니다. 참고로만 보여 주고 선은 움직이지 않습니다.
 표본: 원가 확정 계약이 10건 미만인 구간은 「표본 n건, 참고」로 표시합니다. 마진율은 그 구간 계약만으로 셉니다.
-출처: 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」(12/4).`
+선 값과 계산 방식: 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」. 화면 값은 주간 리포트에서 읽습니다.`
 
-/** 구간별 마진율과 하한, 목표(인혁 261207): 개요 마진 타일과 같은 원가 확정 계약(confirmedMargin)을 공급가 구간(MARGIN_BANDS)으로 나눔 */
-function BandMargin({ model, isThin, gap25, period }: { model: Model; isThin: (month: string) => boolean; gap25: boolean; period: string }) {
-  const rows = MARGIN_BANDS.map((b) => ({ ...b, m: confirmedMargin(model.contracts.filter((x) => x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi)), isThin) }))
+/** 구간별 마진율과 하한, 목표(인혁 261207): 개요 마진 타일과 같은 원가 확정 계약(confirmedMargin)을 공급가 구간(MARGIN_BANDS)으로 나눔.
+ *  선(손익분기, 하한, 목표)은 brain 추이 파일 band_lines 에서만(공개 레포라 예비값 없음), 없으면 선 없이 마진율만 */
+function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lines: FunnelTrend['band_lines']; isThin: (month: string) => boolean; gap25: boolean; period: string }) {
+  const rows = MARGIN_BANDS.map((b, i) => ({ ...b, floor: lines ? lines.floor[i] / 100 : null, goal: lines ? lines.goal[i] / 100 : null, be: lines ? lines.be[i] / 100 : null, m: confirmedMargin(model.contracts.filter((x) => x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi)), isThin) }))
   const n = rows.reduce((a, r) => a + r.m.n, 0)
   if (!n) return null
   const top = Math.max(0.6, ...rows.map((r) => r.m.rate ?? 0))
@@ -1167,24 +1170,25 @@ function BandMargin({ model, isThin, gap25, period }: { model: Model; isThin: (m
     <Panel id="band-margin" title={<span className="inline-flex items-center gap-1">구간별 마진율과 목표<Info text={BAND_MARGIN_HINT} /></span>} sub={`${period} 원가 확정 계약 ${cnt(n)}건, 계약일 기준${gap25 ? '. 2025년 지급은 소급 등록 중이라 표본이 작습니다' : ''}`}>
       <div className="space-y-3">
         {rows.map((r, i) => {
-          const v = r.m.rate, gap = v == null ? null : r.goal - v
+          const v = r.m.rate, gap = v == null || r.goal == null ? null : r.goal - v
           return (
             <div key={r.lo} className="grid grid-cols-[1fr_auto] items-center gap-3 text-xs sm:grid-cols-[8rem_1fr_9rem_7rem]">
               <span className="text-neutral-400">{r.label} {r.m.n < 10 ? <span className="block text-neutral-600">표본 {cnt(r.m.n)}건, 참고</span> : <span className="text-neutral-600">{cnt(r.m.n)}건</span>}</span>
               <span className="relative h-3 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2">
                 {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
-                <i className="absolute -top-1 h-5 w-px bg-red-400" style={{ left: at(r.floor) }} title={`하한 ${pct(r.floor)}`} />
-                <i className="absolute -top-1 h-5 w-0.5 bg-neutral-100" style={{ left: at(r.goal) }} title={`목표 ${pct(r.goal)}`} />
+                {r.floor != null && <i className="absolute -top-1 h-5 w-px bg-red-400" style={{ left: at(r.floor) }} title={`하한 ${pct(r.floor)}`} />}
+                {r.goal != null && <i className="absolute -top-1 h-5 w-0.5 bg-neutral-100" style={{ left: at(r.goal) }} title={`목표 ${pct(r.goal)}`} />}
               </span>
-              <span className="whitespace-nowrap text-neutral-500 max-sm:order-last max-sm:col-span-2">하한 {Math.round(r.floor * 100)}%, 목표 {Math.round(r.goal * 100)}%</span>
+              <span className="whitespace-nowrap text-neutral-500 max-sm:order-last max-sm:col-span-2">{r.floor != null && r.goal != null ? <>{r.be != null && <>손익분기 {Math.round(r.be * 100)}%, </>}하한 {Math.round(r.floor * 100)}%, 목표 {Math.round(r.goal * 100)}%</> : '선 상수가 아직 없습니다'}</span>
               <span className="whitespace-nowrap text-right tabular-nums">
-                <span className={v != null && v < r.floor ? 'text-red-400' : 'text-neutral-200'}>{pct(v)}</span>
+                <span className={v != null && r.floor != null && v < r.floor ? 'text-red-400' : 'text-neutral-200'}>{pct(v)}</span>
                 <span className="ml-1.5 text-neutral-500">{gap == null ? '' : gap > 0 ? `−${(gap * 100).toFixed(1)}%p` : '달성'}</span>
               </span>
             </div>
           )
         })}
         <p className="text-xs text-neutral-500 sm:pl-[8.75rem]"><i className="mr-1 inline-block h-2.5 w-px bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 오른쪽 %p는 목표까지 모자란 몫</p>
+        {lines && <p className="text-xs text-neutral-500 sm:pl-[8.75rem]">전사 손익분기: 목표 매출 기준 <span className="tabular-nums text-neutral-200">{lines.be_all}%</span>(운영 {lines.n}명){lines.now != null && <>, 지금 매출 기준 <span className="tabular-nums text-neutral-200">{lines.now}%</span>(참고, 선은 그대로)</>}</p>}
       </div>
     </Panel>
   )

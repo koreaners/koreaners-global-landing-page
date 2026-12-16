@@ -578,14 +578,50 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
 /** 월 최대 매출 역산: 동시 상한 cap 명이 운영 기간(rotateOf, 구간 인원 가중)마다 한 번 비니 월 cap ÷ 운영 기간 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
 // 300만 원 미만 계약 비중 목표 35%(인혁 261130 18:45 결정, brain-weekly 목표와 같은 값)를 반영한 구간별 안건 비중. 나머지는 볼트 261130 역산 문서의 제안 비중
 export const TARGET_MIX = [0.35, 0.37, 0.22, 0.06]
-// 구간별 마진 하한, 목표(인혁 261204, 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」). 하한은 brain agenda/weekly.py MARGIN_FLOOR,
-// 정산 람다 rules.MARGIN_FLOOR 와 같은 값이라 바꾸면 세 곳 함께. 3천만 이상은 표본이 적어도 따로 둠(인혁 261213), 화면에서 「참고」 표시
+// 공급가 구간 이름표. 구간별 손익분기, 하한, 목표 값은 이 레포에 두지 않고 brain 주간 잡 추이 파일 band_lines 에서만 읽음(공개 레포). 3천만 이상은 표본이 적어도 따로 둠(인혁 261213), 화면에서 「참고」 표시
 export const MARGIN_BANDS = [
-  { label: '300만 미만', lo: 0, hi: 3_000_000, floor: 0.34, goal: 0.44 },
-  { label: '300만~1천만', lo: 3_000_000, hi: 10_000_000, floor: 0.4, goal: 0.48 },
-  { label: '1천만~3천만', lo: 10_000_000, hi: 30_000_000, floor: 0.4, goal: 0.43 },
-  { label: '3천만 이상', lo: 30_000_000, hi: null, floor: 0.4, goal: 0.44 },
+  { label: '300만 미만', lo: 0, hi: 3_000_000 },
+  { label: '300만~1천만', lo: 3_000_000, hi: 10_000_000 },
+  { label: '1천만~3천만', lo: 10_000_000, hi: 30_000_000 },
+  { label: '3천만 이상', lo: 30_000_000, hi: null },
 ] as const
+// 안건별 하한(인혁 261216): 300만 이상은 안건 하나의 손익분기, 하한, 목표를 계산. 식은 brain deal_lines 와 같고 상수는 추이 파일 band_lines.deal 에서만 읽음(이 레포에 상수를 두지 않음).
+// share 는 하한 쪽, share_goal 은 목표 쪽 300만 미만 분담. floor_add, goal_add 는 손익분기에 더하는 몫
+export type DealK = { other: number; share: number; share_goal: number; floor_add: number; goal_add: number; seat: number; sales: number; mgmt: number; w: number[]; rot: number[]; small: number[]; unit: number }
+export type DealLine = { band: number; be: number | null; floor: number; goal: number; months: number | null; avg: boolean }
+const bandOf = (supply: number) => BANDS.filter((lo) => supply >= lo).length - 1
+const up = (x: number) => Math.ceil(Math.round(100 * x * 1e6) / 1e6) // 1%p 올림(부동소수 꼬리 버림, brain 과 같음)
+
+/** 공급가 supply, 인원 people, 운영 기간 months(없으면 구간 평균) → 구간과 손익분기, 하한, 목표(정수 %). 300만 미만은 small(바닥, 가격표) 그대로 */
+export function dealLine(k: DealK, supply: number, people: number, months?: number | null): DealLine {
+  const band = bandOf(supply)
+  if (band < 1) return { band, be: null, floor: k.small[0], goal: k.small[1], months: null, avg: false }
+  const avg = !(months && months > 0)
+  const m = avg ? k.rot[band] : months!
+  const be = k.other + (k.seat * people * m + k.sales * k.w[band] + k.mgmt) / supply
+  return { band, be: up(be), floor: up(be + k.floor_add + k.share), goal: up(be + k.goal_add + k.share_goal), months: m, avg }
+}
+
+/** 예상 섭외비 cost 로 낼 최소 공급가(1,000원 단위): 공급가 × (1 − 선) ≥ cost, 300만 미만은 공급가 ≥ 인원 × 1인 기준(k.unit)도. 구간 안에서 공급가 × (1 − 선)은 공급가가 클수록 커져(선은 올림이라도 내려가기만 함)
+ * 구간마다 이분 탐색하고 가장 작은 값. 어느 구간에서도 못 내면(선이 100% 이상) null */
+export function minSupply(k: DealK, cost: number, people: number, months: number | null | undefined, line: 'floor' | 'goal'): number | null {
+  const ok = (s: number) => s * (1 - dealLine(k, s, people, months)[line] / 100) >= cost && (s >= BANDS[1] || s >= people * k.unit)
+  for (let i = 0; i < BANDS.length; i++) {
+    const end = (BANDS[i + 1] ?? Infinity) - 1000
+    let lo = BANDS[i] / 1000, hi = lo
+    for (let step = 1; hi * 1000 <= end && !ok(hi * 1000) && hi < 1e9; step *= 2) hi = lo + step
+    hi = Math.min(hi, Math.floor(end / 1000))
+    if (hi * 1000 > end || !ok(hi * 1000)) continue
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (ok(mid * 1000)) hi = mid
+      else lo = mid + 1
+    }
+    return lo * 1000 // 아래 구간부터 보므로 처음 찾은 값이 가장 작음
+  }
+  return null
+}
+
 /** 구간 실적을 안건 비중 mix 로 다시 맞춘 값. 구간마다 건당 인원, 공급가, 공헌이익은 그대로 두고 건수만 mix × 전체 건수로 늘이거나 줄임 */
 export function atMix(bands: Band[], mix: number[]): Band[] {
   const total = bands.reduce((a, b) => a + b.n, 0)
