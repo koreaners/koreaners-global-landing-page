@@ -1,4 +1,5 @@
-import { readTrend } from '../finance/funnel-trend'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { REPORTS_BUCKET, type FunnelTrend } from '@/lib/reports'
 import { CleanForm } from '../finance/auto-form'
 import { Notes, Panel, Tile, won, won2 } from '../finance/ui'
 import { adminRole } from '@/lib/supabase/role'
@@ -8,6 +9,14 @@ import { BANDS, bandOf, dealLine, MARGIN_BANDS, minSupply, type DealK } from '@/
 // 역할(결정 5): admin 은 안건 손익분기와 고정비 반영 적자 표시까지, creator_finance(영업, PM)는 구간 기준 견적과 최저가만. 안건 식 상수(band_lines.deal)는 admin 화면에서만 씀
 // 들어오는 역할은 proxy gate(lib/admin-gate.ts): admin, creator_finance
 export const dynamic = 'force-dynamic'
+
+// 구간 선은 band-lines.json(추이 파일 band_lines 사본, 같은 주간 잡이 올림)에서. 버킷 읽기 정책은 admin, exec 만이라 creator_finance 도 읽게 서버에서 서비스 키로 읽음.
+// 서버 컴포넌트라 브라우저로는 렌더한 값만 감(PM 화면엔 안건 식 값 없음)
+async function readLines(): Promise<FunnelTrend['band_lines'] | null> {
+  const { data, error } = await createAdminClient().storage.from(REPORTS_BUCKET).download('band-lines.json')
+  if (error) console.error('band-lines 읽기 실패', error.message)
+  return data ? (JSON.parse(await data.text()).band_lines ?? null) : null
+}
 
 // s 공급가, c 예상 섭외비, n 인원, m 운영 기간(월, 어드민만)
 type Search = { s?: string; c?: string; n?: string; m?: string }
@@ -23,8 +32,7 @@ const input = 'w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 p
 export default async function QuotePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search
   const admin = (await adminRole()) === 'admin'
-  const trend = await readTrend().catch(() => null)
-  const L = trend?.band_lines
+  const L = await readLines().catch(() => null)
   const k: DealK | undefined = L?.deal
   const raw = { s: parse(sp.s), c: parse(sp.c), n: parse(sp.n), m: admin ? parse(sp.m, true) : null }
   const bad = ([['s', '공급가'], ['c', '예상 섭외비'], ['n', '인원'], ['m', '운영 기간']] as const)
