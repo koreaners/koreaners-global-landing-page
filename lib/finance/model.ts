@@ -589,7 +589,7 @@ export const MARGIN_BANDS = [
 // share 는 하한 쪽, share_goal 은 목표 쪽 300만 미만 분담. floor_add, goal_add 는 손익분기에 더하는 몫
 export type DealK = { other: number; share: number; share_goal: number; floor_add: number; goal_add: number; seat: number; sales: number; mgmt: number; w: number[]; rot: number[]; small: number[]; unit: number }
 export type DealLine = { band: number; be: number | null; floor: number; goal: number; months: number | null; avg: boolean }
-const bandOf = (supply: number) => BANDS.filter((lo) => supply >= lo).length - 1
+export const bandOf = (supply: number) => BANDS.filter((lo) => supply >= lo).length - 1
 const up = (x: number) => Math.ceil(Math.round(100 * x * 1e6) / 1e6) // 1%p 올림(부동소수 꼬리 버림, brain 과 같음)
 
 /** 공급가 supply, 인원 people, 운영 기간 months(없으면 구간 평균) → 구간과 손익분기, 하한, 목표(정수 %). 300만 미만은 small(바닥, 가격표) 그대로 */
@@ -602,10 +602,11 @@ export function dealLine(k: DealK, supply: number, people: number, months?: numb
   return { band, be: up(be), floor: up(be + k.floor_add + k.share), goal: up(be + k.goal_add + k.share_goal), months: m, avg }
 }
 
-/** 예상 섭외비 cost 로 낼 최소 공급가(1,000원 단위): 공급가 × (1 − 선) ≥ cost, 300만 미만은 공급가 ≥ 인원 × 1인 기준(k.unit)도. 구간 안에서 공급가 × (1 − 선)은 공급가가 클수록 커져(선은 올림이라도 내려가기만 함)
+/** 예상 섭외비 cost 로 낼 최소 공급가(1,000원 단위): 공급가 × (1 − lineAt(공급가)%) ≥ cost, 300만 미만은 공급가 ≥ 인원 × 1인 기준(unit)도.
+ * lineAt 은 구간 선(band_lines.floor/goal, 결재선, 인혁 261216 결정 2) 또는 안건 선. 구간 안에서 공급가 × (1 − 선)은 공급가가 클수록 커져(선은 내려가기만 함)
  * 구간마다 이분 탐색하고 가장 작은 값. 어느 구간에서도 못 내면(선이 100% 이상) null */
-export function minSupply(k: DealK, cost: number, people: number, months: number | null | undefined, line: 'floor' | 'goal'): number | null {
-  const ok = (s: number) => s * (1 - dealLine(k, s, people, months)[line] / 100) >= cost && (s >= BANDS[1] || s >= people * k.unit)
+export function minSupply(lineAt: (supply: number) => number, cost: number, people: number, unit: number): number | null {
+  const ok = (s: number) => s * (1 - lineAt(s) / 100) >= cost && (s >= BANDS[1] || s >= people * unit)
   for (let i = 0; i < BANDS.length; i++) {
     const end = (BANDS[i + 1] ?? Infinity) - 1000
     let lo = BANDS[i] / 1000, hi = lo

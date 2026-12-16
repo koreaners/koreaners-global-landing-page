@@ -6,6 +6,9 @@
 export const PINNED: Record<string, string> = { receivables: 'receivables', creator_finance: 'creators' }
 export const pinnedTab = (role: string | undefined) => (role && Object.hasOwn(PINNED, role) ? PINNED[role] : null)
 
+/** 탭 고정 역할이 재무 탭 밖에서 더 들어가는 페이지. creator_finance(영업, PM)는 견적 계산기(인혁 261216 결정 5: 화면은 구간 기준 견적과 최저가만, 페이지가 역할로 가림) */
+export const EXTRA: Record<string, string[]> = { creator_finance: ['/admin/quote'] }
+
 /** 역할별 첫 화면. 여기 없는 역할(미설정 포함)은 어드민에 못 들어옴 */
 export const HOME: Record<string, string> = {
   admin: '/admin',
@@ -20,6 +23,6 @@ export function gate(role: string | undefined, pathname: string, attendanceEdito
     const ok = pathname.startsWith('/admin/finance') || (attendanceEditor && pathname.startsWith('/admin/attendance'))
     return ok ? null : HOME.exec
   }
-  if (pinnedTab(role)) return pathname === '/admin/finance' ? null : HOME[role!]
+  if (pinnedTab(role)) return pathname === '/admin/finance' || (EXTRA[role!] ?? []).includes(pathname) ? null : HOME[role!]
   return '/admin/login?denied=1'
 }
