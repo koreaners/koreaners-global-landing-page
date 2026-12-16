@@ -89,7 +89,9 @@ export type FunnelTrend = {
   // 261216 이후: 구간 세 선(brain band_lines, 손으로 정한 운영 인원 기준). be, floor, goal 은 300만 미만부터 네 구간 정수 %, be_all 은 목표 매출 기준 전사 손익분기 %,
   // now 는 같은 고정비 ÷ 지금 매출(계약 단위 3개월 평균) %. now 는 표시만, 선은 움직이지 않음
   // deal 은 안건별 하한 식의 상수(brain deal_lines, 261216 2차 뒤). 없으면 견적 계산기가 빈 화면
-  band_lines?: { n: number; be: number[]; floor: number[]; goal: number[]; be_all: number; now: number | null; deal?: DealK } | null
+  // small 은 300만 미만 1인, 다인 손익분기(표시만, 하한과 목표는 300만 미만 줄 그대로). share 는 건수 비중
+  band_lines?: { n: number; be: number[]; floor: number[]; goal: number[]; be_all: number; now: number | null; deal?: DealK
+    small?: { rows: { label: string; share: number; heads: number; price: number; be: number }[]; total: number } } | null
   // 10/29 이후: 리포트 주 끝에서 거슬러 월~일 13주. 송금은 그 주 일요일 시점 값, leads 는 Lead Status 읽기 실패면 null
   weeks?: {
     start: string[]

@@ -1172,7 +1172,8 @@ function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lin
         {rows.map((r, i) => {
           const v = r.m.rate, gap = v == null || r.goal == null ? null : r.goal - v
           return (
-            <div key={r.lo} className="grid grid-cols-[1fr_auto] items-center gap-3 text-xs sm:grid-cols-[8rem_1fr_9rem_7rem]">
+            <Fragment key={r.lo}>
+            <div className="grid grid-cols-[1fr_auto] items-center gap-3 text-xs sm:grid-cols-[8rem_1fr_9rem_7rem]">
               <span className="text-neutral-400">{r.label} {r.m.n < 10 ? <span className="block text-neutral-600">표본 {cnt(r.m.n)}건, 참고</span> : <span className="text-neutral-600">{cnt(r.m.n)}건</span>}</span>
               <span className="relative h-3 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2">
                 {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
@@ -1185,6 +1186,16 @@ function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lin
                 <span className="ml-1.5 text-neutral-500">{gap == null ? '' : gap > 0 ? `−${(gap * 100).toFixed(1)}%p` : '달성'}</span>
               </span>
             </div>
+            {/* 첫 구간 아래 1인, 다인 손익분기(표시만, 하한과 목표는 위 줄 그대로) */}
+            {i === 0 && lines?.small?.rows.map((s) => (
+              <div key={s.label} className="-mt-2 grid grid-cols-[1fr_auto] gap-3 text-xs sm:grid-cols-[8rem_1fr_9rem_7rem]">
+                <span className="pl-3 text-neutral-500">{s.label} <span className="text-neutral-600">건수 {Math.round(s.share * 100)}%</span></span>
+                <span className="max-sm:hidden" />
+                <span className="whitespace-nowrap text-neutral-500">손익분기 {s.be}%</span>
+                <span />
+              </div>
+            ))}
+            </Fragment>
           )
         })}
         <p className="text-xs text-neutral-500 sm:pl-[8.75rem]"><i className="mr-1 inline-block h-2.5 w-px bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 오른쪽 %p는 목표까지 모자란 몫</p>
