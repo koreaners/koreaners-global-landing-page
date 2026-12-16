@@ -1261,6 +1261,15 @@ export function expenseItems(xs: Expense[], from: string, to: string): CalItem[]
 export const recurOpenItems = (xs: RecurringOpen[]): CalItem[] => xs.map((x) => fixedItem(x.date, 'opex', x.krw, 'late', `경영지원 지급 DB 미송금: ${x.title}`, `${x.name} 미송금`))
 /** 경영지원 지급 DB 체납 행(코리너스글로벌, 내용에 「체납」)과 납기일 있는 행(체납 아님), 둘 다 송금 요청이나 확인 필요, 원장 ID와 송금일 빈칸. payee: 거래처(기관), note: 비고, due: 납기일(체납 행은 null) */
 export type Arrears = { payee: string; title: string; krw: number; note: string; due?: string | null }
+/** 경영지원 지급 DB 행의 필요한 칸(source.ts가 노션 행에서 뽑음) */
+export type GaRow = { status: string; corp: string; title: string; ledgerId: string; sent: string | null; due: string | null; krw: number | null; payee: string; note: string }
+/** 체납, 세금 납기 후보: 코리너스글로벌, 상태 송금 요청이나 확인 필요(해당 없음, 보류, 송금 완료 등은 뺌), 원장 ID와 송금일 빈칸, 금액 있음. 내용에 「체납」이면 납기일 무시, 아니면 납기일 있어야 함 */
+export const arrearsRows = (rs: GaRow[]): Arrears[] => rs.flatMap((r) => {
+  const arr = r.title.includes('체납')
+  const due = arr ? null : r.due
+  return (arr || due) && r.corp === '코리너스글로벌' && ['송금 요청', '확인 필요'].includes(r.status) && !r.ledgerId && !r.sent && (r.krw ?? 0) > 0
+    ? [{ payee: r.payee, title: r.title, krw: r.krw!, note: r.note, due }] : []
+})
 /** 체납(인혁 261214): 납부일이 정해지지 않아 오늘 나가는 것으로(13주 선, 고정비 표 이번 달). 4대보험은 급여·4대보험, 세금은 세금, 그 밖(수도 등)은 뺌.
  * 비고의 「일부 납부: … N원」은 이미 낸 몫이라 뺌(카드로 낸 몫은 카드 대금에 들어감).
  * 세금 납기(인혁 261216): 체납 아닌 세금 행은 납기일에 나감(taxdue), 납기가 지났으면 체납처럼 오늘. 세금 아닌 납기 행(과태료 등)은 뺌. 비고에 「중복 의심」이면 dup */
@@ -1365,7 +1374,7 @@ export function cashOutlook(items: CalItem[], anchor: Anchor | null, today: stri
     const date = x.kind === 'out' && (x.state === 'late' || x.state === 'arrears') ? today : x.date
     if (x.kind === 'out' && x.state === 'late') { lateOut.n++; lateOut.krw += x.krw }
     else if (x.state === 'arrears') { arrears.n++; arrears.krw += x.krw }
-    else if (date <= after) continue
+    else if (date <= after && x.state !== 'taxdue') continue // 세금 납기 행은 미송금이 확실해 기준점 날짜와 같아도 넣음
     if (date > last) continue
     const v = x.kind === 'in' ? x.krw : -x.krw
     const both = x.kind === 'out' || x.state === 'done'
