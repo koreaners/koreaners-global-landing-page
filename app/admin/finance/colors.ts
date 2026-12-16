@@ -15,7 +15,8 @@ export const COLOR = {
   unsigned: 'var(--admin-unsigned)', // 봇 광고주 계약 서명 전(코드 없음)
 } as const
 
-// 로드 색(261129, 인혁 261204 「40 상한, 40 이상 빨강」): 게이지와 예측 표(주별 칸 포함)가 같이 씀. 반올림한 로드(빈 석 = 상한 − 이 값)가 적정 캐파(상한의 75%, 30/40석) 이상 노랑, 상한 이상 빨강
+// 적정 캐파 = 상한(brain LOAD_CAP)의 75%. 매출 바텀업은 적정과 상한 두 벌, 운영 캐파 표는 적정을 1인 기준으로 씀(인혁 261216 「30석 기준」)
 export const LOAD_OK = 0.75
 export const loadOk = (cap: number) => Math.round(cap * LOAD_OK)
-export const loadTone = (shown: number, cap: number) => (shown >= cap ? 'red' : shown >= loadOk(cap) ? 'yellow' : 'green')
+// 로드 색(인혁 261216 「30석 초과되면 레드」): 운영 캐파 게이지와 주별 칸이 같이 씀. base 는 1인 기준(적정 캐파). 반올림한 로드가 기준 초과 빨강, 꼭 기준이면 노랑(빈 석 0)
+export const loadTone = (shown: number, base: number) => (shown > base ? 'red' : shown === base ? 'yellow' : 'green')
