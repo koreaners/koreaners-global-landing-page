@@ -27,6 +27,8 @@ const parse = (v: string | undefined, dec = false): number | null | 'bad' => {
   return (dec ? /^\d+(\.\d+)?$/ : /^\d+$/).test(t) ? Number(t) : 'bad'
 }
 const pct = (x: number | null) => (x == null ? '-' : `${x}%`)
+// 라벨과 입력 칸 간격은 정산 마스터 카드(Tile)의 라벨, 값 간격(gap-3). space-y 는 라벨 글자(텍스트 노드)에 안 먹어 칸이 붙었음(인혁 261216)
+const field = 'flex flex-col gap-3 text-xs text-neutral-400'
 const input = 'w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm tabular-nums text-neutral-100 placeholder:text-neutral-600 focus:border-neutral-500 focus:outline-none'
 
 export default async function QuotePage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -73,10 +75,10 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
 
       <Panel title="안건 입력" sub="공급가나 예상 섭외비 중 하나는 꼭 넣습니다. 금액은 부가세 제외 원화">
         <CleanForm action="/admin/quote" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${admin ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
-          <label className="space-y-1 text-xs text-neutral-400">공급가(원)<input name="s" defaultValue={sp.s} inputMode="numeric" placeholder="예: 10,000,000" className={input} /></label>
-          <label className="space-y-1 text-xs text-neutral-400">예상 섭외비(원)<input name="c" defaultValue={sp.c} inputMode="numeric" placeholder="크리에이터, 외주 원가" className={input} /></label>
-          <label className="space-y-1 text-xs text-neutral-400">크리에이터 인원(명)<input name="n" defaultValue={sp.n} inputMode="numeric" placeholder="계약 인원" className={input} /></label>
-          {admin && <label className="space-y-1 text-xs text-neutral-400">운영 기간(개월)<input name="m" defaultValue={sp.m} inputMode="decimal" placeholder="비우면 구간 평균" className={input} /></label>}
+          <label className={field}>공급가(원)<input name="s" defaultValue={sp.s} inputMode="numeric" placeholder="예: 10,000,000" className={input} /></label>
+          <label className={field}>예상 섭외비(원)<input name="c" defaultValue={sp.c} inputMode="numeric" placeholder="크리에이터, 외주 원가" className={input} /></label>
+          <label className={field}>크리에이터 인원(명)<input name="n" defaultValue={sp.n} inputMode="numeric" placeholder="계약 인원" className={input} /></label>
+          {admin && <label className={field}>운영 기간(개월)<input name="m" defaultValue={sp.m} inputMode="decimal" placeholder="비우면 구간 평균" className={input} /></label>}
           <div className="flex items-end">
             <button type="submit" className="w-full rounded-md bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white">계산</button>
           </div>
@@ -91,17 +93,20 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
       )}
       {asked && heads != null && base != null && band != null && (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Tile label="구간" value={MARGIN_BANDS[band].label} full={MARGIN_BANDS[band].label} note={`${supply != null ? '입력 공급가' : '목표 견적'} ${won(base)} 기준`} />
-            <Tile label="하한 (결재선)" value={pct(floor)} full={pct(floor)} note={small ? '바닥, 이 아래는 결재' : '이 아래는 결재'} />
-            <Tile label="목표" value={pct(goal)} full={pct(goal)} note={small ? '가격표' : '영업이익 목표 마진'} />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Tile label="견적 (목표 마진)" value={quote != null ? won2(quote) : '-'} full={quote != null ? won(quote) : '-'}
-              note={cost == null ? '예상 섭외비를 넣으면 계산' : quote == null ? '산출 불가' : `섭외비 ${won(cost)} ÷ (1 − 목표)`} />
-            <Tile label="최저 견적 (하한)" value={lowest != null ? won2(lowest) : '-'} full={lowest != null ? won(lowest) : '-'}
-              note={cost == null ? '예상 섭외비를 넣으면 계산' : lowest == null ? '산출 불가' : `섭외비 ${won(cost)} ÷ (1 − 하한)${lowest < BANDS[1] ? `, 인원 × 1인 ${won2(k.unit)} 이상` : ''}. 이보다 낮으면 결재`} />
-            <Tile label="섭외 예산" value={won2(budget ?? 0)} full={won(budget)} note={`공급가 ${won(base)} × (1 − 하한 ${floor}%)`} />
+          <div className="space-y-3">
+            <p className="text-xs text-neutral-500">아래 여섯 칸은 인원과 무관한 구간 기준입니다(결재 카드와 같음). 인원은 300만 미만 1인 기준에만 씁니다{admin ? '. 인원에 따른 차이는 맨 아래 고정비 반영의 안건 손익분기에서 봅니다' : ''}.</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Tile label="구간" value={MARGIN_BANDS[band].label} full={MARGIN_BANDS[band].label} note={`${supply != null ? '입력 공급가' : '목표 견적'} ${won(base)} 기준`} />
+              <Tile label="하한 (결재선)" value={pct(floor)} full={pct(floor)} note={small ? '바닥, 이 아래는 결재' : '이 아래는 결재'} />
+              <Tile label="목표" value={pct(goal)} full={pct(goal)} note={small ? '가격표' : '영업이익 목표 마진'} />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Tile label="견적 (목표 마진)" value={quote != null ? won2(quote) : '-'} full={quote != null ? won(quote) : '-'}
+                note={cost == null ? '예상 섭외비를 넣으면 계산' : quote == null ? '산출 불가' : `섭외비 ${won(cost)} ÷ (1 − 목표)`} />
+              <Tile label="최저 견적 (하한)" value={lowest != null ? won2(lowest) : '-'} full={lowest != null ? won(lowest) : '-'}
+                note={cost == null ? '예상 섭외비를 넣으면 계산' : lowest == null ? '산출 불가' : `섭외비 ${won(cost)} ÷ (1 − 하한)${lowest < BANDS[1] ? `, 인원 × 1인 ${won2(k.unit)} 이상` : ''}. 이보다 낮으면 결재`} />
+              <Tile label="섭외 예산" value={won2(budget ?? 0)} full={won(budget)} note={`공급가 ${won(base)} × (1 − 하한 ${floor}%)`} />
+            </div>
           </div>
           {unitShort && (
             <p className="rounded-md border border-red-900 bg-red-950/40 px-3 py-2 text-sm text-red-200">공급가 {won(supply)}가 1인 기준(인원 {heads}명 × {won2(k.unit)} = {won(heads * k.unit)})보다 낮습니다.</p>
