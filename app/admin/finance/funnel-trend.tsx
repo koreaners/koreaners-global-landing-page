@@ -693,7 +693,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         {!teams && H(order[2])}
         {!teams && H(order[3])}
         {!teams && sga && (
-          <Panel id="c-other-fixed" title="판관비 (계정별)" rows={pickSel('기타 고정비')} note="월간파이낸스 정본 「월간손익(계정별)」 탭의 판관비 계정. 인건비는 임원, 직원 급여, 사내 프리랜서, 4대보험 회사분 소계. 인건비와 기간 합이 큰 세 계정 밖은 「그 밖」으로 묶음.정본 고정비와 범위가 조금 달라 신호등 기타 고정비(정본 고정비 − 인건비)와 합계가 다를 수 있음">
+          <Panel id="c-other-fixed" title="판관비 (계정별)" rows={pickSel('기타 고정비')} note="월간파이낸스 정본 「월간손익(계정별)」 탭의 판관비 계정. 인건비는 임원, 직원 급여, 사내 프리랜서, 4대보험 회사분 소계. 인건비와 기간 합이 큰 세 계정 밖은 「그 밖」으로 묶음. 정본 고정비와 범위가 조금 달라 신호등 기타 고정비(정본 고정비 − 인건비)와 합계가 다를 수 있음">
             <TrendChart unit="원" series={sga.series} data={pts(sga.point)} />
           </Panel>
         )}
