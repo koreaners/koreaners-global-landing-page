@@ -87,6 +87,9 @@ export function TrendChart({ data, series, unit, goal, goalName = '목표' }: { 
   const min = Math.min(0, ...data.flatMap((d) => series.map((s) => Number(d[s.key]) || 0))) // 자금 캘린더 순증감 선은 0 아래로 내려감
   const ticks = niceTicks(max, min)
   const lastOf = (s: TrendSeries) => !s.stack || series.filter((x) => x.stack === s.stack).at(-1) === s
+  // 툴팁 맨 아래 합계 줄(인혁 261216): 더해서 뜻이 있는 막대 여럿(%, 선 제외). 원은 툴팁 안에서 늘 만 단위(합계만 억으로 바뀌어 줄끼리 단위가 섞이지 않게, ui.tsx won2 와 같은 규칙)
+  const sumUp = unit !== '%' && series.length > 1 && series.every((s) => s.kind === 'bar')
+  const tip = (n: number) => (sumUp && unit === '원' && Math.abs(n) >= 1e4 ? `${n < 0 ? '−' : ''}${Math.round(Math.abs(n) / 1e4).toLocaleString('ko-KR')}만` : fmt(n))
   return (
     <div className="space-y-3">
       {(series.length > 1 || goal != null) && (
@@ -119,27 +122,31 @@ export function TrendChart({ data, series, unit, goal, goalName = '목표' }: { 
             {step && <Line dataKey="goal_line" type="step" stroke="var(--color-neutral-500)" strokeDasharray="4 4" strokeWidth={1} dot={false} activeDot={false} isAnimationActive={false} connectNulls />}
             <Tooltip
               cursor={{ fill: 'var(--admin-hover)' }}
-              content={({ active, payload, label }) =>
-                active && payload?.length ? (
+              content={({ active, payload, label }) => {
+                if (!active || !payload?.length) return null
+                const d = payload[0].payload as TrendPoint
+                const shown = series.filter((s) => d[s.key] != null)
+                return (
                   <div className="space-y-1 rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2">
-                    <p className="text-neutral-400">{(payload[0].payload as TrendPoint).title ?? label}</p>
-                    {series.map((s) => {
-                      const d = payload[0].payload as TrendPoint
-                      const v = d[s.key]
-                      if (v == null) return null
-                      return (
-                        <p key={s.key} className="flex items-center justify-between gap-6">
-                          <span className="flex items-center gap-1.5 text-neutral-400">
-                            <span className="h-0.5 w-3" style={{ background: s.color }} />
-                            {s.name}
-                          </span>
-                          <span className="font-medium tabular-nums text-neutral-50">{d[`${s.key}_t`] ?? fmt(Number(v))}</span>
-                        </p>
-                      )
-                    })}
+                    <p className="text-neutral-400">{d.title ?? label}</p>
+                    {shown.map((s) => (
+                      <p key={s.key} className="flex items-center justify-between gap-6">
+                        <span className="flex items-center gap-1.5 text-neutral-400">
+                          <span className="h-0.5 w-3" style={{ background: s.color }} />
+                          {s.name}
+                        </span>
+                        <span className="font-medium tabular-nums text-neutral-50">{d[`${s.key}_t`] ?? tip(Number(d[s.key]))}</span>
+                      </p>
+                    ))}
+                    {sumUp && shown.length > 0 && (
+                      <p className="flex items-center justify-between gap-6 border-t border-neutral-700 pt-1 font-semibold text-neutral-50">
+                        <span>합계</span>
+                        <span className="tabular-nums">{tip(shown.reduce((a, s) => a + Number(d[s.key]), 0))}</span>
+                      </p>
+                    )}
                   </div>
-                ) : null
-              }
+                )
+              }}
             />
             {series.map((s) =>
               s.kind === 'bar' ? (

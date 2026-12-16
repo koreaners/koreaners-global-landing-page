@@ -448,7 +448,7 @@ async function reports() {
 }
 
 // 월 축 점: 이번 달이 진행 중이면 툴팁 머리에 「(m/d까지)」
-// 판관비 계정별 쌓은 막대: 인건비, 기간 합이 큰 세 계정, 나머지는 「그 밖」 한 칸(툴팁에 계정별 금액, 큰 순)
+// 판관비 계정별 쌓은 막대: 인건비, 기간 합이 큰 세 계정, 나머지는 「그 밖」 한 칸(툴팁도 합친 금액 하나, 인혁 261216)
 function sgaChart(items: FunnelTrend['sga_items']) {
   if (!items) return null
   const sum = (v: (number | null)[]) => v.reduce<number>((a, x) => a + (x ?? 0), 0)
@@ -461,13 +461,10 @@ function sgaChart(items: FunnelTrend['sga_items']) {
     ...(etc.length ? [{ key: 'etc', name: `그 밖 ${etc.length}개 계정`, color: C3, kind: 'bar' as const, stack: 's' }] : []),
   ]
   const point = (i: number) => {
-    const o = etc.filter((k) => items[k][i]).sort((a, b) => (items[b][i] ?? 0) - (items[a][i] ?? 0))
-    const sum = o.reduce((a, k) => a + (items[k][i] ?? 0), 0)
-    const list = o.slice(0, 4).map((k) => `${k} ${won2(items[k][i]!)}`).join(', ') + (o.length > 4 ? ` 외 ${o.length - 4}개` : '')
+    const o = etc.filter((k) => items[k][i])
     return {
       ...Object.fromEntries(main.map((k, j) => [`s${j}`, items[k][i]])),
-      etc: main.some((k) => items[k][i] != null) || o.length ? sum : null,
-      etc_t: o.length ? `${won2(sum)} (${list})` : undefined,
+      etc: main.some((k) => items[k][i] != null) || o.length ? o.reduce((a, k) => a + (items[k][i] ?? 0), 0) : null,
     }
   }
   return { series, point }
@@ -680,7 +677,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
               { key: 'new', name: '신규 고객 첫 계약', color: C1, kind: 'bar', stack: 'd' },
               { key: 'repeat', name: '재계약', color: C2, kind: 'bar', stack: 'd' },
             ]}
-            data={pts((i) => ({ new: d.new[i], repeat: d.repeat[i], title: `${full(i)} 합계 ${d.new[i] + d.repeat[i]}건`, goal_line: d.goals?.[i] }))}
+            data={pts((i) => ({ new: d.new[i], repeat: d.repeat[i], goal_line: d.goals?.[i] }))}
           />
         </Panel>}
         {teams && d.repeat_amt && (
@@ -696,7 +693,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
         {!teams && H(order[2])}
         {!teams && H(order[3])}
         {!teams && sga && (
-          <Panel id="c-other-fixed" title="판관비 (계정별)" rows={pickSel('기타 고정비')} note="월간파이낸스 정본 「월간손익(계정별)」 탭의 판관비 계정. 인건비는 임원, 직원 급여, 사내 프리랜서, 4대보험 회사분 소계. 인건비와 기간 합이 큰 세 계정 밖은 「그 밖」으로 묶음(툴팁에 계정별 금액). 정본 고정비와 범위가 조금 달라 신호등 기타 고정비(정본 고정비 − 인건비)와 합계가 다를 수 있음">
+          <Panel id="c-other-fixed" title="판관비 (계정별)" rows={pickSel('기타 고정비')} note="월간파이낸스 정본 「월간손익(계정별)」 탭의 판관비 계정. 인건비는 임원, 직원 급여, 사내 프리랜서, 4대보험 회사분 소계. 인건비와 기간 합이 큰 세 계정 밖은 「그 밖」으로 묶음. 정본 고정비와 범위가 조금 달라 신호등 기타 고정비(정본 고정비 − 인건비)와 합계가 다를 수 있음">
             <TrendChart unit="원" series={sga.series} data={pts(sga.point)} />
           </Panel>
         )}
