@@ -591,6 +591,7 @@ export type DealK = { other: number; share: number; share_goal: number; floor_ad
 export type DealLine = { band: number; be: number | null; floor: number; goal: number; months: number | null; avg: boolean }
 export const bandOf = (supply: number) => BANDS.filter((lo) => supply >= lo).length - 1
 const up = (x: number) => Math.ceil(Math.round(100 * x * 1e6) / 1e6) // 1%p 올림(부동소수 꼬리 버림, brain 과 같음)
+const down = (x: number) => Math.floor(Math.round(100 * x * 1e6) / 1e6) // 하한만 1%p 내림(인혁 261216 22:55, brain 과 같음)
 
 /** 공급가 supply, 인원 people, 운영 기간 months(없으면 구간 평균) → 구간과 손익분기, 하한, 목표(정수 %). 300만 미만은 small(바닥, 가격표) 그대로 */
 export function dealLine(k: DealK, supply: number, people: number, months?: number | null): DealLine {
@@ -599,7 +600,7 @@ export function dealLine(k: DealK, supply: number, people: number, months?: numb
   const avg = !(months && months > 0)
   const m = avg ? k.rot[band] : months!
   const be = k.other + (k.seat * people * m + k.sales * k.w[band] + k.mgmt) / supply
-  return { band, be: up(be), floor: up(be + k.floor_add + k.share), goal: up(be + k.goal_add + k.share_goal), months: m, avg }
+  return { band, be: up(be), floor: down(be + k.floor_add + k.share), goal: up(be + k.goal_add + k.share_goal), months: m, avg }
 }
 
 // 마진 시뮬레이터(item 121, 어드민 전용): brain band_lines 를 같은 식으로 다시 계산. 입력 원값(사다리, 팀별 고정비, 300만 미만 분할)은 추이 파일 band_lines.inputs 에서만(공개 레포라 레포에 숫자 없음)
@@ -608,7 +609,7 @@ export type BandInputs = { seat_ok: number; mix: number[]; rot: number[]; hpd: n
 export type SimKnobs = { n: number; seatOk: number; salesX: number; mix: number[]; salesFixX: number; mgmtFixX: number; otherFixX: number; seat: number }
 export const simDefaults = (I: BandInputs, n: number): SimKnobs => ({ n, seatOk: I.seat_ok, salesX: 1, mix: [...I.mix], salesFixX: 1, mgmtFixX: 1, otherFixX: 1, seat: I.ops_pay / I.seat_ok })
 
-/** 구간 손익분기 = 구간에 나눈 고정비 ÷ 구간 매출(운영은 석, 영업은 건수 × 공수 가중, 경영지원은 건수, 나머지는 매출 비례). 하한, 목표 = 손익분기 + add, 1%p 올림.
+/** 구간 손익분기 = 구간에 나눈 고정비 ÷ 구간 매출(운영은 석, 영업은 건수 × 공수 가중, 경영지원은 건수, 나머지는 매출 비례). 하한, 목표 = 손익분기 + add, 하한은 1%p 내림, 목표는 올림.
  * 300만 미만은 small 고정, 모자라는 금액은 나머지 구간 매출로 나눠 얹음. 매출이 0인 구간은 null. 가중 목표, 영업이익은 brain goal_of 와 같은 반올림 */
 export function bandSim(I: BandInputs, k: SimKnobs) {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -624,8 +625,8 @@ export function bandSim(I: BandInputs, k: SimKnobs) {
   const be = fixed.map((f, i) => (rev[i] ? f / rev[i] : null))
   const rest = S - rev[0]
   const share = (add: number, keep: number) => (rev[0] && rest ? (rev[0] * (be[0]! + add - keep / 100)) / rest : 0)
-  const line = (add: number, keep: number) => [keep, ...[1, 2, 3].map((i) => (be[i] == null ? null : up(be[i]! + add + share(add, keep))))]
-  const floor = line(I.add[0], I.small[0]), goal = line(I.add[1], I.small[1])
+  const line = (add: number, keep: number, r = up) => [keep, ...[1, 2, 3].map((i) => (be[i] == null ? null : r(be[i]! + add + share(add, keep))))]
+  const floor = line(I.add[0], I.small[0], down), goal = line(I.add[1], I.small[1])
   const F = sum(fixed)
   const wavg = (xs: (number | null)[]) => Math.round((10 * sum(xs.map((x, i) => (x ?? 0) * rev[i]))) / S) / 10
   const wGoal = wavg(goal)
