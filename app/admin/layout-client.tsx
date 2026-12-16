@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
-import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, TrendingUp, Target, Banknote, Clock, HandCoins, Sun, Moon } from 'lucide-react'
+import { LogOut, ExternalLink, LayoutDashboard, CalendarDays, Briefcase, Users, UserCog, ListChecks, TrendingUp, Target, Banknote, Calculator, Clock, HandCoins, Sun, Moon } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { gate, pinnedTab } from '@/lib/admin-gate'
@@ -12,7 +12,7 @@ import { gate, pinnedTab } from '@/lib/admin-gate'
 type Item = readonly [string, string, LucideIcon]
 const NAV: readonly (readonly [string, readonly Item[]])[] = [
   ['경영', [['summary', '개요', LayoutDashboard], ['funnel', '하이라키', TrendingUp], ['teams', '팀별 관리지표', Target]]],
-  ['재무', [['calendar', '자금 캘린더', CalendarDays], ['/admin/payouts', '정산 마스터', Banknote]]],
+  ['재무', [['calendar', '자금 캘린더', CalendarDays], ['/admin/payouts', '정산 마스터', Banknote], ['/admin/quote', '견적 계산기', Calculator]]],
   ['운영', [['contracts', '안건', Briefcase], ['creators', '크리에이터', Users], ['owners', '캐파와 담당', UserCog]]],
   ['인사', [['/admin/attendance', '근태', Clock]]],
 ]
@@ -57,10 +57,11 @@ function Nav({ onSignOut, role, editor, theme, onTheme }: { onSignOut: () => voi
       {/* 탭 고정 역할(미수, 크리에이터)은 그 탭만 들어갈 수 있어 메뉴도 그것만 */}
       {pin ? (<>
         <p className="hidden px-3 pb-1 pt-2 text-xs text-neutral-600 md:block">{pin === 'receivables' ? '재무' : '운영'}</p>
-        <Link href={`/admin/finance?tab=${pin}`} className={item(true)}>
+        <Link href={`/admin/finance?tab=${pin}`} className={item(inFinance)}>
           {pin === 'receivables' ? <HandCoins className="h-4 w-4" /> : <Users className="h-4 w-4" />}
           {pin === 'receivables' ? '미수' : '크리에이터'}
         </Link>
+        {gate(role, '/admin/quote') === null && link(['/admin/quote', '견적 계산기', Calculator])}
       </>) : NAV.map(([name, items], i) => {
         // 역할로 들어갈 수 없는 페이지는 메뉴에서도 뺌(판정은 proxy와 같은 gate). 다 빠진 섹션은 이름표까지 안 그림
         const shown = items.filter(([k]) => !k.startsWith('/') || gate(role, k, editor) === null)
