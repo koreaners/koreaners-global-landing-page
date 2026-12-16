@@ -206,9 +206,13 @@ async function readRecurring(notion: Client) {
     const krw = num(p, '청구 금액') ?? 0
     return name && date && krw > 0 && ['송금 요청', '확인 필요'].includes(str(p, '상태')) && !str(p, '원장 ID') && !day(p, '송금일') ? [{ name, date, krw, title: str(p, '내용') }] : []
   })
-  // 체납(인혁 261214): 코리너스글로벌, 내용에 「체납」, 미송금(송금일이나 원장 ID가 생기면 빠짐). 분류와 일부 납부 빼기는 arrearsItems
-  const arrears: Arrears[] = ps.flatMap((p) => str(p, '내용').includes('체납') && str(p, '법인') === '코리너스글로벌' && ['송금 요청', '확인 필요'].includes(str(p, '상태')) && !str(p, '원장 ID') && !day(p, '송금일') && (num(p, '청구 금액') ?? 0) > 0
-    ? [{ payee: str(p, '거래처'), title: str(p, '내용'), krw: num(p, '청구 금액')!, note: str(p, '비고') }] : [])
+  // 체납(인혁 261214): 코리너스글로벌, 내용에 「체납」, 미송금(송금일이나 원장 ID가 생기면 빠짐). 세금 납기(인혁 261216): 체납 아니어도 납기일 있는 미송금 행. 분류와 일부 납부 빼기는 arrearsItems
+  const arrears: Arrears[] = ps.flatMap((p) => {
+    const arr = str(p, '내용').includes('체납')
+    const due = arr ? null : day(p, '납기일')
+    return (arr || due) && str(p, '법인') === '코리너스글로벌' && ['송금 요청', '확인 필요'].includes(str(p, '상태')) && !str(p, '원장 ID') && !day(p, '송금일') && (num(p, '청구 금액') ?? 0) > 0
+      ? [{ payee: str(p, '거래처'), title: str(p, '내용'), krw: num(p, '청구 금액')!, note: str(p, '비고'), due }] : []
+  })
   return { recurring, recurOpen, match, arrears }
 }
 
