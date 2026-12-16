@@ -602,6 +602,42 @@ export function dealLine(k: DealK, supply: number, people: number, months?: numb
   return { band, be: up(be), floor: up(be + k.floor_add + k.share), goal: up(be + k.goal_add + k.share_goal), months: m, avg }
 }
 
+// 마진 시뮬레이터(item 121, 어드민 전용): brain band_lines 를 같은 식으로 다시 계산. 입력 원값(사다리, 팀별 고정비, 300만 미만 분할)은 추이 파일 band_lines.inputs 에서만(공개 레포라 레포에 숫자 없음)
+export type BandInputs = { seat_ok: number; mix: number[]; rot: number[]; hpd: number[]; price: number[]; w: number[]; ops_pay: number; sales_fix: number; mgmt_fix: number; other_fix: number; small: number[]; add: number[]; split: { label: string; share: number; heads: number; price: number }[] }
+/** n 운영 인원, seatOk 1인 적정 석, salesX 건당 공급가 배수(건수는 사다리 그대로), mix 구간 안건 비중(합 1), *X 팀별 고정비 배수, seat 석 비용(원/석·월) */
+export type SimKnobs = { n: number; seatOk: number; salesX: number; mix: number[]; salesFixX: number; mgmtFixX: number; otherFixX: number; seat: number }
+export const simDefaults = (I: BandInputs, n: number): SimKnobs => ({ n, seatOk: I.seat_ok, salesX: 1, mix: [...I.mix], salesFixX: 1, mgmtFixX: 1, otherFixX: 1, seat: I.ops_pay / I.seat_ok })
+
+/** 구간 손익분기 = 구간에 나눈 고정비 ÷ 구간 매출(운영은 석, 영업은 건수 × 공수 가중, 경영지원은 건수, 나머지는 매출 비례). 하한, 목표 = 손익분기 + add, 1%p 올림.
+ * 300만 미만은 small 고정, 모자라는 금액은 나머지 구간 매출로 나눠 얹음. 매출이 0인 구간은 null. 가중 목표, 영업이익은 brain goal_of 와 같은 반올림 */
+export function bandSim(I: BandInputs, k: SimKnobs) {
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+  const pay = k.seat * I.seat_ok // 1인 인건비 = 석 비용 × 기준 적정 석: 적정 석을 바꿔도 운영 인건비 총액은 그대로
+  const d = (k.seatOk * k.n) / sum(k.mix.map((m, i) => m * I.hpd[i] * I.rot[i]))
+  const deals = k.mix.map((m) => d * m)
+  const rev = deals.map((x, i) => x * I.price[i] * k.salesX)
+  const seat = deals.map((x, i) => x * I.hpd[i] * I.rot[i])
+  const work = deals.map((x, i) => x * I.w[i])
+  const [S, ST, W] = [sum(rev), sum(seat), sum(work)]
+  const ops = pay * k.n, sales = I.sales_fix * k.salesFixX, mgmt = I.mgmt_fix * k.mgmtFixX, other = I.other_fix * k.otherFixX
+  const fixed = rev.map((r, i) => ops * seat[i] / ST + sales * work[i] / W + mgmt * deals[i] / d + other * r / S)
+  const be = fixed.map((f, i) => (rev[i] ? f / rev[i] : null))
+  const rest = S - rev[0]
+  const share = (add: number, keep: number) => (rev[0] && rest ? (rev[0] * (be[0]! + add - keep / 100)) / rest : 0)
+  const line = (add: number, keep: number) => [keep, ...[1, 2, 3].map((i) => (be[i] == null ? null : up(be[i]! + add + share(add, keep))))]
+  const floor = line(I.add[0], I.small[0]), goal = line(I.add[1], I.small[1])
+  const F = sum(fixed)
+  const wavg = (xs: (number | null)[]) => Math.round((10 * sum(xs.map((x, i) => (x ?? 0) * rev[i]))) / S) / 10
+  const wGoal = wavg(goal)
+  const op = Math.floor((S * wGoal / 100 - F) / 1e4) * 1e4
+  const small = I.split.map((s) => {
+    const p = s.price * k.salesX
+    return { label: s.label, share: s.share, be: up((other / S * p + pay / k.seatOk * s.heads * I.rot[0] + sales / W * I.w[0] + mgmt / d) / p) }
+  })
+  return { be: be.map((b) => (b == null ? null : up(b))), floor, goal, beAll: Math.round(1000 * F / S) / 10, fixed: F, sales: S, deals: d, seats: k.seatOk * k.n, revShare: rev.map((r) => r / S), wFloor: wavg(floor), wGoal, op, opRate: Math.round(1000 * op / S) / 10, small }
+}
+export type SimOut = ReturnType<typeof bandSim>
+
 /** 예상 섭외비 cost 로 낼 최소 공급가(1,000원 단위): 공급가 × (1 − lineAt(공급가)%) ≥ cost, 300만 미만은 공급가 ≥ 인원 × 1인 기준(unit)도.
  * lineAt 은 구간 선(band_lines.floor/goal, 결재선, 인혁 261216 결정 2) 또는 안건 선. 구간 안에서 공급가 × (1 − 선)은 공급가가 클수록 커져(선은 내려가기만 함)
  * 구간마다 이분 탐색하고 가장 작은 값. 어느 구간에서도 못 내면(선이 100% 이상) null */
