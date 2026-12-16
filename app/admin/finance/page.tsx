@@ -2148,26 +2148,28 @@ function Basis({ model, rates, basis, q }: { model: Model; rates: Rates; basis: 
 }
 
 const CAL_STATE: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-', paid: '-', plan: '-', recur: '-', expense: '-', arrears: '-' },
-  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)', paid: '고정비(은행 원장)', plan: '고정비 추정(석 달 중앙값)', recur: '정기지출(결제일)', expense: '개인지출 정산(승인 다음 달 10일)', arrears: '체납(납부일 미정)' },
+  in: { done: '입금됨', flight: '-', due: '입금 예정', wait: '-', late: '입금 예정일 지남', guess: '입금 예정(정산일 임의)', unsigned: '입금 예정(서명 전)', docs: '-', paid: '-', plan: '-', recur: '-', expense: '-', arrears: '-', taxdue: '-' },
+  out: { done: '송금 완료', flight: '송금 진행 중', due: '송금 가능(고객사 입금 완료)', wait: '고객사 입금 전', late: '출금 예정일 지남', guess: '고객사 입금 전(정산일 임의)', unsigned: '-', docs: '서류·계좌 대기(고객사 입금 완료)', paid: '고정비(은행 원장)', plan: '고정비 추정(석 달 중앙값)', recur: '정기지출(결제일)', expense: '개인지출 정산(승인 다음 달 10일)', arrears: '체납(납부일 미정)', taxdue: '세금(납기일)' },
 }
 // 개요와 같은 뜻: 들어온 돈 파랑, 나간 돈 주황, 예정은 입출금 모두 회색(칸의 +, − 부호로 구분), 예정일 지남 빨강(261116 감사, 전엔 입금 초록, 출금 파랑)
 const DUE = COLOR.due
 const GUESS = COLOR.guess
 const UNSIGNED = COLOR.unsigned
 const CAL_COLOR: Record<CalItem['kind'], Record<CalItem['state'], string>> = {
-  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE, paid: REV, plan: DUE, recur: DUE, expense: DUE, arrears: DUE },
+  in: { done: REV, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: UNSIGNED, docs: DUE, paid: REV, plan: DUE, recur: DUE, expense: DUE, arrears: DUE, taxdue: DUE },
   // 출금 예정은 송금 준비 상태(입금 전, 서류·계좌 대기 등)를 색으로 나누지 않음, 구분은 목록 상태 칸에만(Leo 261107 「경영 가시성에 도움 안 됨」)
-  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE, paid: SET, plan: DUE, recur: DUE, expense: DUE, arrears: ALERT },
+  out: { done: SET, flight: DUE, due: DUE, wait: DUE, late: ALERT, guess: GUESS, unsigned: DUE, docs: DUE, paid: SET, plan: DUE, recur: DUE, expense: DUE, arrears: ALERT, taxdue: DUE },
 }
 const CAL_LINES: [CalItem['kind'], CalItem['state'][], string][] = [
   ['in', ['done'], '입금'], ['in', ['due'], '입금 예정'], ['in', ['late'], '입금 예정일 지남'], ['in', ['guess'], '입금 예정(정산일 임의)'], ['in', ['unsigned'], '입금 예정(서명 전)'],
-  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'], ['out', ['paid'], '고정비'], ['out', ['plan'], '고정비 추정'], ['out', ['recur'], '정기지출'], ['out', ['expense'], '개인지출 정산'], ['out', ['arrears'], '체납(납부일 미정)'],
+  ['out', ['done'], '출금'], ['out', ['flight', 'due', 'wait', 'docs'], '출금 예정'], ['out', ['late'], '출금 예정일 지남'], ['out', ['guess'], '출금 예정(정산일 임의)'], ['out', ['paid'], '고정비'], ['out', ['plan'], '고정비 추정'], ['out', ['recur'], '정기지출'], ['out', ['expense'], '개인지출 정산'], ['out', ['arrears'], '체납(납부일 미정)'], ['out', ['taxdue'], '세금(납기일)'],
 ]
 
 const LIST = 'cal-list'
 // 정상 흐름이 아닌 상태(서명 전, 서류·계좌 대기, 아직 안 지난 정산일 임의)는 날이 지나도 색을 바꾸지 않고 「예정일 지남」 글자만 붙임(Leo 261026). 입금 쪽 정산일 임의는 지나면 late(인혁 261120)
 const ODD: CalItem['state'][] = ['guess', 'unsigned', 'docs']
+// 세금 납기 행은 날짜와 중복 의심을 상태 글자에(인혁 261216)
+const stateText = (x: CalItem) => x.state === 'taxdue' ? `세금(납기 ${+x.date.slice(5, 7)}/${+x.date.slice(8)}${x.dup ? ', 중복 의심' : ''})` : CAL_STATE[x.kind][x.state]
 const Overdue = ({ show, short }: { show: boolean; short?: boolean }) => (show ? <span style={{ color: ALERT }}>{short ? ' 지남' : ', 예정일 지남'}</span> : null)
 const notion = (id: string) => `https://www.notion.so/${id.replace(/-/g, '')}`
 /** 안건 칸 이름: 입금은 계약 노션(시트 행은 계약 탭), 출금은 크리에이터 상세 + 지급 ID(지급내역 노션) */
@@ -2241,7 +2243,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
         <Card label="입금 예정" value={won2(sum(items, 'in', ['due', 'late', 'guess']))} note={`부가세 포함${inLate > 0 ? `, 그중 예정일 지남 ${won2(inLate)}` : ''}${inGuess > 0 ? `, 정산일 임의 ${won2(inGuess)}(월 누적에는 뺌)` : ''}.${unsigned > 0 ? ` 서명 전 계약 ${won2(unsigned)}은 합계 밖.` : ''}`} />
         <Card label="출금" value={won2(sum(items, 'out', ['done']))} note="실지급액(3.3% 공제 뒤), 송금일" />
         <Card label="출금 예정" value={won2(sum(items, 'out', ['flight', 'due', 'wait', 'late', 'guess', 'docs']))} note={`실지급액${outLate > 0 ? `, 그중 예정일 지남 ${won2(outLate)}` : ''}${outGuess > 0 ? `, 정산일 임의 ${won2(outGuess)}(월 누적에는 뺌)` : ''}. 보류와 사람 확인으로 막힌 행은 뺌${blocked?.n ? `(막힌 ${blocked.n}건 ${won2(blocked.krw)}은 정산 마스터에)` : ''}`} />
-        <Card label="고정비" value={won2(sum(items, 'out', ['paid', 'plan', 'recur', 'expense', 'arrears']))} note={`급여·4대보험, 카드, 세금, 대출, 운영비(은행 원장 분류, 합계만). 원장 마지막 날까지 실제${sum(items, 'out', ['arrears']) > 0 ? `, 세금, 4대보험 체납 ${won2(sum(items, 'out', ['arrears']))}은 납부일 미정이라 오늘` : ''}${sum(items, 'out', ['recur']) > 0 ? `, 그 뒤 임대료 같은 정기지출 ${won2(sum(items, 'out', ['recur']))}은 정기지출 항목 결제일, 예상 금액` : ''}${sum(items, 'out', ['expense']) > 0 ? `, 개인지출 정산 ${won2(sum(items, 'out', ['expense']))}은 승인 다음 달 10일 급여일` : ''}${sum(items, 'out', ['plan']) > 0 ? `, 나머지 ${won2(sum(items, 'out', ['plan']))}은 닫힌 석 달 월 합계 중앙값 추정(세금은 작년 같은 달)` : ''}`} />
+        <Card label="고정비" value={won2(sum(items, 'out', ['paid', 'plan', 'recur', 'expense', 'arrears', 'taxdue']))} note={`급여·4대보험, 카드, 세금, 대출, 운영비(은행 원장 분류, 합계만). 원장 마지막 날까지 실제${sum(items, 'out', ['arrears']) > 0 ? `, 세금, 4대보험 체납 ${won2(sum(items, 'out', ['arrears']))}은 납부일 미정이라 오늘` : ''}${sum(items, 'out', ['taxdue']) > 0 ? `, 세금 ${won2(sum(items, 'out', ['taxdue']))}은 경영지원 지급 DB 납기일` : ''}${sum(items, 'out', ['recur']) > 0 ? `, 그 뒤 임대료 같은 정기지출 ${won2(sum(items, 'out', ['recur']))}은 정기지출 항목 결제일, 예상 금액` : ''}${sum(items, 'out', ['expense']) > 0 ? `, 개인지출 정산 ${won2(sum(items, 'out', ['expense']))}은 승인 다음 달 10일 급여일` : ''}${sum(items, 'out', ['plan']) > 0 ? `, 나머지 ${won2(sum(items, 'out', ['plan']))}은 닫힌 석 달 월 합계 중앙값 추정(세금은 작년 같은 달)` : ''}`} />
       </div>
       {overdue && overdue.n > 0 && cur === today.slice(0, 7) && <p className="text-xs"><Link href={overdue.href} className="text-red-400 underline-offset-2 hover:underline">예정일이 지난 매출채권 전체(기간 무관) {won2(overdue.krw)}, {overdue.n}건</Link></p>}
       <div className="overflow-hidden rounded-xl border border-neutral-800">
@@ -2264,7 +2266,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
                 <span className={`self-start ${date === today ? 'rounded bg-neutral-100 px-1 font-semibold text-neutral-900' : 'text-neutral-500'}`}>{i + 1}</span>
                 {CAL_LINES.map(([kind, states, label]) => {
                   const k = sum(xs, kind, states)
-                  return k > 0 && <span key={label} className="block break-keep tabular-nums leading-snug" style={{ color: CAL_COLOR[kind][states[0]] }} title={`${label} ${won(k)}`}>{kind === 'in' ? '+' : '−'}<span className="sm:hidden">{man(k)}{states.some((s) => s === 'guess' || s === 'unsigned') ? '*' : ''}</span><span className="hidden sm:inline"> {won2(k)}{states.includes('guess') ? ' 임의' : states.includes('unsigned') ? ' 서명 전' : states.includes('late') ? (kind === 'in' ? ' 입금 예정일 지남' : ' 출금 예정일 지남') : states.includes('arrears') ? ' 체납' : ''}</span><Overdue show={date < today && xs.some((x) => x.kind === kind && states.includes(x.state) && ODD.includes(x.state))} short /></span>
+                  return k > 0 && <span key={label} className="block break-keep tabular-nums leading-snug" style={{ color: CAL_COLOR[kind][states[0]] }} title={`${label} ${won(k)}`}>{kind === 'in' ? '+' : '−'}<span className="sm:hidden">{man(k)}{states.some((s) => s === 'guess' || s === 'unsigned') ? '*' : ''}</span><span className="hidden sm:inline"> {won2(k)}{states.includes('guess') ? ' 임의' : states.includes('unsigned') ? ' 서명 전' : states.includes('late') ? (kind === 'in' ? ' 입금 예정일 지남' : ' 출금 예정일 지남') : states.includes('arrears') ? ' 체납' : states.includes('taxdue') ? ' 세금 납기' : ''}</span><Overdue show={date < today && xs.some((x) => x.kind === kind && states.includes(x.state) && ODD.includes(x.state))} short /></span>
                 })}
                 <span className="mt-auto block border-t border-neutral-700 pt-1 tabular-nums leading-snug" style={{ color: b < 0 ? ALERT : 'var(--color-neutral-300)' }} title={`월 누적(월초 0 기준) ${won(b)}`}>
                   {b < 0 ? '−' : ''}<span className="sm:hidden">{b === 0 ? '0' : man(Math.abs(b))}</span><span className="hidden sm:inline">{b === 0 ? '0원' : won2(Math.abs(b))} 월 누적{(gin > 0 || gout > 0) && <> <Info up align={(lead + i) % 7 >= 4 ? 'right' : 'left'} text={`정산일 임의는 월 누적에 넣지 않았습니다.${gin > 0 ? ` 입금 +${won2(gin)}` : ''}${gout > 0 ? ` 출금 −${won2(gout)}` : ''}`} /></>}</span>
@@ -2309,7 +2311,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
                 </div>
                 <div className="shrink-0 text-right">
                   <span className="block tabular-nums text-neutral-100">{x.kind === 'in' ? '+' : '−'}{won(x.krw)}</span>
-                  <span className="block text-xs text-neutral-400"><span style={x.state === 'late' || x.state === 'arrears' ? { color: ALERT } : undefined}>{['guess', 'unsigned', 'arrears'].includes(x.state) ? CAL_STATE[x.kind][x.state] : CAL_STATE[x.kind][x.state].replace(/\(.*\)/, '')}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></span>
+                  <span className="block text-xs text-neutral-400"><span style={x.state === 'late' || x.state === 'arrears' ? { color: ALERT } : undefined}>{['guess', 'unsigned', 'arrears', 'taxdue'].includes(x.state) ? stateText(x) : CAL_STATE[x.kind][x.state].replace(/\(.*\)/, '')}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></span>
                 </div>
               </li>
             ))}
@@ -2340,7 +2342,7 @@ function Calendar({ items, ym: cur, today, sel, q, f, s = 'date', k, st, overdue
                 </td>
                 <td className={tdl}>{x.kind === 'in' ? '입금' : '출금'}</td>
                 {/* 상태 칸은 중립색, 예정일 지남만 빨강(261116 감사) */}
-                <td className={`${tdl} whitespace-nowrap text-neutral-400`}><span style={x.state === 'late' || x.state === 'arrears' ? { color: ALERT } : undefined}>{CAL_STATE[x.kind][x.state]}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></td>
+                <td className={`${tdl} whitespace-nowrap text-neutral-400`}><span style={x.state === 'late' || x.state === 'arrears' ? { color: ALERT } : undefined}>{stateText(x)}</span><Overdue show={ODD.includes(x.state) && x.date < today} /></td>
                 <td className={td}>{won(x.krw)}</td>
               </tr>
             ))}
