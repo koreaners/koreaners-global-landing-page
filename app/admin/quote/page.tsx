@@ -27,9 +27,10 @@ const parse = (v: string | undefined, dec = false): number | null | 'bad' => {
   return (dec ? /^\d+(\.\d+)?$/ : /^\d+$/).test(t) ? Number(t) : 'bad'
 }
 const pct = (x: number | null) => (x == null ? '-' : `${x}%`)
-// 라벨과 입력 칸 간격은 정산 마스터 카드(Tile)의 라벨, 값 간격(gap-3). space-y 는 라벨 글자(텍스트 노드)에 안 먹어 칸이 붙었음(인혁 261216)
+// 입력 칸, 버튼은 정산 마스터 필터 줄(sel, 적용 버튼)과 같은 모양(인혁 261216). 라벨과 칸 간격은 카드(Tile) 라벨, 값 간격 gap-3.
+// space-y 는 라벨 글자(텍스트 노드)에 안 먹어 칸이 붙었음
 const field = 'flex flex-col gap-3 text-xs text-neutral-400'
-const input = 'w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm tabular-nums text-neutral-100 placeholder:text-neutral-600 focus:border-neutral-500 focus:outline-none'
+const input = 'w-full rounded-md border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm tabular-nums text-neutral-200 placeholder:text-neutral-600'
 
 export default async function QuotePage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = Object.fromEntries(Object.entries(await searchParams).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])) as Search
@@ -80,7 +81,7 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
           <label className={field}>크리에이터 인원(명)<input name="n" defaultValue={sp.n} inputMode="numeric" placeholder="계약 인원" className={input} /></label>
           {admin && <label className={field}>운영 기간(개월)<input name="m" defaultValue={sp.m} inputMode="decimal" placeholder="비우면 구간 평균" className={input} /></label>}
           <div className="flex items-end">
-            <button type="submit" className="w-full rounded-md bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white">계산</button>
+            <button type="submit" className="rounded-md bg-neutral-800 px-3 py-1 text-sm text-neutral-200 hover:bg-neutral-700">계산</button>
           </div>
         </CleanForm>
       </Panel>
@@ -94,7 +95,7 @@ export default async function QuotePage({ searchParams }: { searchParams: Promis
       {asked && heads != null && base != null && band != null && (
         <>
           <div className="space-y-3">
-            <p className="text-xs text-neutral-500">아래 여섯 칸은 인원과 무관한 구간 기준입니다(결재 카드와 같음). 인원은 300만 미만 1인 기준에만 씁니다{admin ? '. 인원에 따른 차이는 맨 아래 고정비 반영의 안건 손익분기에서 봅니다' : ''}.</p>
+            <p className="text-xs text-neutral-500">아래 여섯 칸은 인원과 무관한 구간 기준입니다(결재 카드와 같음). 인원은 300만 미만 1인 기준에만 씁니다{admin && !small ? '. 인원에 따른 차이는 맨 아래 고정비 반영의 안건 손익분기에서 봅니다' : ''}.</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Tile label="구간" value={MARGIN_BANDS[band].label} full={MARGIN_BANDS[band].label} note={`${supply != null ? '입력 공급가' : '목표 견적'} ${won(base)} 기준`} />
               <Tile label="하한 (결재선)" value={pct(floor)} full={pct(floor)} note={small ? '바닥, 이 아래는 결재' : '이 아래는 결재'} />
