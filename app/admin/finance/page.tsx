@@ -24,6 +24,7 @@ import { CashTrend, FunnelTrendTab, readTrend } from './funnel-trend'
 import { dealHeads, needsFix, ongoingDeals, OngoingTab, ORDER, SETTLE, SettleTab, type Deal } from './ongoing'
 import type { FunnelTrend, LoadDeal, SettleDeal } from '@/lib/reports'
 import { COLOR, LOAD_OK, loadOk, loadTone } from './colors'
+import { publishLadder } from './ladder-file'
 import { at as stamp, Card, CUR_NAME, eok, eok2, Fetched, CURS, hit, Info, LINK, Money, Notes, orig, Panel, SearchBox, sortRows, Table, td, tdl, Tile, won, won2 } from './ui'
 
 // 관리자 대시보드: 노션 Contract DB, 지급내역 DB 기준 매출, 정산, 마진 (설계: 볼트 work/261010-설계-관리자대시보드)
@@ -1261,6 +1262,7 @@ function ReverseLive({ src, rates, today, people, ongoing, isThin, gen, target }
   const nowSum = nowSales.reduce((a, b) => a + b, 0)
   // 한눈에 보기, 단계별 보기 값(인혁 261203 「75%로 병기」): 적정 한 벌이 목표, 상한 한 벌은 보조 줄(reverse-sets.ts)
   const sets = ladderSets(bands, nowSales, cap, team.length, bandLabel)
+  publishLadder(bands, team.length, cap, loadOk(cap), from, to) // brain 목표 매출, 회사 목표, 다음 달 구간 선의 입력(ladder-file.ts)
   if (!sets) return null // gaps, max 와 같은 조건이라 여기서 빠지지 않음
   // 카드별 계산 과정(인혁 261202): 카드와 같은 변수, 같은 반올림으로 한 줄씩
   const seats = cnt(pool / R)
