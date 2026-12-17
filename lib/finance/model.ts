@@ -605,15 +605,15 @@ export function dealLine(k: DealK, supply: number, people: number, months?: numb
 
 // 마진 시뮬레이터(item 121, 어드민 전용): brain band_lines 를 같은 식으로 다시 계산. 입력 원값(사다리, 팀별 고정비, 300만 미만 분할)은 추이 파일 band_lines.inputs 에서만(공개 레포라 레포에 숫자 없음)
 export type BandInputs = { seat_ok: number; mix: number[]; rot: number[]; hpd: number[]; price: number[]; w: number[]; ops_pay: number; sales_fix: number; mgmt_fix: number; other_fix: number; small: number[]; add: number[]; split: { label: string; share: number; heads: number; price: number }[] }
-/** n 운영 인원, seatOk 1인 적정 석, salesX 건당 공급가 배수(건수는 사다리 그대로), mix 구간 안건 비중(합 1), *X 팀별 고정비 배수, seat 석 비용(원/석·월) */
-export type SimKnobs = { n: number; seatOk: number; salesX: number; mix: number[]; salesFixX: number; mgmtFixX: number; otherFixX: number; seat: number }
-export const simDefaults = (I: BandInputs, n: number): SimKnobs => ({ n, seatOk: I.seat_ok, salesX: 1, mix: [...I.mix], salesFixX: 1, mgmtFixX: 1, otherFixX: 1, seat: I.ops_pay / I.seat_ok })
+/** n 운영 인원, seatOk 1인 적정 석, salesX 건당 공급가 배수(건수는 사다리 그대로), mix 구간 안건 비중(합 1), *X 팀별 고정비 배수. 석 비용은 칸이 아니라 1인 운영 인건비 ÷ seatOk 로 계산(인혁 261217) */
+export type SimKnobs = { n: number; seatOk: number; salesX: number; mix: number[]; salesFixX: number; mgmtFixX: number; otherFixX: number }
+export const simDefaults = (I: BandInputs, n: number): SimKnobs => ({ n, seatOk: I.seat_ok, salesX: 1, mix: [...I.mix], salesFixX: 1, mgmtFixX: 1, otherFixX: 1 })
 
 /** 구간 손익분기 = 구간에 나눈 고정비 ÷ 구간 매출(운영은 석, 영업은 건수 × 공수 가중, 경영지원은 건수, 나머지는 매출 비례). 하한, 목표 = 손익분기 + add, 하한은 1%p 내림, 목표는 올림.
  * 300만 미만은 small 고정, 모자라는 금액은 나머지 구간 매출로 나눠 얹음. 매출이 0인 구간은 null. 가중 목표, 영업이익은 brain goal_of 와 같은 반올림 */
 export function bandSim(I: BandInputs, k: SimKnobs) {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
-  const pay = k.seat * I.seat_ok // 1인 인건비 = 석 비용 × 기준 적정 석: 적정 석을 바꿔도 운영 인건비 총액은 그대로
+  const pay = I.ops_pay // 1인 운영 인건비. 석 비용 = pay ÷ 적정 석: 적정 석을 바꾸면 석 비용만 바뀌고 운영 인건비 총액(pay × 인원)은 그대로
   const d = (k.seatOk * k.n) / sum(k.mix.map((m, i) => m * I.hpd[i] * I.rot[i]))
   const deals = k.mix.map((m) => d * m)
   const rev = deals.map((x, i) => x * I.price[i] * k.salesX)
@@ -631,11 +631,15 @@ export function bandSim(I: BandInputs, k: SimKnobs) {
   const wavg = (xs: (number | null)[]) => Math.round((10 * sum(xs.map((x, i) => (x ?? 0) * rev[i]))) / S) / 10
   const wGoal = wavg(goal)
   const op = Math.floor((S * wGoal / 100 - F) / 1e4) * 1e4
+  // 손익분기 = 운영 리소스(석) 몫 + 영업·경영지원 인건비 몫 + 인건비 제외 고정비 몫(매출 비례라 모든 구간이 other ÷ S). 셋 다 올림 전 값, 매출 0 구간은 null(인혁 261217)
+  const beOther = other / S
+  const beOps = rev.map((r, i) => (r ? ops * seat[i] / ST / r : null)), beStaff = rev.map((r, i) => (r ? (sales * work[i] / W + mgmt * deals[i] / d) / r : null))
   const small = I.split.map((s) => {
     const p = s.price * k.salesX
-    return { label: s.label, share: s.share, be: up((other / S * p + pay / k.seatOk * s.heads * I.rot[0] + sales / W * I.w[0] + mgmt / d) / p) }
+    const x = (other / S * p + pay / k.seatOk * s.heads * I.rot[0] + sales / W * I.w[0] + mgmt / d) / p
+    return { label: s.label, share: s.share, be: up(x), ops: pay / k.seatOk * s.heads * I.rot[0] / p, staff: (sales / W * I.w[0] + mgmt / d) / p }
   })
-  return { be: be.map((b) => (b == null ? null : up(b))), floor, goal, beAll: Math.round(1000 * F / S) / 10, fixed: F, sales: S, deals: d, seats: k.seatOk * k.n, revShare: rev.map((r) => r / S), wFloor: wavg(floor), wGoal, op, opRate: Math.round(1000 * op / S) / 10, small }
+  return { be: be.map((b) => (b == null ? null : up(b))), beOther, beOps, beStaff, allOps: ops / S, allStaff: (sales + mgmt) / S, seat: pay / k.seatOk, floor, goal, beAll: Math.round(1000 * F / S) / 10, fixed: F, sales: S, deals: d, seats: k.seatOk * k.n, revShare: rev.map((r) => r / S), wFloor: wavg(floor), wGoal, op, opRate: Math.round(1000 * op / S) / 10, small }
 }
 export type SimOut = ReturnType<typeof bandSim>
 
