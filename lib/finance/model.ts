@@ -631,14 +631,15 @@ export function bandSim(I: BandInputs, k: SimKnobs) {
   const wavg = (xs: (number | null)[]) => Math.round((10 * sum(xs.map((x, i) => (x ?? 0) * rev[i]))) / S) / 10
   const wGoal = wavg(goal)
   const op = Math.floor((S * wGoal / 100 - F) / 1e4) * 1e4
-  // 손익분기 = 인건비 제외 고정비 몫(매출 비례라 모든 구간이 other ÷ S) + 인건비 몫(운영, 영업, 경영지원). 둘 다 올림 전 값
+  // 손익분기 = 운영 리소스(석) 몫 + 영업·경영지원 인건비 몫 + 인건비 제외 고정비 몫(매출 비례라 모든 구간이 other ÷ S). 셋 다 올림 전 값, 매출 0 구간은 null(인혁 261217)
   const beOther = other / S
+  const beOps = rev.map((r, i) => (r ? ops * seat[i] / ST / r : null)), beStaff = rev.map((r, i) => (r ? (sales * work[i] / W + mgmt * deals[i] / d) / r : null))
   const small = I.split.map((s) => {
     const p = s.price * k.salesX
     const x = (other / S * p + pay / k.seatOk * s.heads * I.rot[0] + sales / W * I.w[0] + mgmt / d) / p
-    return { label: s.label, share: s.share, be: up(x), labor: x - beOther }
+    return { label: s.label, share: s.share, be: up(x), ops: pay / k.seatOk * s.heads * I.rot[0] / p, staff: (sales / W * I.w[0] + mgmt / d) / p }
   })
-  return { be: be.map((b) => (b == null ? null : up(b))), beOther, beLabor: be.map((b) => (b == null ? null : b - beOther)), seat: pay / k.seatOk, floor, goal, beAll: Math.round(1000 * F / S) / 10, fixed: F, sales: S, deals: d, seats: k.seatOk * k.n, revShare: rev.map((r) => r / S), wFloor: wavg(floor), wGoal, op, opRate: Math.round(1000 * op / S) / 10, small }
+  return { be: be.map((b) => (b == null ? null : up(b))), beOther, beOps, beStaff, allOps: ops / S, allStaff: (sales + mgmt) / S, seat: pay / k.seatOk, floor, goal, beAll: Math.round(1000 * F / S) / 10, fixed: F, sales: S, deals: d, seats: k.seatOk * k.n, revShare: rev.map((r) => r / S), wFloor: wavg(floor), wGoal, op, opRate: Math.round(1000 * op / S) / 10, small }
 }
 export type SimOut = ReturnType<typeof bandSim>
 

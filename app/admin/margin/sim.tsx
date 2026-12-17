@@ -130,9 +130,12 @@ export function MarginSim({ I, n, live, now, off }: { I: BandInputs; n: number; 
           ))}
           <p className="text-xs text-neutral-500 sm:pl-[9.75rem]"><i className="mr-1 inline-block h-2.5 w-4 rounded-sm bg-blue-500 align-middle" />목표 <i className="ml-3 mr-1 inline-block h-2.5 w-1 rounded-sm bg-amber-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 border-l-2 border-dashed border-red-400 align-middle" />손익분기</p>
         </div>
-        <Table head={['구간', '매출 비중', '손익분기', '인건비 제외 고정비', '인건비', '하한', '목표', '라이브 손익분기', '라이브 하한', '라이브 목표']} tips={[undefined, undefined, undefined,
-          '인건비 제외 고정비: 인건비 밖 나머지 고정비 ÷ 구간 매출입니다. 매출 비례로 나눠 모든 구간이 같습니다.',
-          '인건비: 운영, 영업, 경영지원팀 인건비 ÷ 구간 매출입니다. 두 칸 합이 올림 전 손익분기이고, 손익분기 칸은 1%p 올림이라 합보다 1%p 안쪽으로 클 수 있습니다.']}>
+        <Table head={['구간', '매출 비중', '손익분기', '운영 리소스(석)', '영업·경영지원 인건비', '인건비 제외 고정비', '하한', '목표', '라이브 손익분기', '라이브 하한', '라이브 목표']} tips={[undefined, undefined,
+          '손익분기: 오른쪽 세 칸(올림 전 값)의 합을 1%p 올림한 값입니다. 그래서 세 칸 합보다 1%p 안쪽으로 클 수 있습니다.',
+          '운영 리소스(석): 운영 인건비 중 이 구간이 쓰는 석 몫 ÷ 구간 매출입니다. 석 = 건수 × 건당 크리에이터 × 운영 개월입니다.',
+          '영업·경영지원 인건비: (영업 인건비 × 공수 가중 몫 + 경영지원팀 인건비 × 건수 몫) ÷ 구간 매출입니다.',
+          '인건비 제외 고정비: 인건비 밖 나머지 고정비 ÷ 전체 매출입니다. 매출 비례로 나눠 모든 구간이 같습니다.']}
+          foot={<tr><td className={tdl}>전사</td><td className={td}>100%</td><td className={td}>{r.beAll}%</td><td className={td}>{part(r.allOps)}</td><td className={td}>{part(r.allStaff)}</td><td className={td}>{part(r.beOther)}</td><td className={td} colSpan={5} /></tr>}>
           {/* 줄은 평평한 배열로(AutoSort 가 tr 단위로 정렬) */}
           {MARGIN_BANDS.flatMap((m, i) => [
               <tr key={m.lo} className="border-t border-neutral-800">
@@ -140,7 +143,7 @@ export function MarginSim({ I, n, live, now, off }: { I: BandInputs; n: number; 
                 <td className={td}>{(r.revShare[i] * 100).toFixed(1)}%</td>
                 {(['be', 'floor', 'goal'] as const).flatMap((k) => [
                   <td key={k} className={td} data-sort={r[k][i] ?? ''}>{pct(r[k][i])} <span className="text-neutral-500">{diff(r[k][i], live[k][i])}</span></td>,
-                  ...(k === 'be' ? [<td key="o" className={td} data-sort={r.be[i] == null ? '' : r.beOther}>{part(r.be[i] == null ? null : r.beOther)}</td>, <td key="l" className={td} data-sort={r.beLabor[i] ?? ''}>{part(r.beLabor[i])}</td>] : []),
+                  ...(k === 'be' ? [r.beOps[i], r.beStaff[i], r.be[i] == null ? null : r.beOther].map((x, j) => <td key={`p${j}`} className={td} data-sort={x ?? ''}>{part(x)}</td>) : []),
                 ])}
                 {(['be', 'floor', 'goal'] as const).map((k) => <td key={k} className={`${td} text-neutral-500`}>{pct(live[k][i])}</td>)}
               </tr>,
@@ -149,7 +152,7 @@ export function MarginSim({ I, n, live, now, off }: { I: BandInputs; n: number; 
                   <td className={`${tdl} pl-4`}>· {s.label} <span className="text-neutral-600">건수 {Math.round(s.share * 100)}%</span></td>
                   <td className={td} data-sort="" />
                   <td className={td} data-sort={s.be}>{pct(s.be)} <span className="text-neutral-600">{diff(s.be, live.small[j])}</span></td>
-                  <td className={td} data-sort={r.beOther}>{part(r.beOther)}</td><td className={td} data-sort={s.labor}>{part(s.labor)}</td>
+                  {[s.ops, s.staff, r.beOther].map((x, k) => <td key={k} className={td} data-sort={x}>{part(x)}</td>)}
                   <td className={td} data-sort="" /><td className={td} data-sort="" />
                   <td className={td}>{pct(live.small[j])}</td><td className={td} data-sort="" /><td className={td} data-sort="" />
                 </tr>
