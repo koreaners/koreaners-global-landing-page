@@ -1177,13 +1177,17 @@ const BAND_MARGIN_HINT = `${CONFIRMED_HINT}
 목표: 영업이익 목표를 맞추는 마진입니다.
 지금 매출 기준 손익분기: 같은 고정비 ÷ 지금 매출입니다. 참고로만 보여 주고 선은 움직이지 않습니다.
 300만 미만 1인, 다인: 같은 계약을 지급받은 크리에이터 수(1명, 2명 이상)로 나눈 마진율입니다. 손익분기는 각자, 하한과 목표는 300만 미만 값 그대로이고 「건수 n%」는 손익분기 계산에 쓴 건수 비중입니다. 「크리에이터 지급 없음」 계약은 어느 쪽에도 넣지 않습니다.
+수수료형 제외: 공급가가 0원이거나 없는데 크리에이터 지급 원가가 붙은 계약(매출이 수수료라 공급가 대비 마진율이 안 나옴)은 구간, 1인, 다인 모두에서 뺍니다.
 표본: 원가 확정 계약이 10건 미만인 구간은 「표본 n건, 참고」로 표시합니다. 마진율은 그 구간 계약만으로 셉니다.
 선 값과 계산 방식: 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」. 화면 값은 주간 리포트에서 읽습니다.`
 
 /** 구간별 마진율과 하한, 목표(인혁 261207): 개요 마진 타일과 같은 원가 확정 계약(confirmedMargin)을 공급가 구간(MARGIN_BANDS)으로 나눔.
  *  선(손익분기, 하한, 목표)은 brain 추이 파일 band_lines 에서만(공개 레포라 예비값 없음), 없으면 선 없이 마진율만 */
 function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lines: FunnelTrend['band_lines']; isThin: (month: string) => boolean; gap25: boolean; period: string }) {
-  const inBand = (b: (typeof MARGIN_BANDS)[number]) => model.contracts.filter((x) => x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi))
+  // 수수료형(인혁 261218): 공급가 0원(또는 없음)인데 크리에이터 지급 원가가 붙은 계약. 매출이 공급가 밖(수수료)이라 공급가 대비 마진율이 안 나와 구간, 1인, 다인 계산에서 뺌
+  const fee = (x: ContractRow) => !x.c.isExpense && !x.c.excluded && !x.supply && x.cost > 0
+  const fees = model.contracts.filter(fee).length
+  const inBand = (b: (typeof MARGIN_BANDS)[number]) => model.contracts.filter((x) => !fee(x) && x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi))
   const rows = MARGIN_BANDS.map((b, i) => ({ ...b, floor: lines ? lines.floor[i] / 100 : null, goal: lines ? lines.goal[i] / 100 : null, be: lines ? lines.be[i] / 100 : null, m: confirmedMargin(inBand(b), isThin) }))
   const n = rows.reduce((a, r) => a + r.m.n, 0)
   if (!n) return null
@@ -1220,7 +1224,7 @@ function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lin
     )
   }
   return (
-    <Panel id="band-margin" title={<span className="inline-flex items-center gap-1">구간별 마진율과 목표<Info text={BAND_MARGIN_HINT} /></span>} sub={`${period} 원가 확정 계약 ${cnt(n)}건, 계약일 기준${gap25 ? '. 2025년 지급은 소급 등록 중이라 표본이 작습니다' : ''}`}>
+    <Panel id="band-margin" title={<span className="inline-flex items-center gap-1">구간별 마진율과 목표<Info text={BAND_MARGIN_HINT} /></span>} sub={`${period} 원가 확정 계약 ${cnt(n)}건, 계약일 기준${fees ? `, 수수료형 ${cnt(fees)}건 제외` : ''}${gap25 ? '. 2025년 지급은 소급 등록 중이라 표본이 작습니다' : ''}`}>
       {/* 행마다 따로 그리드면 고정 칸 폭을 문구가 넘어 옆 칸과 겹침 → 바깥 한 그리드에 subgrid로 칸 폭을 모든 행이 공유. 숫자는 막대 위 눈금 자리에(인혁 261218) */}
       <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-xs sm:grid-cols-[8rem_1fr_auto]">
         {rows.map((r, i) => (
