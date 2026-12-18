@@ -125,7 +125,7 @@ function TeamLights({ rows, acts = [], failed }: { rows: Row[]; acts?: Act[]; fa
 // 하이라키 지도: 노션 「코리너스 하이라키 지표 트리」 구조도와 같은 배치(팀별 관리지표 → 구성요소 → 영업이익)에 라이브 값과 색을 얹음
 // (설계: 볼트 work/261116-설계-어드민-하이라키-지도). 금액 칸은 추이 파일 tree(정본 마지막 달), 나머지는 최신 보고서 신호등 줄. 값과 색은 brain-weekly 그대로.
 // 가로는 상자 폭 비율(%), 세로는 px. 선은 같은 좌표의 SVG(가로만 늘어남). +, ×, − 는 값끼리 계산이 맞음(건당 매출은 계약 단위 줄이 있으면 그 값, 없으면 정본 값)
-// 팀 상자: [슬롯, 팀, [[줄 이름, 보고서 줄 이름들]]]. 한 슬롯에 상자 여럿이면 위에서부터 쌓음(노션 구조도와 같은 자리). 경로별 지표는 한 줄에 아웃바운드, 크리에이터, 홈페이지 순(크리에이터 경유 신규 리드는 Ops, 홈페이지는 전략실 몫)
+// 팀 지표: [슬롯, 팀, [[줄 이름, 보고서 줄 이름들]]]. 그 슬롯 칸(1열, 슬롯 6은 기타 고정비)의 팀 칩과 앞 단계 점이 읽음(노션 구조도의 팀 상자와 같은 자리). 경로별 지표는 한 줄에 아웃바운드, 크리에이터, 홈페이지 순(크리에이터 경유 신규 리드는 Ops, 홈페이지는 전략실 몫)
 const CH = ['아웃바운드 영업', '크리에이터 경유', '홈페이지 문의']
 const TEAM_BOX: [number, string, [string, string[]][]][] = [
   [0, 'PM', [['신규 리드', [`신규 리드: ${CH[0]}`, '', '']], ['견적 발송률', CH.map((c) => `견적 발송률: ${c}`)], ['수주율', CH.map((c) => `수주율: ${c}`)], ['단계 체류', ['단계 체류']]]],
@@ -149,18 +149,15 @@ const TONE: Record<string, [string, string]> = {
 const TEAM_ALIAS: Record<string, string> = { 영업팀: 'PM', 운영팀: '운영', Ops: '운영', '영업팀, 운영팀 공동': '공동' }
 const teamName = (t: string) => TEAM_ALIAS[t] ?? t
 const tone = (t: string) => TONE[teamName(t)] ?? TONE['공동']
-const BOX_H = (n: number) => 44 + 25 * n // 팀 상자 높이: 머리 + 줄 수
-const SLOT = [0, 1, 2, 3, 4, 5, 6].map((i) => Math.max(124, TEAM_BOX.filter(([s]) => s === i).reduce((a, [, , l]) => a + BOX_H(l.length) + 12, 0))) // 줄이 늘면 슬롯이 자람
+// 슬롯(1열 칸 한 줄) 높이는 칸 높이로만 정함. 팀 상자 열이 슬롯을 늘리던 것은 칩으로 바꿈(인혁 261218 「너무 위아래로 길어서」)
+// ponytail: 고정 140px. 빨간 칸(앞 단계 줄) 둘이 위아래로 붙어도 안 겹치는 높이(261218 12월 124px에서 12px 겹침). 칸에 줄이 더 늘면 슬롯을 칸 높이로 계산
+const SLOT = Array<number>(7).fill(140)
 const TOP = 30
 const SY = SLOT.map((_, i) => TOP + SLOT.slice(0, i).reduce((a, b) => a + b, 0))
 const CY = SLOT.map((h, i) => SY[i] + h / 2)
-// 팀 상자 자리(위, 높이): 상자와 그 상자에서 나가는 선이 같은 값을 씀
-const BOX_POS = TEAM_BOX.map(([slot, , lines], k) => {
-  const mates = TEAM_BOX.filter(([s]) => s === slot), above = TEAM_BOX.slice(0, k).filter(([s]) => s === slot)
-  return { top: SY[slot] + 6 + above.reduce((a, [, , l]) => a + BOX_H(l.length) + 12, 0), h: mates.length > 1 ? BOX_H(lines.length) : SLOT[slot] - 12 }
-})
 const MAP_H = SY[6] + SLOT[6] + 6
-const COL = [{ x: 0, w: 27 }, { x: 30, w: 15 }, { x: 48, w: 15 }, { x: 66, w: 15 }, { x: 84, w: 16 }]
+// 0은 옛 팀 열 자리(안 씀, b.col 과 JOIN 이 1부터라 번호 유지). 팀 열 폭을 네 열에 나눔
+const COL = [{ x: 0, w: 0 }, { x: 0, w: 22 }, { x: 26, w: 22 }, { x: 52, w: 22 }, { x: 78, w: 22 }]
 const mid = (a: number, b: number) => (a + b) / 2
 const Y2 = { deals: mid(CY[0], CY[1]), per: mid(CY[2], CY[3]), labor: mid(CY[4], CY[5]), other: CY[6] }
 const Y3 = { cm: mid(Y2.deals, Y2.per), fixed: mid(Y2.labor, Y2.other) }
@@ -227,6 +224,36 @@ export function ActBadge({ acts, red, align = 'left' }: { acts: Act[]; red?: boo
   ) : null
 }
 
+// 칸에 닿는 팀 지표(옛 왼쪽 팀 열, 인혁 261218 칩으로): 칩을 누르면 그 팀 지표 목록이 칸 아래(아래쪽 칸은 위로), 칩에서 오른쪽으로 겹쳐 펼쳐짐(1열은 왼쪽이 지도 끝).
+// 값은 넣지 않음(팀 지표 이번 달 값은 팀별 관리지표 탭, 이 지도의 고른 달 값과 섞지 않음). 줄은 그 탭 차트나 표로 가는 링크. name 이 같아 한 번에 하나만 열림
+function TeamChips({ cy }: { cy: number }) {
+  const teams = TEAM_BOX.filter(([s]) => CY[s] === cy)
+  if (!teams.length) return null
+  const up = cy > MAP_H / 2
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1">
+      {teams.map(([, team, lines]) => (
+        <details key={team} name="map-team" className="group/chip relative">
+          <summary className={`cursor-pointer list-none rounded border px-1 leading-4 hover:bg-neutral-800 group-open/chip:bg-neutral-800 [&::-webkit-details-marker]:hidden ${tone(team)[0]} ${tone(team)[1]}`}>{team}</summary>
+          <div className={`absolute left-0 z-30 w-60 rounded-lg border bg-neutral-900 px-3 py-2 shadow-lg ${up ? 'bottom-full mb-1' : 'top-full mt-1'} ${tone(team)[0]}`}>
+            <p className={`border-b border-neutral-700 pb-1 text-xs font-semibold ${tone(team)[1]}`}>{team} 관리지표</p>
+            <div className="divide-y divide-neutral-800">
+              {lines.map(([name, labels]) => (
+                <a key={name} href={teamHref(name, labels)} className="flex min-w-0 items-center gap-1.5 py-[3px] text-xs text-neutral-300 underline-offset-2 hover:text-neutral-50 hover:underline">
+                  <span className="h-1 w-1 shrink-0 rounded-full bg-neutral-500" /><span className="truncate">{name}</span>
+                </a>
+              ))}
+            </div>
+            <a href={`${TEAMS_URL}#t-lights`} className="mt-1 flex items-center gap-1 border-t border-neutral-700 pt-1 text-xs text-neutral-500 underline-offset-2 hover:text-neutral-200 hover:underline">
+              이번 달 값은 팀별 관리지표 탭<ArrowRight aria-hidden className="h-3.5 w-3.5 shrink-0" />
+            </a>
+          </div>
+        </details>
+      ))}
+    </span>
+  )
+}
+
 // cmp: 비교 한 줄(고른 달의 전달 값). acts: 그 달 이 칸의 액션(노션 「하이라키 액션」)
 // pace: 진행 중인 달 누적 칸의 「m/d까지 기준 n건」(월 목표는 큰 숫자 옆 그대로)
 function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto, pace }: { b: MapBox; r?: Row; cur: string; cmp?: string; acts?: Act[]; foot?: React.ReactNode; tag?: string; upto?: boolean; pace?: string }) {
@@ -261,9 +288,11 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto, pace }: { 
       <p className="text-xs text-neutral-500">{t ? (pace ? <>{pace}</> : (upto && mon ? ' ' : tail || ' ')) : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
       {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">{PARTIAL}</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
-      <p className="flex items-center gap-1.5 text-xs text-neutral-600">
+      {/* 기준 줄 오른쪽 끝에 팀 칩(줄을 늘리지 않음, 폭이 모자라면 칩이 다음 줄로). details 가 들어가서 p 대신 div */}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-neutral-600">
         <span className="truncate">{pre ? ' ' : tag}</span>
-      </p>
+        <TeamChips cy={b.cy} />
+      </div>
       {foot}
     </div>
     </div>
@@ -321,7 +350,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-neutral-800 px-5 py-3.5">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-200">
           하이라키 지도
-          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라 왼쪽 팀 지표(이번 달 값은 팀별 관리지표 탭)로 가면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선(조직 안정 뒤 2분기 시작 무렵부터, 12/7 보류)\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약일 기준(계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 달 한 달 값입니다(진행 중인 달은 기준일까지 누적, 건수와 매출 칸 색은 경과일 비례 목표와 비교). +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
+          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라가 칸 아래 팀 칩(누르면 그 칸에 닿는 팀 지표, 이번 달 값은 팀별 관리지표 탭)을 보면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선(조직 안정 뒤 2분기 시작 무렵부터, 12/7 보류)\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약일 기준(계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 달 한 달 값입니다(진행 중인 달은 기준일까지 누적, 건수와 매출 칸 색은 경과일 비례 목표와 비교). +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
         </h2>
         <p className="text-sm text-neutral-300">{upto && <>{md(upto)}까지 진도 기준 </>}{red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
         <SignalLegend className="sm:ml-auto" />
@@ -336,47 +365,25 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
         {upto && <span className="ml-2 text-neutral-500">{mo(sel.month)}은 {+sel.month.slice(5)}/1~{md(upto)} 진도입니다. 건수, 매출 칸 색은 월 목표 × {day}/{dim}일(경과일 비례)과 비교합니다</span>}
         <a href={ACT_URL} target="_blank" rel="noreferrer" className="ml-auto text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline">액션 기록하기(노션)</a>
       </div>
-      {/* 칸 위치가 % 라 좁은 화면에서는 칸이 찌그러짐. lg 아래는 데스크톱 폭 그대로 두고 가로 스크롤(데스크톱 전용, 위에 한 줄 안내) */}
-      <p className="px-5 pt-3 text-xs text-neutral-500 lg:hidden">넓은 화면에서 보기</p>
-      <div className="px-5 py-4 max-lg:overflow-x-auto">
-        <div className="relative max-lg:w-[1200px]" style={{ height: MAP_H }}>
+      {/* 칸 위치가 % 라 좁은 화면에서는 칸이 찌그러짐. xl 아래는 데스크톱 폭 그대로 두고 가로 스크롤(데스크톱 전용, 위에 한 줄 안내).
+          lg(1024~1279)도 사이드바를 빼면 칸이 좁아 빨간 칸 둘이 붙는 달에 겹쳐서 xl 부터 % 배치(261218) */}
+      <p className="px-5 pt-3 text-xs text-neutral-500 xl:hidden">넓은 화면에서 보기</p>
+      <div className="px-5 py-4 max-xl:overflow-x-auto">
+        <div className="relative max-xl:w-[1200px]" style={{ height: MAP_H }}>
           {([[1, '구성요소'], [4, '결과']] as const).map(([c, t]) => (
             <p key={t} className="absolute top-0 text-xs font-medium text-neutral-500" style={{ left: `${COL[c].x}%` }}>{t}</p>
           ))}
-          {/* 팀 열은 구조만(값은 이번 달 진도라 팀별 관리지표 탭에서, 이 지도의 마감 달 값과 섞지 않음) */}
-          <a href={`${TEAMS_URL}#t-lights`} className="absolute left-0 top-0 inline-flex items-center gap-1 text-xs font-medium text-neutral-500 underline-offset-2 hover:text-neutral-200 hover:underline" style={{ width: `${COL[0].w}%` }}>
-            <span className="truncate">팀별 관리지표: 이번 달 값은 팀별 관리지표 탭</span><ArrowRight aria-hidden className="h-3.5 w-3.5 shrink-0" />
-          </a>
           <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 100 ${MAP_H}`} preserveAspectRatio="none" aria-hidden>
             <g fill="none" stroke="var(--color-neutral-500)" strokeWidth={1.5} vectorEffect="non-scaling-stroke">
               {JOIN.map(([pc, py, a, b], i) => {
                 const x0 = right(pc - 1), xm = mid(x0, COL[pc].x)
                 return <path key={i} vectorEffect="non-scaling-stroke" d={`M${x0} ${a}H${xm}M${x0} ${b}H${xm}M${xm} ${a}V${b}M${xm} ${py}H${COL[pc].x}`} />
               })}
-              {/* 팀 상자마다 자기 가운데에서 나와 사이 칸에서 슬롯 가운데(구성요소 높이)로 모이고, 구성요소로 가는 줄은 슬롯마다 하나 */}
-              {BOX_POS.map(({ top, h }, k) => <path key={`b${k}`} vectorEffect="non-scaling-stroke" strokeDasharray="4 3" d={`M${right(0)} ${top + h / 2}H${mid(right(0), COL[1].x)}V${CY[TEAM_BOX[k][0]]}`} />)}
-              {CY.map((y, i) => <path key={i} vectorEffect="non-scaling-stroke" strokeDasharray="4 3" d={`M${mid(right(0), COL[1].x)} ${y}H${COL[i < 6 ? 1 : 2].x}`} />)}
             </g>
           </svg>
           {JOIN.map(([pc, py, , , op], i) => (
             <span key={i} style={{ left: `${mid(right(pc - 1), COL[pc].x)}%`, top: py }} className="absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-neutral-500 bg-neutral-900 text-xs text-neutral-200">{op}</span>
           ))}
-          {TEAM_BOX.map(([slot, team, lines], k) => {
-            const { top, h } = BOX_POS[k]
-            return (
-            <div key={`${slot}${team}`} style={{ left: 0, width: `${COL[0].w}%`, top, height: h }} className={`absolute rounded-lg border px-3 py-2 ${tone(team)[0]}`}>
-              <p className={`border-b border-neutral-700 pb-1 text-xs font-semibold ${tone(team)[1]}`}>{team}</p>
-              <div className="divide-y divide-neutral-800">
-              {lines.map(([name, labels]) => (
-                <a key={name} href={teamHref(name, labels)}
-                  className="flex min-w-0 items-center gap-1.5 py-[3px] text-xs text-neutral-300 underline-offset-2 hover:text-neutral-50 hover:underline">
-                  <span className="h-1 w-1 shrink-0 rounded-full bg-neutral-500" /><span className="truncate">{name}</span>
-                </a>
-              ))}
-              </div>
-            </div>
-            )
-          })}
           {BOXES.map((b) => (
             <MapCard key={b.label} b={b} r={by.get(real(b).label)} cur={cur} cmp={cmp(real(b))} acts={actions.filter((a) => a.box === b.label)} upto={!!upto} pace={paceOf(real(b).label)}
               tag={real(b) !== b ? `${/^(\d+)월/.exec(by.get(real(b).label)!.note)?.[1] ?? '-'}월 계약일 기준` : undefined}
