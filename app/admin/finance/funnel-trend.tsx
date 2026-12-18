@@ -71,7 +71,7 @@ const CHART_OF: Record<string, string> = {
   영업이익: 'c-fixed', 공헌이익: 'c-fixed', 고정비: 'c-fixed', '기타 고정비': 'c-other-fixed',
   인건비: 'c-labor', 인원: 'c-labor', '인당 인건비': 'c-labor',
   '안건 수': 'c-deals', '신규 고객 첫 계약': 'c-deals', 재계약: 'c-repeat', '안건당 공헌이익': 'c-per', '재계약 금액': 'c-repeat',
-  '신규 리드': 'c-leads', '수주율': 'c-win',
+  '신규 리드': 'c-leads', '수주율': 'c-win', 매출: 'c-sales',
 }
 const HEALTH_ID: Record<string, string> = { '고정비 ÷ 공헌이익': 'c-fixed', '인건비 ÷ 공헌이익': 'c-labor', '안건당 공헌이익': 'c-per', '인당 매출': 'c-head', 매출: 'c-sales' }
 const TEAMS_TAB = ['c-deals', 'c-repeat', 'c-leads', 'c-win']
@@ -180,6 +180,7 @@ const BOXES: MapBox[] = [
   { label: '공헌이익', col: 3, cy: Y3.cm, book: true },
   { label: '고정비', col: 3, cy: Y3.fixed, book: true },
   { label: '영업이익', col: 4, cy: Y4, book: true },
+  { label: '매출', col: 4, cy: Y2.deals }, // 결과 열 빈 자리(선이 지나가지 않음). 공헌이익 칸 밑 회색 한 줄이던 것을 칸으로(인혁 261218 「매출이랑 목표 왜 제대로 안 보임」)
 ]
 // [부모 열, 부모 높이, 자식 높이 둘, 기호]
 const JOIN: [number, number, number, number, string][] = [
@@ -189,7 +190,17 @@ const JOIN: [number, number, number, number, string][] = [
 const none = (r?: Row) => !r || r.value == null || r.value === '원천 칸 신설 전' || r.value === '미상' // null: 정본 전 달의 정본 칸
 const PARTIAL = '지급 덜 붙음, 높게 나옴' // partial_cost 칸: 지도 칸과 요약 줄이 같은 문구
 // 계약 단위 줄이 있으면 그 값을 큰 숫자로 쓰는 칸(공헌이익 − 고정비 = 영업이익이 지도에서 맞게)
-const CB_BOX = ['공헌이익률', '안건당 공헌이익', '공헌이익', '영업이익', '안건 수', '신규 고객 첫 계약', '재계약', '건당 매출'] // 건당 매출도 같은 계약 집합(설계 261125): 건당 매출 × 공헌이익률 = 안건당 공헌이익. 안건 세 칸도 같은 계약 집합(인혁 261125): 안건 수 × 안건당 공헌이익 = 공헌이익
+const CB_BOX = ['공헌이익률', '안건당 공헌이익', '공헌이익', '영업이익', '안건 수', '신규 고객 첫 계약', '재계약', '건당 매출', '매출'] // 건당 매출도 같은 계약 집합(설계 261125): 건당 매출 × 공헌이익률 = 안건당 공헌이익. 안건 세 칸도 같은 계약 집합(인혁 261125): 안건 수 × 안건당 공헌이익 = 공헌이익
+// 진행 중인 달(인혁 261218): 누적 칸만 경과일 비례 목표(월 목표 × 기준일 ÷ 그 달 일수)와 비교해 색을 칠함. 비율, 건당 칸은 월 목표 그대로(색은 지급 덜 붙음 규칙대로)
+const PACE = ['신규 고객 첫 계약', '재계약', '안건 수', '매출', '공헌이익'].map((l) => `${l}(계약 단위)`)
+const lit = (pct: number): Row['light'] => (pct >= 100 ? 'green' : pct >= 80 ? 'yellow' : 'red') // brain-weekly light() 와 같은 문턱
+// 목표 글자(「n.n건」, 「n.nn억」, 「n,nnn만」) × f. 단위가 다르면 빈 값
+const scale = (t: string, f: number) => {
+  const m = /^([\d.,]+)(건|억|만)$/.exec(t)
+  if (!m) return ''
+  const x = parseFloat(m[1].replace(/,/g, '')) * f
+  return m[2] === '건' ? `${x.toFixed(1)}건` : m[2] === '억' && x >= 1 ? `${x.toFixed(2)}억` : `${Math.round(m[2] === '억' ? x * 1e4 : x).toLocaleString('ko-KR')}만`
+}
 
 type Act = NonNullable<FunnelTrend['actions']>[string][number]
 const ACT_URL = 'https://app.notion.com/p/41b01ca3e480814bb72cfb48dd29748e'
@@ -217,7 +228,8 @@ export function ActBadge({ acts, red, align = 'left' }: { acts: Act[]; red?: boo
 }
 
 // cmp: 비교 한 줄(고른 달의 전달 값). acts: 그 달 이 칸의 액션(노션 「하이라키 액션」)
-function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto }: { b: MapBox; r?: Row; cur: string; cmp?: string; acts?: Act[]; foot?: React.ReactNode; tag?: string; upto?: boolean }) {
+// pace: 진행 중인 달 누적 칸의 「m/d까지 기준 n건」(월 목표는 큰 숫자 옆 그대로)
+function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto, pace }: { b: MapBox; r?: Row; cur: string; cmp?: string; acts?: Act[]; foot?: React.ReactNode; tag?: string; upto?: boolean; pace?: string }) {
   const h = foot && b.col > 1 ? (b.label === '영업이익' ? 190 : b.label === '공헌이익' ? 176 : 156) : 112 // 1열 칸 「앞 단계」 한 줄은 높이 그대로(슬롯 간격 124px)
   const book = /^(\d+)월, 월간파이낸스 정본/.exec(r?.note ?? '')?.[1]
   const tag = tagAs ?? [b.book ? `${book ?? '-'}월 정본` : `${cur}월 누적`, b.basis].filter(Boolean).join(', ')
@@ -244,9 +256,9 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto }: { b: Map
           truncate 를 두지 않음: 사이트 공통 main p { text-wrap: pretty } 가 p 의 nowrap 을 풀어 truncate 가 줄바꿈 + 잘림으로 동작했음 */}
       <p className="mt-0.5 text-lg font-semibold tabular-nums leading-snug text-neutral-50">
         {pre ? <span className="text-sm font-normal text-neutral-500">{cur}월 정본 전</span> : none(r) ? <span className="text-sm font-normal text-neutral-500">값 없음</span> : split(r!.value)[0]}
-        {t && !upto && <>{' '}<Goal t={t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음) */}
+        {t && <>{' '}<Goal t={upto ? monthGoal : t} className="inline-block text-sm" /></>}{/* 띄움은 공백(margin 이면 줄이 넘어갈 때 들여쓰기로 남음). 진행 중인 달도 월 목표를 같은 줄에(인혁 261218) */}
       </p>
-      <p className="text-xs text-neutral-500">{t ? (upto ? `월 목표 ${monthGoal}(진행 중, 비교 안 함)` : tail || ' ') : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
+      <p className="text-xs text-neutral-500">{t ? (pace ? <>{pace}</> : (upto && mon ? ' ' : tail || ' ')) : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
       {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">{PARTIAL}</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
       <p className="flex items-center gap-1.5 text-xs text-neutral-600">
@@ -262,10 +274,19 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto }: { b: Map
 export type MapMonth = { month: string; rows: Row[]; tree: Row[] }
 
 function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; months: string[]; missing?: string; actions: Act[]; meta?: FunnelTrend['tree_meta'] }) {
-  const upto = meta?.[sel.month]?.upto // 진행 중인 달: 월 목표와 비교하지 않으니 색을 끔
-  const by = new Map([...sel.rows, ...sel.tree].map((r) => [r.label, upto || r.partial_cost ? { ...r, light: null } : r])) // partial_cost: 지급 덜 붙은 달의 계약 단위 칸도 색 끔
+  // 진행 중인 달: 지도 칸(tree)은 누적 칸만 경과일 비례 목표와 비교해 다시 칠하고 나머지는 색을 끔. 보고서 줄(팀 지표)은 이미 경과일 비례라 그대로
+  const upto = meta?.[sel.month]?.upto
+  const [day, dim] = [upto ? +upto.slice(8) : 0, new Date(+sel.month.slice(0, 4), +sel.month.slice(5), 0).getDate()] // 기준일, 그 달 일수
+  const frac = upto ? day / dim : 1
+  const paced = (r: Row): Row => ({ ...r, light: PACE.includes(r.label) && r.rate != null && /이상$/.test(r.target) ? lit(r.rate / frac) : null })
+  const by = new Map([...sel.rows.map((r) => [r, false] as const), ...sel.tree.map((r) => [r, true] as const)].map(([r, tree]) => [r.label, r.partial_cost ? { ...r, light: null } : upto && tree ? paced(r) : r])) // partial_cost: 지급 덜 붙은 달의 계약 단위 칸도 색 끔
   const mo = (m: string) => `${+m.slice(5)}월`
   const md = (d: string) => `${+d.slice(5, 7)}/${+d.slice(8)}`
+  const paceOf = (label: string) => {
+    const r = by.get(label)
+    const v = upto && r && PACE.includes(label) && !none(r) ? scale(goal(r.target)[0], frac) : ''
+    return v ? `${md(upto!)}까지 기준 ${v}` : undefined
+  }
   // 고른 달의 전달 값(brain 이 tree_months 달마다 mtd 로 넣어 줌)
   const cmp = (b: MapBox) => {
     const r = by.get(b.label)
@@ -274,7 +295,6 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
   const ratio = by.get('고정비 ÷ 공헌이익')
   // 계약 단위(현금 기준의 송금 시차를 뺀 값): 같은 달 계약에 붙은 지급 전부를 원가로
   const [cbOp, cbFr] = [by.get('영업이익(계약 단위)'), by.get('고정비 ÷ 공헌이익(계약 단위)')]
-  const sales = by.get('매출(계약 단위)') // 공헌이익 칸 아래 한 줄(인혁 261203 「매출도 있어야」), 칸은 노션 구조도 그대로
   // 공헌이익 쪽 금액 칸은 전부 계약 단위가 큰 숫자(인혁 261123: 현금 공헌이익 − 고정비가 영업이익과 안 맞아 노이즈), 통장 기준은 영업이익 칸 참고 한 줄
   const real = (b: MapBox) => {
     const cb = by.get(`${b.label}(계약 단위)`) // 계약 단위 줄은 추이 파일 tree. 값이 없어도 현금 줄도 비면 계약 단위 칸으로(「값 없음」)
@@ -300,9 +320,9 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-neutral-800 px-5 py-3.5">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-200">
           하이라키 지도
-          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라 왼쪽 팀 지표(이번 달 값은 팀별 관리지표 탭)로 가면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선(조직 안정 뒤 2분기 시작 무렵부터, 12/7 보류)\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약일 기준(계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 마감 달 한 달 값입니다. +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
+          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라 왼쪽 팀 지표(이번 달 값은 팀별 관리지표 탭)로 가면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선(조직 안정 뒤 2분기 시작 무렵부터, 12/7 보류)\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약일 기준(계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 달 한 달 값입니다(진행 중인 달은 기준일까지 누적, 건수와 매출 칸 색은 경과일 비례 목표와 비교). +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
         </h2>
-        <p className="text-sm text-neutral-300">{upto ? '진행 중인 달이라 색 판정 안 함' : red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
+        <p className="text-sm text-neutral-300">{upto && <>{md(upto)}까지 진도 기준 </>}{red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
         <SignalLegend className="sm:ml-auto" />
       </div>
       {/* 월 선택: 재무 탭 공통 y, m 쿼리. tree_months 의 달, 진행 중인 달은 「(m/d까지)」. 그 달 지도와 전달 비교, 그 달 액션 */}
@@ -312,7 +332,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
             className={`rounded-md px-2.5 py-1 ${m === sel.month ? 'bg-neutral-800 font-semibold text-neutral-50' : 'text-neutral-400 hover:bg-neutral-800/60 hover:text-neutral-200'}`}>{mo(m)}{meta?.[m]?.upto ? ` (${md(meta[m]!.upto!)}까지)` : ''}</Link>
         ))}
         {missing && <span className="ml-2 text-neutral-500">{missing.slice(0, 4)}년 {mo(missing)} 자료가 없어 {mo(sel.month)}을 보여 줍니다</span>}
-        {upto && <span className="ml-2 text-neutral-500">{mo(sel.month)}은 {+sel.month.slice(5)}/1~{md(upto)} 진도입니다. 금액, 건수 칸 모두 월 목표와 비교하지 않습니다</span>}
+        {upto && <span className="ml-2 text-neutral-500">{mo(sel.month)}은 {+sel.month.slice(5)}/1~{md(upto)} 진도입니다. 건수, 매출 칸 색은 월 목표 × {day}/{dim}일(경과일 비례)과 비교합니다</span>}
         <a href={ACT_URL} target="_blank" rel="noreferrer" className="ml-auto text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline">액션 기록하기(노션)</a>
       </div>
       {/* 칸 위치가 % 라 좁은 화면에서는 칸이 찌그러짐. lg 아래는 데스크톱 폭 그대로 두고 가로 스크롤(데스크톱 전용, 위에 한 줄 안내) */}
@@ -357,7 +377,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
             )
           })}
           {BOXES.map((b) => (
-            <MapCard key={b.label} b={b} r={by.get(real(b).label)} cur={cur} cmp={cmp(real(b))} acts={actions.filter((a) => a.box === b.label)} upto={!!upto}
+            <MapCard key={b.label} b={b} r={by.get(real(b).label)} cur={cur} cmp={cmp(real(b))} acts={actions.filter((a) => a.box === b.label)} upto={!!upto} pace={paceOf(real(b).label)}
               tag={real(b) !== b ? `${/^(\d+)월/.exec(by.get(real(b).label)!.note)?.[1] ?? '-'}월 계약일 기준` : undefined}
               foot={b.label === '영업이익' && cbOp && !none(cbOp) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
@@ -368,11 +388,8 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
                     </p>
                   )}
                 </div>
-              ) : b.label === '공헌이익' && by.get('공헌이익(계약 단위)') && (link || !none(by.get('공헌이익')) || !none(sales)) ? (
+              ) : b.label === '공헌이익' && by.get('공헌이익(계약 단위)') && (link || !none(by.get('공헌이익'))) ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
-                  {sales && !none(sales) && <p className="flex items-center gap-1.5"><Dot light={sales.light} />매출 <span className="text-neutral-200">{split(sales.value)[0]}</span>
-                    <Info align="right" up text={[sales.target && `목표: ${sales.target}`, cbTip(sales)].filter(Boolean).join('\n')} />
-                  </p>}
                   {link && <p className="flex items-center gap-1">지급 연결 <span className="text-neutral-200">{link[2]}/{link[1]}건</span>
                     <Info align="right" up text={'그 달 계약 가운데 크리에이터 지급이 붙은 계약 수.\n읽는 법: 덜 붙었을수록 아직 안 잡힌 원가가 남아 계약일 기준 값이 실제보다 좋게 나옵니다. 지급이 붙은 공급가가 90% 아래인 달은 지도 색을 끕니다.'} />
                   </p>}
@@ -620,7 +637,7 @@ export function FunnelTrendView({ t, rows = [], period = null, map = null, view 
   const leads = t.leads ? Object.entries(t.leads) : null
   // 건전성 차트 한 장(지도 순서대로 골라 씀)
   const hp = (h: NonNullable<FunnelTrend['health']>[number]) => (
-    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? selTree.filter((r) => r.label === '매출(계약 단위)') : pickSel(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약의 공급가 합, 통과 매출 뺌. 지도 매출 줄과 같은 값' : h.label === '안건당 공헌이익' ? '계약일 기준' : '공헌이익은 계약일 기준, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? `${CB_TIMING}${h.label === '안건당 공헌이익' ? '(건당 값은 3개월 평균)' : ''}` : undefined}>
+    <Panel key={h.label} id={HEALTH_ID[h.label]} title={h.label} rows={h.label === '매출' ? selTree.filter((r) => r.label === '매출(계약 단위)') : pickSel(h.label)} note={`${h.low ? '낮을수록 좋음' : '높을수록 좋음'}. ${h.label === '인당 매출' ? '월간파이낸스 정본' : h.label === '매출' ? '계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약의 공급가 합, 통과 매출 뺌. 지도 매출 칸과 같은 값' : h.label === '안건당 공헌이익' ? '계약일 기준' : '공헌이익은 계약일 기준, 고정비와 인건비는 정본'}`} info={h.adj && h.label !== '매출' ? `${CB_TIMING}${h.label === '안건당 공헌이익' ? '(건당 값은 3개월 평균)' : ''}` : undefined}>
       <TrendChart
         unit={h.unit}
         goal={(h.unit === '%' ? 100 : 1) * goalAt(h.goals, h.goal)}
