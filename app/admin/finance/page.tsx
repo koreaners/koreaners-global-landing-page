@@ -1169,12 +1169,13 @@ function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lin
   const at = (v: number) => `${(100 * Math.max(0, v)) / top}%`
   return (
     <Panel id="band-margin" title={<span className="inline-flex items-center gap-1">구간별 마진율과 목표<Info text={BAND_MARGIN_HINT} /></span>} sub={`${period} 원가 확정 계약 ${cnt(n)}건, 계약일 기준${gap25 ? '. 2025년 지급은 소급 등록 중이라 표본이 작습니다' : ''}`}>
-      <div className="space-y-3">
+      {/* 행마다 따로 그리드면 고정 칸 폭을 문구가 넘어 옆 칸과 겹침 → 바깥 한 그리드에 subgrid로 칸 폭을 모든 행이 공유(auto = 가장 긴 문구) */}
+      <div className="grid grid-cols-[1fr_auto] gap-3 text-xs sm:grid-cols-[8rem_1fr_auto_auto]">
         {rows.map((r, i) => {
           const v = r.m.rate, gap = v == null || r.goal == null ? null : r.goal - v
           return (
             <Fragment key={r.lo}>
-            <div className="grid grid-cols-[1fr_auto] items-center gap-3 text-xs sm:grid-cols-[8rem_1fr_9rem_7rem]">
+            <div className="col-span-full grid grid-cols-subgrid items-center gap-y-3">
               <span className="text-neutral-400">{r.label} {r.m.n < 10 ? <span className="block text-neutral-600">표본 {cnt(r.m.n)}건, 참고</span> : <span className="text-neutral-600">{cnt(r.m.n)}건</span>}</span>
               <span className="relative h-3 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2">
                 {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
@@ -1189,7 +1190,7 @@ function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lin
             </div>
             {/* 첫 구간 아래 1인, 다인 손익분기(표시만, 하한과 목표는 위 줄 그대로) */}
             {i === 0 && lines?.small?.rows.map((s) => (
-              <div key={s.label} className="-mt-2 grid grid-cols-[1fr_auto] gap-3 text-xs sm:grid-cols-[8rem_1fr_9rem_7rem]">
+              <div key={s.label} className="col-span-full -mt-2 grid grid-cols-subgrid gap-y-3">
                 <span className="pl-3 text-neutral-500">{s.label} <span className="text-neutral-600">건수 {Math.round(s.share * 100)}%</span></span>
                 <span className="max-sm:hidden" />
                 <span className="whitespace-nowrap text-neutral-500">손익분기 {s.be}%</span>
@@ -1199,8 +1200,8 @@ function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lin
             </Fragment>
           )
         })}
-        <p className="text-xs text-neutral-500 sm:pl-[8.75rem]"><i className="mr-1 inline-block h-2.5 w-px bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 오른쪽 %p는 목표까지 모자란 몫</p>
-        {lines && <p className="text-xs text-neutral-500 sm:pl-[8.75rem]">전사 손익분기: 목표 매출 기준 <span className="tabular-nums text-neutral-200">{lines.be_all}%</span>(운영 {lines.n}명){lines.now != null && <>, 지금 매출 기준 <span className="tabular-nums text-neutral-200">{lines.now}%</span>(참고, 선은 그대로)</>}</p>}
+        <p className="col-span-full text-neutral-500 sm:pl-[8.75rem]"><i className="mr-1 inline-block h-2.5 w-px bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 오른쪽 %p는 목표까지 모자란 몫</p>
+        {lines && <p className="col-span-full text-neutral-500 sm:pl-[8.75rem]">전사 손익분기: 목표 매출 기준 <span className="tabular-nums text-neutral-200">{lines.be_all}%</span>(운영 {lines.n}명){lines.now != null && <>, 지금 매출 기준 <span className="tabular-nums text-neutral-200">{lines.now}%</span>(참고, 선은 그대로)</>}</p>}
       </div>
     </Panel>
   )
