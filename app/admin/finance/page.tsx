@@ -1150,6 +1150,26 @@ function BandShare({ src, rates, today, isThin }: { src: Pick<FinanceData, 'cont
   )
 }
 
+/** 막대 눈금 숫자 라벨: 위치(막대 폭 대비 %)가 LANE_GAP 안으로 가까우면 다른 줄로 엇갈림. 줄 순서는 위1, 위2, 아래1, 아래2(below 는 아래부터).
+ *  ponytail: 폭을 재지 않고 % 간격으로만 판정, 좁은 화면(막대 약 300px)에서 숫자 4자가 안 겹치는 값 */
+const LANE_GAP = 9
+function laneMarks(ms: { p: number; text: string; cls: string; below?: boolean }[]) {
+  const used: number[][] = [[], [], [], []] // 0 위1, 1 위2, 2 아래1, 3 아래2
+  const placed = [...ms].sort((a, b) => a.p - b.p).map((m) => {
+    const order = m.below ? [2, 3, 0, 1] : [0, 1, 2, 3]
+    const lane = order.find((l) => used[l].every((p) => Math.abs(p - m.p) >= LANE_GAP)) ?? order[0]
+    used[lane].push(m.p)
+    return { ...m, lane }
+  })
+  const level = Math.max(0, ...placed.map((m) => (m.lane % 2) + 1))
+  return {
+    pad: level ? level * 12 + 6 : 0,
+    els: placed.map((m) => (
+      <span key={`${m.lane}-${m.p}`} className={`absolute -translate-x-1/2 whitespace-nowrap text-[10px] leading-none tabular-nums ${m.cls}`} style={{ left: `${m.p}%`, [m.lane < 2 ? 'bottom' : 'top']: `calc(100% + ${6 + (m.lane % 2) * 12}px)` }}>{m.text}</span>
+    )),
+  }
+}
+
 const BAND_MARGIN_HINT = `${CONFIRMED_HINT}
 구간: 계약 1건의 공급가(부가세 제외, 원화 환산). 하한 포함, 상한 미포함입니다.
 손익분기: 구간에 나눈 고정비 ÷ 구간 매출(영업이익 0). 운영, 영업, 경영지원, 나머지 고정비를 각각의 기준으로 구간에 나눕니다.
@@ -1165,42 +1185,54 @@ function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lin
   const rows = MARGIN_BANDS.map((b, i) => ({ ...b, floor: lines ? lines.floor[i] / 100 : null, goal: lines ? lines.goal[i] / 100 : null, be: lines ? lines.be[i] / 100 : null, m: confirmedMargin(model.contracts.filter((x) => x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi)), isThin) }))
   const n = rows.reduce((a, r) => a + r.m.n, 0)
   if (!n) return null
-  const top = Math.max(0.6, ...rows.map((r) => r.m.rate ?? 0))
+  const small = lines?.small?.rows ?? []
+  // 눈금 숫자가 막대 안에 들게 축 끝은 마진율과 세 선, 1인·다인 손익분기 가운데 큰 값
+  const top = Math.max(0.6, ...rows.flatMap((r) => [r.m.rate ?? 0, r.be ?? 0, r.floor ?? 0, r.goal ?? 0]), ...small.map((s) => s.be / 100))
   const at = (v: number) => `${(100 * Math.max(0, v)) / top}%`
+  const marks = (ms: { v: number; text: string; cls: string; below?: boolean }[]) => laneMarks(ms.map((m) => ({ ...m, p: (100 * Math.max(0, m.v)) / top })))
   return (
     <Panel id="band-margin" title={<span className="inline-flex items-center gap-1">구간별 마진율과 목표<Info text={BAND_MARGIN_HINT} /></span>} sub={`${period} 원가 확정 계약 ${cnt(n)}건, 계약일 기준${gap25 ? '. 2025년 지급은 소급 등록 중이라 표본이 작습니다' : ''}`}>
-      {/* 행마다 따로 그리드면 고정 칸 폭을 문구가 넘어 옆 칸과 겹침 → 바깥 한 그리드에 subgrid로 칸 폭을 모든 행이 공유(auto = 가장 긴 문구) */}
-      <div className="grid grid-cols-[1fr_auto] gap-3 text-xs sm:grid-cols-[8rem_1fr_auto_auto]">
+      {/* 행마다 따로 그리드면 고정 칸 폭을 문구가 넘어 옆 칸과 겹침 → 바깥 한 그리드에 subgrid로 칸 폭을 모든 행이 공유. 숫자는 막대 위 눈금 자리에(인혁 261218) */}
+      <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-xs sm:grid-cols-[8rem_1fr_auto]">
         {rows.map((r, i) => {
           const v = r.m.rate, gap = v == null || r.goal == null ? null : r.goal - v
+          const lm = marks([
+            ...(r.be != null ? [{ v: r.be, text: `${Math.round(r.be * 100)}%`, cls: 'text-amber-300' }] : []),
+            ...(r.floor != null ? [{ v: r.floor, text: `${Math.round(r.floor * 100)}%`, cls: 'text-red-400' }] : []),
+            ...(r.goal != null ? [{ v: r.goal, text: `${Math.round(r.goal * 100)}%`, cls: 'text-neutral-100' }] : []),
+            ...(v != null ? [{ v, text: pct(v), cls: `font-medium ${r.floor != null && v < r.floor ? 'text-red-400' : 'text-neutral-200'}`, below: true }] : []),
+          ])
           return (
             <Fragment key={r.lo}>
-            <div className="col-span-full grid grid-cols-subgrid items-center gap-y-3">
+            <div className="col-span-full grid grid-cols-subgrid items-center">
               <span className="text-neutral-400">{r.label} {r.m.n < 10 ? <span className="block text-neutral-600">표본 {cnt(r.m.n)}건, 참고</span> : <span className="text-neutral-600">{cnt(r.m.n)}건</span>}</span>
-              <span className="relative h-3 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2">
+              <span className="relative h-3 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2" style={{ margin: `${lm.pad}px 0` }}>
                 {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
-                {r.floor != null && <i className="absolute -top-1 h-5 w-px bg-red-400" style={{ left: at(r.floor) }} title={`하한 ${pct(r.floor)}`} />}
-                {r.goal != null && <i className="absolute -top-1 h-5 w-0.5 bg-neutral-100" style={{ left: at(r.goal) }} title={`목표 ${pct(r.goal)}`} />}
+                {r.be != null && <i className="absolute -top-1 h-5 w-0.5 bg-amber-300" style={{ left: at(r.be) }} />}
+                {r.floor != null && <i className="absolute -top-1 h-5 w-0.5 bg-red-400" style={{ left: at(r.floor) }} />}
+                {r.goal != null && <i className="absolute -top-1 h-5 w-0.5 bg-neutral-100" style={{ left: at(r.goal) }} />}
+                {lm.els}
               </span>
-              <span className="whitespace-nowrap text-neutral-500 max-sm:order-last max-sm:col-span-2">{r.floor != null && r.goal != null ? <>{r.be != null && <>손익분기 {Math.round(r.be * 100)}%, </>}하한 {Math.round(r.floor * 100)}%, 목표 {Math.round(r.goal * 100)}%</> : '선 상수가 아직 없습니다'}</span>
-              <span className="whitespace-nowrap text-right tabular-nums">
-                <span className={v != null && r.floor != null && v < r.floor ? 'text-red-400' : 'text-neutral-200'}>{pct(v)}</span>
-                <span className="ml-1.5 text-neutral-500">{gap == null ? '' : gap > 0 ? `−${(gap * 100).toFixed(1)}%p` : '달성'}</span>
-              </span>
+              <span className="whitespace-nowrap text-right tabular-nums text-neutral-500">{!lines ? '선 상수가 아직 없습니다' : gap == null ? '' : gap > 0 ? `−${(gap * 100).toFixed(1)}%p` : '달성'}</span>
             </div>
-            {/* 첫 구간 아래 1인, 다인 손익분기(표시만, 하한과 목표는 위 줄 그대로) */}
-            {i === 0 && lines?.small?.rows.map((s) => (
-              <div key={s.label} className="col-span-full -mt-2 grid grid-cols-subgrid gap-y-3">
-                <span className="pl-3 text-neutral-500">{s.label} <span className="text-neutral-600">건수 {Math.round(s.share * 100)}%</span></span>
-                <span className="max-sm:hidden" />
-                <span className="whitespace-nowrap text-neutral-500">손익분기 {s.be}%</span>
-                <span />
-              </div>
-            ))}
+            {/* 첫 구간 아래 1인, 다인 손익분기(표시만, 하한과 목표는 위 줄 그대로): 같은 축 위 눈금 하나 */}
+            {i === 0 && small.map((s) => {
+              const sm = marks([{ v: s.be / 100, text: `${s.be}%`, cls: 'text-amber-300' }])
+              return (
+                <div key={s.label} className="col-span-full grid grid-cols-subgrid items-center">
+                  <span className="pl-3 text-neutral-500">{s.label} <span className="text-neutral-600">건수 {Math.round(s.share * 100)}%</span></span>
+                  <span className="relative h-1 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2" style={{ margin: `${sm.pad}px 0` }}>
+                    <i className="absolute -top-1 h-3 w-0.5 bg-amber-300" style={{ left: at(s.be / 100) }} />
+                    {sm.els}
+                  </span>
+                  <span />
+                </div>
+              )
+            })}
             </Fragment>
           )
         })}
-        <p className="col-span-full text-neutral-500 sm:pl-[8.75rem]"><i className="mr-1 inline-block h-2.5 w-px bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 오른쪽 %p는 목표까지 모자란 몫</p>
+        <p className="col-span-full mt-1 text-neutral-500 sm:pl-[8.75rem]"><i className="mr-1 inline-block h-2.5 w-0.5 bg-amber-300 align-middle" />손익분기 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 막대 끝 숫자는 지금 마진율(하한 미달이면 빨강), 오른쪽 %p는 목표까지 모자란 몫</p>
         {lines && <p className="col-span-full text-neutral-500 sm:pl-[8.75rem]">전사 손익분기: 목표 매출 기준 <span className="tabular-nums text-neutral-200">{lines.be_all}%</span>(운영 {lines.n}명){lines.now != null && <>, 지금 매출 기준 <span className="tabular-nums text-neutral-200">{lines.now}%</span>(참고, 선은 그대로)</>}</p>}
       </div>
     </Panel>
