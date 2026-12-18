@@ -309,9 +309,10 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
     const light = rs.reduce<Row['light']>((w, r) => (r.light && (!w || RANK[r.light] > RANK[w]) ? r.light : w), null)
     return { team, name, rs, light }
   })).filter((u) => u.rs.length)
-  // 계약 단위 값이 얼마나 익었나(그 달 계약 중 지급이 붙은 계약 수), 리소스 역산 안건 수(안건 수 목표 「월 62」, 인혁 261203)
+  // 계약 단위 값이 얼마나 익었나(그 달 계약 중 지급이 붙은 계약 수), 리소스 역산 안건 수(인혁 261203).
+  // 칸이 보여 주는 지도 줄(매일 갱신)의 목표에서 읽음. 주간 보고서 줄은 그 주 실행 때 값이라 사다리 입력이 바뀌면 칸 목표와 어긋남(261218)
   const link = /계약 (\d+)건 중 지급 연결 (\d+)건/.exec(cbOp?.note ?? '')
-  const be = /월 ([\d.]+)/.exec(by.get('안건 수')?.target ?? '')?.[1]
+  const be = /^([\d.]+)건/.exec(by.get('안건 수(계약 단위)')?.target ?? '')?.[1] ?? /월 ([\d.]+)/.exec(by.get('안건 수')?.target ?? '')?.[1]
   const cbTip = (r: Row) => [r.define && `정의: ${r.define}`, r.note && `기준: ${r.note}`, r.mtd && `전달: ${r.mtd}`].filter(Boolean).join('\n')
   const cur = String(+sel.month.slice(5))
   const right = (c: number) => COL[c].x + COL[c].w
@@ -400,7 +401,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
               ) : b.label === '안건 수' && be ? (
                 <div className="mt-1 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
                   <p className="flex items-center gap-1">매출 바텀업 <span className="text-neutral-200">월 {be}건</span>
-                    <Info align="left" up text={'운영 캐파로 소화할 수 있는 한 달 안건 수(목표와 같음).\n계산: 그 달 1일 운영 인원(구성원 DB 기능 「운영」 재직자, 운영 투입일과 운영 종료일 반영) × 1인 30석 = 캐파, 운영 기간마다 비는 월 빈 석 ÷ 계약 금액 구간별 건당 크리에이터 수(고정 입력). 목표는 그 달 안에서 바뀌지 않음.\n「캐파와 담당」 탭 매출 바텀업 맨 위 「이달 목표」 줄과 같은 값. 그 아래 최근 9개월 실적 기준 계산은 참고라 다를 수 있음.'} />
+                    <Info align="left" up text={'운영 캐파로 소화할 수 있는 한 달 안건 수(목표와 같음).\n계산: 그 달 1일 운영 인원(구성원 DB 기능 「운영」 재직자, 운영 투입일과 운영 종료일 반영) × 1인 30석 = 캐파, 운영 기간마다 비는 월 빈 석 ÷ 계약 금액 구간별 건당 크리에이터 수(「캐파와 담당」 탭 리소스 역산이 최근 실적으로 쓰는 값이라, 이 값이 바뀌면 다음 갱신 때 목표도 바뀜).\n「캐파와 담당」 탭 매출 바텀업 맨 위 「이달 목표」 줄과 같은 값. 그 아래 최근 9개월 실적 기준 계산은 참고라 다를 수 있음.'} />
                   </p>
                 </div>
               ) : b.label === '영업이익' && ratio && !none(ratio) ? (
