@@ -1176,62 +1176,64 @@ const BAND_MARGIN_HINT = `${CONFIRMED_HINT}
 하한: 미달이면 결재입니다. 하이라키 「구간별 최소 마진 미달 안건」, 봇 섭외 예산과 같은 식입니다.
 목표: 영업이익 목표를 맞추는 마진입니다.
 지금 매출 기준 손익분기: 같은 고정비 ÷ 지금 매출입니다. 참고로만 보여 주고 선은 움직이지 않습니다.
+300만 미만 1인, 다인: 같은 계약을 지급받은 크리에이터 수(1명, 2명 이상)로 나눈 마진율입니다. 손익분기는 각자, 하한과 목표는 300만 미만 값 그대로이고 「건수 n%」는 손익분기 계산에 쓴 건수 비중입니다. 「크리에이터 지급 없음」 계약은 어느 쪽에도 넣지 않습니다.
 표본: 원가 확정 계약이 10건 미만인 구간은 「표본 n건, 참고」로 표시합니다. 마진율은 그 구간 계약만으로 셉니다.
 선 값과 계산 방식: 노션 「영업이익 목표와 계약 금액 구간별 목표 마진」. 화면 값은 주간 리포트에서 읽습니다.`
 
 /** 구간별 마진율과 하한, 목표(인혁 261207): 개요 마진 타일과 같은 원가 확정 계약(confirmedMargin)을 공급가 구간(MARGIN_BANDS)으로 나눔.
  *  선(손익분기, 하한, 목표)은 brain 추이 파일 band_lines 에서만(공개 레포라 예비값 없음), 없으면 선 없이 마진율만 */
 function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lines: FunnelTrend['band_lines']; isThin: (month: string) => boolean; gap25: boolean; period: string }) {
-  const rows = MARGIN_BANDS.map((b, i) => ({ ...b, floor: lines ? lines.floor[i] / 100 : null, goal: lines ? lines.goal[i] / 100 : null, be: lines ? lines.be[i] / 100 : null, m: confirmedMargin(model.contracts.filter((x) => x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi)), isThin) }))
+  const inBand = (b: (typeof MARGIN_BANDS)[number]) => model.contracts.filter((x) => x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi))
+  const rows = MARGIN_BANDS.map((b, i) => ({ ...b, floor: lines ? lines.floor[i] / 100 : null, goal: lines ? lines.goal[i] / 100 : null, be: lines ? lines.be[i] / 100 : null, m: confirmedMargin(inBand(b), isThin) }))
   const n = rows.reduce((a, r) => a + r.m.n, 0)
   if (!n) return null
-  const small = lines?.small?.rows ?? []
-  // 눈금 숫자가 막대 안에 들게 축 끝은 마진율과 세 선, 1인·다인 손익분기 가운데 큰 값
-  const top = Math.max(0.6, ...rows.flatMap((r) => [r.m.rate ?? 0, r.be ?? 0, r.floor ?? 0, r.goal ?? 0]), ...small.map((s) => s.be / 100))
+  // 300만 미만 1인, 다인(인혁 261218): 선은 300만 미만 줄 하한, 목표 그대로(별도 값 없음)에 손익분기만 따로. 지금 마진율은 같은 계약 집합을
+  // 지급받은 크리에이터 수(리소스 역산 solo와 같은 creatorKey, 묶음 합산 지급)로 나눔. 0명(지급 없음 계약)은 어느 쪽에도 넣지 않음
+  const heads = (x: ContractRow) => new Set(x.payouts.filter((p) => !isDead(p)).map(creatorKey)).size
+  const small = (lines?.small?.rows ?? []).map((s) => ({ ...s, m: confirmedMargin(inBand(MARGIN_BANDS[0]).filter((x) => (s.label === '1인' ? heads(x) === 1 : s.label === '다인' && heads(x) > 1)), isThin) }))
+  // 눈금 숫자가 막대 안에 들게 축 끝은 마진율과 세 선, 1인·다인 손익분기와 마진율 가운데 큰 값
+  const top = Math.max(0.6, ...rows.flatMap((r) => [r.m.rate ?? 0, r.be ?? 0, r.floor ?? 0, r.goal ?? 0]), ...small.flatMap((s) => [s.be / 100, s.m.rate ?? 0]))
   const at = (v: number) => `${(100 * Math.max(0, v)) / top}%`
   const marks = (ms: { v: number; text: string; cls: string; below?: boolean }[]) => laneMarks(ms.map((m) => ({ ...m, p: (100 * Math.max(0, m.v)) / top })))
+  // 한 줄: 채운 막대(지금 마진율) + 손익분기, 하한, 목표 눈금과 숫자 + 오른쪽 목표까지 %p. sub 는 300만 미만 아래 1인, 다인(얇은 막대)
+  const bar = (label: React.ReactNode, v: number | null, be: number | null, floor: number | null, goal: number | null, tone: string, sub = false) => {
+    const gap = v == null || goal == null ? null : goal - v
+    const lm = marks([
+      ...(be != null ? [{ v: be, text: `${Math.round(be * 100)}%`, cls: 'text-amber-300' }] : []),
+      ...(floor != null ? [{ v: floor, text: `${Math.round(floor * 100)}%`, cls: 'text-red-400' }] : []),
+      ...(goal != null ? [{ v: goal, text: `${Math.round(goal * 100)}%`, cls: 'text-neutral-100' }] : []),
+      ...(v != null ? [{ v, text: pct(v), cls: `font-medium ${floor != null && v < floor ? 'text-red-400' : 'text-neutral-200'}`, below: true }] : []),
+    ])
+    const tick = `absolute -top-1 w-0.5 ${sub ? 'h-4' : 'h-5'}`
+    return (
+      <div className="col-span-full grid grid-cols-subgrid items-center">
+        {label}
+        <span className={`relative ${sub ? 'h-2' : 'h-3'} rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2`} style={{ margin: `${lm.pad}px 0` }}>
+          {v != null && <span className={`block h-full rounded-r ${tone}`} style={{ width: at(v) }} />}
+          {be != null && <i className={`${tick} bg-amber-300`} style={{ left: at(be) }} />}
+          {floor != null && <i className={`${tick} bg-red-400`} style={{ left: at(floor) }} />}
+          {goal != null && <i className={`${tick} bg-neutral-100`} style={{ left: at(goal) }} />}
+          {lm.els}
+        </span>
+        <span className="whitespace-nowrap text-right tabular-nums text-neutral-500">{!lines ? '선 상수가 아직 없습니다' : gap == null ? '' : gap > 0 ? `−${(gap * 100).toFixed(1)}%p` : '달성'}</span>
+      </div>
+    )
+  }
   return (
     <Panel id="band-margin" title={<span className="inline-flex items-center gap-1">구간별 마진율과 목표<Info text={BAND_MARGIN_HINT} /></span>} sub={`${period} 원가 확정 계약 ${cnt(n)}건, 계약일 기준${gap25 ? '. 2025년 지급은 소급 등록 중이라 표본이 작습니다' : ''}`}>
       {/* 행마다 따로 그리드면 고정 칸 폭을 문구가 넘어 옆 칸과 겹침 → 바깥 한 그리드에 subgrid로 칸 폭을 모든 행이 공유. 숫자는 막대 위 눈금 자리에(인혁 261218) */}
       <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-xs sm:grid-cols-[8rem_1fr_auto]">
-        {rows.map((r, i) => {
-          const v = r.m.rate, gap = v == null || r.goal == null ? null : r.goal - v
-          const lm = marks([
-            ...(r.be != null ? [{ v: r.be, text: `${Math.round(r.be * 100)}%`, cls: 'text-amber-300' }] : []),
-            ...(r.floor != null ? [{ v: r.floor, text: `${Math.round(r.floor * 100)}%`, cls: 'text-red-400' }] : []),
-            ...(r.goal != null ? [{ v: r.goal, text: `${Math.round(r.goal * 100)}%`, cls: 'text-neutral-100' }] : []),
-            ...(v != null ? [{ v, text: pct(v), cls: `font-medium ${r.floor != null && v < r.floor ? 'text-red-400' : 'text-neutral-200'}`, below: true }] : []),
-          ])
-          return (
-            <Fragment key={r.lo}>
-            <div className="col-span-full grid grid-cols-subgrid items-center">
-              <span className="text-neutral-400">{r.label} {r.m.n < 10 ? <span className="block text-neutral-600">표본 {cnt(r.m.n)}건, 참고</span> : <span className="text-neutral-600">{cnt(r.m.n)}건</span>}</span>
-              <span className="relative h-3 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2" style={{ margin: `${lm.pad}px 0` }}>
-                {v != null && <span className={`block h-3 rounded-r ${BAND_TONE[i]}`} style={{ width: at(v) }} />}
-                {r.be != null && <i className="absolute -top-1 h-5 w-0.5 bg-amber-300" style={{ left: at(r.be) }} />}
-                {r.floor != null && <i className="absolute -top-1 h-5 w-0.5 bg-red-400" style={{ left: at(r.floor) }} />}
-                {r.goal != null && <i className="absolute -top-1 h-5 w-0.5 bg-neutral-100" style={{ left: at(r.goal) }} />}
-                {lm.els}
-              </span>
-              <span className="whitespace-nowrap text-right tabular-nums text-neutral-500">{!lines ? '선 상수가 아직 없습니다' : gap == null ? '' : gap > 0 ? `−${(gap * 100).toFixed(1)}%p` : '달성'}</span>
-            </div>
-            {/* 첫 구간 아래 1인, 다인 손익분기(표시만, 하한과 목표는 위 줄 그대로): 같은 축 위 눈금 하나 */}
-            {i === 0 && small.map((s) => {
-              const sm = marks([{ v: s.be / 100, text: `${s.be}%`, cls: 'text-amber-300' }])
-              return (
-                <div key={s.label} className="col-span-full grid grid-cols-subgrid items-center">
-                  <span className="pl-3 text-neutral-500">{s.label} <span className="text-neutral-600">건수 {Math.round(s.share * 100)}%</span></span>
-                  <span className="relative h-1 rounded-r bg-neutral-800/60 max-sm:order-last max-sm:col-span-2" style={{ margin: `${sm.pad}px 0` }}>
-                    <i className="absolute -top-1 h-3 w-0.5 bg-amber-300" style={{ left: at(s.be / 100) }} />
-                    {sm.els}
-                  </span>
-                  <span />
-                </div>
-              )
-            })}
-            </Fragment>
-          )
-        })}
+        {rows.map((r, i) => (
+          <Fragment key={r.lo}>
+            {bar(<span className="text-neutral-400">{r.label} {r.m.n < 10 ? <span className="block text-neutral-600">표본 {cnt(r.m.n)}건, 참고</span> : <span className="text-neutral-600">{cnt(r.m.n)}건</span>}</span>, r.m.rate, r.be, r.floor, r.goal, BAND_TONE[i])}
+            {/* 첫 구간 아래 1인, 다인: 손익분기는 각자, 하한과 목표는 위 줄과 같은 값 */}
+            {i === 0 && small.map((s) => (
+              <Fragment key={s.label}>
+                {bar(<span className="pl-3 text-neutral-500">{s.label} <span className="text-neutral-600">건수 {Math.round(s.share * 100)}%</span><span className="block text-neutral-600">{s.m.n < 10 ? `표본 ${cnt(s.m.n)}건, 참고` : `${cnt(s.m.n)}건`}</span></span>, s.m.rate, s.be / 100, r.floor, r.goal, BAND_TONE[0], true)}
+              </Fragment>
+            ))}
+          </Fragment>
+        ))}
         <p className="col-span-full mt-1 text-neutral-500 sm:pl-[8.75rem]"><i className="mr-1 inline-block h-2.5 w-0.5 bg-amber-300 align-middle" />손익분기 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-red-400 align-middle" />하한 <i className="ml-3 mr-1 inline-block h-2.5 w-0.5 bg-neutral-100 align-middle" />목표, 막대 끝 숫자는 지금 마진율(하한 미달이면 빨강), 오른쪽 %p는 목표까지 모자란 몫</p>
         {lines && <p className="col-span-full text-neutral-500 sm:pl-[8.75rem]">전사 손익분기: 목표 매출 기준 <span className="tabular-nums text-neutral-200">{lines.be_all}%</span>(운영 {lines.n}명){lines.now != null && <>, 지금 매출 기준 <span className="tabular-nums text-neutral-200">{lines.now}%</span>(참고, 선은 그대로)</>}</p>}
       </div>
