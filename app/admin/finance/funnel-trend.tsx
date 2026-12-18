@@ -410,11 +410,13 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
                 </div>
               ) : b.col === 1 && by.get(real(b).label)?.light === 'red' && upOf(b).length ? (
                 <p className="mt-1 flex items-center gap-1.5 border-t border-neutral-800 pt-1 text-xs text-neutral-500">
-                  앞 단계 {upOf(b).map((u) => <Dot key={u.team + u.name} light={u.light} hollow={!u.light} />)}
+                  {/* 라벨은 한 줄 고정, 점이 많아 폭이 모자라면 점 쪽이 줄바꿈(261218 재계약 칸 「앞 / 단계」로 꺾임) */}
+                  <span className="shrink-0 whitespace-nowrap">앞 단계</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">{upOf(b).map((u) => <Dot key={u.team + u.name} light={u.light} hollow={!u.light} />)}
                   <Info align="left" up text={[
                     '이 칸에 닿는 팀 지표(같은 달 마지막 주간 집계). 앞 단계가 빨강, 노랑이면 실행 부족부터, 앞 단계가 초록인데 이 칸이 빨강이면 가설 오류(대상, 방법)부터 봅니다.',
                     ...upOf(b).flatMap((u) => u.rs.map((r) => `${r.light ? EMO[r.light] : '⚪'} ${teamName(u.team)} ${r.label} ${r.value}${r.target ? ` / ${r.target}` : ''}`)),
-                  ].join('\n')} />
+                  ].join('\n')} /></span>
                 </p>
               ) : undefined} />
           ))}
