@@ -150,8 +150,9 @@ const TEAM_ALIAS: Record<string, string> = { 영업팀: 'PM', 운영팀: '운영
 const teamName = (t: string) => TEAM_ALIAS[t] ?? t
 const tone = (t: string) => TONE[teamName(t)] ?? TONE['공동']
 // 슬롯(1열 칸 한 줄) 높이는 칸 높이로만 정함. 팀 상자 열이 슬롯을 늘리던 것은 칩으로 바꿈(인혁 261218 「너무 위아래로 길어서」)
-// ponytail: 고정 140px. 빨간 칸(앞 단계 줄) 둘이 위아래로 붙어도 안 겹치는 높이(261218 12월 124px에서 12px 겹침). 칸에 줄이 더 늘면 슬롯을 칸 높이로 계산
-const SLOT = Array<number>(7).fill(140)
+// ponytail: 고정 144px. 빨간 칸(앞 단계 줄) 둘이 위아래로 붙어도 안 겹치는 높이(261218 12월: 1280 창에서 칸 이름 줄이 배지로 두 줄인 칸 150px + 132px).
+// 칸에 줄이 더 늘면 슬롯을 칸 높이로 계산
+const SLOT = Array<number>(7).fill(144)
 const TOP = 30
 const SY = SLOT.map((_, i) => TOP + SLOT.slice(0, i).reduce((a, b) => a + b, 0))
 const CY = SLOT.map((h, i) => SY[i] + h / 2)
@@ -224,7 +225,7 @@ export function ActBadge({ acts, red, align = 'left' }: { acts: Act[]; red?: boo
   ) : null
 }
 
-// 칸에 닿는 팀 지표(옛 왼쪽 팀 열, 인혁 261218 칩으로): 칩을 누르면 그 팀 지표 목록이 칸 아래(아래쪽 칸은 위로), 칩에서 오른쪽으로 겹쳐 펼쳐짐(1열은 왼쪽이 지도 끝).
+// 칸에 닿는 팀 지표(옛 왼쪽 팀 열, 인혁 261218 칩으로): 칩(칸 맨 아래 기준 줄 오른쪽)을 누르면 그 팀 지표 목록이 칩 아래(지도 아래쪽 칸은 위로), 칩에서 오른쪽으로 겹쳐 펼쳐짐(1열은 왼쪽이 지도 끝).
 // 값은 넣지 않음(팀 지표 이번 달 값은 팀별 관리지표 탭, 이 지도의 고른 달 값과 섞지 않음). 줄은 그 탭 차트나 표로 가는 링크. name 이 같아 한 번에 하나만 열림
 function TeamChips({ cy }: { cy: number }) {
   const teams = TEAM_BOX.filter(([s]) => CY[s] === cy)
@@ -288,9 +289,9 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto, pace }: { 
       <p className="text-xs text-neutral-500">{t ? (pace ? <>{pace}</> : (upto && mon ? ' ' : tail || ' ')) : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
       {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">{PARTIAL}</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
-      {/* 기준 줄 오른쪽 끝에 팀 칩(줄을 늘리지 않음, 폭이 모자라면 칩이 다음 줄로). details 가 들어가서 p 대신 div */}
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-neutral-600">
-        <span className="truncate">{pre ? ' ' : tag}</span>
+      {/* 기준 줄 오른쪽 끝에 팀 칩(줄을 늘리지 않음: 폭이 모자라면 칩 대신 기준 글자가 잘림, 칩이 줄을 넘기면 칸이 커져 이웃 칸과 겹침). details 가 들어가서 p 대신 div */}
+      <div className="flex items-center gap-1 text-xs text-neutral-600">
+        <span className="min-w-0 truncate">{pre ? ' ' : tag}</span>
         <TeamChips cy={b.cy} />
       </div>
       {foot}
@@ -350,7 +351,7 @@ function HierarchyMap({ sel, months, missing, actions, meta }: { sel: MapMonth; 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-neutral-800 px-5 py-3.5">
         <h2 className="flex items-center gap-1.5 text-sm font-semibold text-neutral-200">
           하이라키 지도
-          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라가 칸 아래 팀 칩(누르면 그 칸에 닿는 팀 지표, 이번 달 값은 팀별 관리지표 탭)을 보면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선(조직 안정 뒤 2분기 시작 무렵부터, 12/7 보류)\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약일 기준(계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 달 한 달 값입니다(진행 중인 달은 기준일까지 누적, 건수와 매출 칸 색은 경과일 비례 목표와 비교). +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
+          <Info text={'노션 「코리너스 하이라키 지표 트리」 구조도에 지금 값을 얹은 것. 오른쪽 영업이익에서 빨간 칸을 따라가 칸 맨 아래 줄 오른쪽 팀 칩(누르면 그 칸에 닿는 팀 지표, 이번 달 값은 팀별 관리지표 탭)을 보면 원인이 나옵니다.\n목적\n1. 구성요소 관리: 영업이익에 기여하는 세부 구성요소를 파악하고 측정, 관리, 개선\n2. 팀 목표: 팀 구성원마다 자기 관리지표가 명확하고, 관리지표 달성이 구성요소 개선을 거쳐 영업이익 최대화로 이어짐\n3. 개인 성과: 구성원 각자의 성과를 정량으로 측정, 평가하고 구체적으로 피드백해 개선(조직 안정 뒤 2분기 시작 무렵부터, 12/7 보류)\n안건 칸과 건당 매출, 공헌이익률, 안건당 공헌이익, 공헌이익, 영업이익은 계약일 기준(계약 기준일(계약일자, 없으면 시작일, 없으면 첫 입금일)이 그 달인 계약에 붙은 크리에이터 지급을 송금 전이어도 원가로), 나머지 금액 칸은 월간파이낸스 정본. 모든 칸이 고른 달 한 달 값입니다(진행 중인 달은 기준일까지 누적, 건수와 매출 칸 색은 경과일 비례 목표와 비교). +, ×, − 는 값끼리 계산이 맞습니다. 전달 값과 3개월 평균은 칸의 ⓘ'} />
         </h2>
         <p className="text-sm text-neutral-300">{upto && <>{md(upto)}까지 진도 기준 </>}{red.length ? <>빨간 칸 <span className="text-neutral-50">{red.join(', ')}</span></> : '빨간 칸 없음'}</p>
         <SignalLegend className="sm:ml-auto" />
