@@ -150,9 +150,9 @@ const TEAM_ALIAS: Record<string, string> = { 영업팀: 'PM', 운영팀: '운영
 const teamName = (t: string) => TEAM_ALIAS[t] ?? t
 const tone = (t: string) => TONE[teamName(t)] ?? TONE['공동']
 // 슬롯(1열 칸 한 줄) 높이는 칸 높이로만 정함. 팀 상자 열이 슬롯을 늘리던 것은 칩으로 바꿈(인혁 261218 「너무 위아래로 길어서」)
-// ponytail: 고정 144px. 빨간 칸(앞 단계 줄) 둘이 위아래로 붙어도 안 겹치는 높이(261218 12월: 1280 창에서 칸 이름 줄이 배지로 두 줄인 칸 150px + 132px).
-// 칸에 줄이 더 늘면 슬롯을 칸 높이로 계산
-const SLOT = Array<number>(7).fill(144)
+// ponytail: 고정 160px. 빨간 칸(앞 단계 줄) 둘이 위아래로 붙어도 8px 남는 높이(261218 12월 1280 창: 칸 이름 줄이 배지로, 팀 칩이 기준 줄 아래로
+// 각각 한 줄씩 내려간 칸 약 170px + 132px). 칸에 줄이 더 늘면 슬롯을 칸 높이로 계산
+const SLOT = Array<number>(7).fill(160)
 const TOP = 30
 const SY = SLOT.map((_, i) => TOP + SLOT.slice(0, i).reduce((a, b) => a + b, 0))
 const CY = SLOT.map((h, i) => SY[i] + h / 2)
@@ -289,9 +289,9 @@ function MapCard({ b, r, cur, cmp, acts = [], foot, tag: tagAs, upto, pace }: { 
       <p className="text-xs text-neutral-500">{t ? (pace ? <>{pace}</> : (upto && mon ? ' ' : tail || ' ')) : pre || (none(r) && r?.target) ? ' ' : '목표 없음(참고 값)'}</p>
       {r?.partial_cost && !none(r) && <p className="text-xs text-neutral-500">{PARTIAL}</p>}
       <p className="text-xs text-neutral-300">{cmp || ' '}</p>
-      {/* 기준 줄 오른쪽 끝에 팀 칩(줄을 늘리지 않음: 폭이 모자라면 칩 대신 기준 글자가 잘림, 칩이 줄을 넘기면 칸이 커져 이웃 칸과 겹침). details 가 들어가서 p 대신 div */}
-      <div className="flex items-center gap-1 text-xs text-neutral-600">
-        <span className="min-w-0 truncate">{pre ? ' ' : tag}</span>
+      {/* 기준 줄 오른쪽 끝에 팀 칩. 폭이 모자라면 기준 글자를 자르지 않고 칩이 다음 줄로(늘어난 칸 높이는 SLOT 이 받음). details 가 들어가서 p 대신 div */}
+      <div className="flex flex-wrap items-center gap-1 text-xs text-neutral-600">
+        <span>{pre ? ' ' : tag}</span>
         <TeamChips cy={b.cy} />
       </div>
       {foot}
