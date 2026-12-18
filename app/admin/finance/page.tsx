@@ -14,7 +14,7 @@ import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, arrearsItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ContractRow, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, arrearsItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isFee, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ContractRow, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { CashOutlook } from './cash-outlook'
 import { FixedCosts } from './fixed-costs'
@@ -185,7 +185,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
       {tab === 'summary' && all && <Overview model={model} prior={prior} isThin={isThin} all={all} labels={labels} year={year} month={month} today={today} rates={rates} q={q} basis={basis} src={data} ongoing={ongoingDeals(trend)} ongoingAt={trend?.generated_at} settle={trend?.people?.settle ?? null} />}
       {tab === 'summary' && <BandMargin model={model} lines={trend?.band_lines ?? null} isThin={isThin} gap25={year == null || year < 2026} period={year == null ? '전체 기간' : `${year}년${month ? ` ${month}월` : ''}`} />}
-      {tab === 'summary' && <BandShare src={data} rates={rates} today={today} isThin={isThin} />}
+      {tab === 'summary' && <BandShare src={data} rates={rates} today={today} isThin={isThin} fee={new Set((all?.contracts ?? []).filter(isFee).map((x) => x.c.id))} />}
       {(tab === 'owners' || tab === 'contracts' || tab === 'receivables') && data.aliasError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">구성원 DB를 읽지 못해 담당자 이름을 별칭으로 묶지 못했습니다. 같은 사람이 여러 줄로 나뉠 수 있습니다: {data.aliasError}</p>}
       {tab === 'calendar' && data.recurError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">정기지출 항목 DB를 읽지 못해 임대료 같은 정기 운영비를 결제일 대신 석 달 중앙값으로만 추정합니다: {data.recurError}</p>}
       {tab === 'calendar' && data.bankError && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">은행 원장을 읽지 못해 일부 입금 줄이 빠지고, 그 회차는 일부 입금을 빼지 않은 전액을 들어올 돈으로 표시합니다: {data.bankError}</p>}
@@ -1090,8 +1090,9 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
 /** 리소스 역산(인혁 261130, 261130 시각화): 운영팀 동시 상한을 월 매출로 바꾼 값. 최근 9개월 계약의 공급가 구간 실적(resourceBands)으로
  *  ① 지금 실적과 월 최대 매출 막대 ② 수주 기준(300만 미만 35%, 인혁 261130 결정) 타일. 비포·애프터 비교는 인혁 261130 삭제 ③ 구간이 쓰는 몫과 남기는 몫(100% 막대) ④ 1명당 공헌이익 막대, 숫자 표는 접음. 261202: 이 패널은 지우고 ③④는 개요 탭 BandShare, 리소스와 담당 탭은 ReverseLive만 */
 // 공급가 구간별 쓰는 몫과 남기는 몫, 1명당 공헌이익(최근 9개월 실적). 261202 리소스 역산에서 떼어 개요 탭으로(인혁 「과거 그 파트만 개요로」)
-function BandShare({ src, rates, today, isThin }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; isThin: (month: string) => boolean }) {
-  const { from, to, bands } = resourceBands(src.contracts, src.payouts, rates, today)
+// fee: 수수료형(isFee) 계약 id. 고른 기간과 무관한 9개월 창이라 전체 기간 모델에서 뽑음. 이 카드에서만 빼고 리소스 역산(ReverseLive)은 그대로(인혁 261218)
+function BandShare({ src, rates, today, isThin, fee }: { src: Pick<FinanceData, 'contracts' | 'payouts'>; rates: Rates; today: string; isThin: (month: string) => boolean; fee: Set<string> }) {
+  const { from, to, bands, skipped } = resourceBands(src.contracts, src.payouts, rates, today, fee)
   const sum = (k: 'n' | 'heads' | 'supply' | 'cm') => bands.reduce((a, b) => a + b[k], 0)
   if (!sum('n')) return null
   // 9개월 창 안 지급 덜 붙은 달(ReverseLive와 같은 판정): 셈은 그대로 두고 sub에 밝힘
@@ -1099,7 +1100,7 @@ function BandShare({ src, rates, today, isThin }: { src: Pick<FinanceData, 'cont
   const mix: [string, 'n' | 'heads' | 'supply' | 'cm'][] = [['안건 수', 'n'], ['크리에이터', 'heads'], ['매출', 'supply'], ['공헌이익', 'cm']] // 매출 줄(인혁 261204): 계약 공급가 합
   const cmMax = Math.max(...bands.map((b) => (b.heads ? b.cm / b.heads : 0)))
   return (
-    <Panel id="band-share" title="공급가 구간별 실적" sub={`최근 9개월(${from} ~ ${to}) 계약 ${cnt(sum('n'))}건, 크리에이터 지급이 붙은 계약만${thinIn.length ? `. 이 가운데 ${monthSpan(thinIn)}은 하이라키 지도에서 지급이 덜 붙은 달이라 1명당 공헌이익이 실제보다 높게 나올 수 있습니다` : ''}`}>
+    <Panel id="band-share" title="공급가 구간별 실적" sub={`최근 9개월(${from} ~ ${to}) 계약 ${cnt(sum('n'))}건, 크리에이터 지급이 붙은 계약만${skipped ? `, 수수료형 ${cnt(skipped)}건 제외` : ''}${thinIn.length ? `. 이 가운데 ${monthSpan(thinIn)}은 하이라키 지도에서 지급이 덜 붙은 달이라 1명당 공헌이익이 실제보다 높게 나올 수 있습니다` : ''}`}>
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ③ 구간이 쓰는 몫과 남기는 몫 */}
         <div className="space-y-3">
@@ -1184,10 +1185,9 @@ const BAND_MARGIN_HINT = `${CONFIRMED_HINT}
 /** 구간별 마진율과 하한, 목표(인혁 261207): 개요 마진 타일과 같은 원가 확정 계약(confirmedMargin)을 공급가 구간(MARGIN_BANDS)으로 나눔.
  *  선(손익분기, 하한, 목표)은 brain 추이 파일 band_lines 에서만(공개 레포라 예비값 없음), 없으면 선 없이 마진율만 */
 function BandMargin({ model, lines, isThin, gap25, period }: { model: Model; lines: FunnelTrend['band_lines']; isThin: (month: string) => boolean; gap25: boolean; period: string }) {
-  // 수수료형(인혁 261218): 공급가 0원(또는 없음)인데 크리에이터 지급 원가가 붙은 계약. 매출이 공급가 밖(수수료)이라 공급가 대비 마진율이 안 나와 구간, 1인, 다인 계산에서 뺌
-  const fee = (x: ContractRow) => !x.c.isExpense && !x.c.excluded && !x.supply && x.cost > 0
-  const fees = model.contracts.filter(fee).length
-  const inBand = (b: (typeof MARGIN_BANDS)[number]) => model.contracts.filter((x) => !fee(x) && x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi))
+  // 수수료형(isFee)은 구간, 1인, 다인 계산에서 뺌
+  const fees = model.contracts.filter(isFee).length
+  const inBand = (b: (typeof MARGIN_BANDS)[number]) => model.contracts.filter((x) => !isFee(x) && x.supply != null && x.supply >= b.lo && (b.hi == null || x.supply < b.hi))
   const rows = MARGIN_BANDS.map((b, i) => ({ ...b, floor: lines ? lines.floor[i] / 100 : null, goal: lines ? lines.goal[i] / 100 : null, be: lines ? lines.be[i] / 100 : null, m: confirmedMargin(inBand(b), isThin) }))
   const n = rows.reduce((a, r) => a + r.m.n, 0)
   if (!n) return null

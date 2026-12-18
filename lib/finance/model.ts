@@ -395,6 +395,8 @@ export type Gaps = {
 }
 
 // 원가 확정 계약 판정: confirmedMargin, ownerConfirmed, 크리에이터 탭 마진 총액 카드 보조 표기가 같이 씀
+// 수수료형(인혁 261218): 공급가 0원(또는 없음)인데 크리에이터 지급 원가가 붙은 계약. 매출이 공급가 밖(수수료)이라 공급가 대비 마진율이 안 나옴. 구간별 마진율, 구간별 실적에서 뺌
+export const isFee = (x: ContractRow) => !x.c.isExpense && !x.c.excluded && !x.supply && x.cost > 0
 export const isSure = (x: ContractRow, isThin: (month: string) => boolean) => x.supply != null && x.margin != null && !x.costFlag && !x.c.voucher && !isThin((x.day ?? '').slice(0, 7))
 
 /** 원가 확정 마진(개요 타일, 인혁 261204): 지급이 연결된 계약 가운데 원가 미확정, 누락 의심(costFlag), 수출바우처 계약과
@@ -546,8 +548,9 @@ export function payGroups(contracts: Contract[], payBy: Map<string, Payout[]>, s
 }
 
 /** 리소스 역산 구간 표: 계약일이 이번 달 − 10 ~ 이번 달 − 2(9개월, 지급이 덜 붙은 최근 두 달 제외)이고 살아 있는 지급이 1건 이상 붙은 매출 계약을
- *  공급가 구간으로 나눔. heads = 그 계약에 지급받은 크리에이터 수(creatorKey), cm = 공급가 − 지급 원가(payoutKrw) */
-export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates, today: string) {
+ *  공급가 구간으로 나눔. heads = 그 계약에 지급받은 크리에이터 수(creatorKey), cm = 공급가 − 지급 원가(payoutKrw).
+ *  skip(계약 id): 구간 표에서만 빼고 skipped 로 셈(개요 탭 구간별 실적의 수수료형). 묶음 풀(payGroups)과 all 은 그대로 */
+export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates, today: string, skip?: Set<string>) {
   const ym = (k: number) => new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1 - k, 1)).toISOString().slice(0, 7)
   const from = ym(10), to = ym(2)
   const by = new Map<string, Payout[]>()
@@ -555,6 +558,7 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
   const group = payGroups(contracts, by, (c) => supplyKrw(c, r))
   const bands: Band[] = BANDS.map((lo, i) => ({ lo, hi: BANDS[i + 1] ?? null, n: 0, heads: 0, solo: 0, supply: 0, cm: 0 }))
   const all = { n: 0, supply: 0 } // 같은 창의 매출 계약 전체(지급 연결 조건만 뺌): 구간 표가 얼마나 담는지 비율용
+  let skipped = 0
   for (const c of contracts) {
     const m = c.contractDate?.slice(0, 7)
     const g = group.get(c.id)
@@ -564,6 +568,10 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
     all.n++
     all.supply += s
     if (!ps) continue
+    if (skip?.has(c.id)) {
+      skipped++
+      continue
+    }
     const b = [...bands].reverse().find((x) => s >= x.lo)!
     const h = new Set(ps.map(creatorKey)).size
     b.n++
@@ -572,7 +580,7 @@ export function resourceBands(contracts: Contract[], payouts: Payout[], r: Rates
     b.supply += s
     b.cm += s - g!.share * ps.reduce((a, p) => a + (payoutKrw(p, r) ?? 0), 0)
   }
-  return { from, to, bands, all }
+  return { from, to, bands, all, skipped }
 }
 
 /** 월 최대 매출 역산: 동시 상한 cap 명이 운영 기간(rotateOf, 구간 인원 가중)마다 한 번 비니 월 cap ÷ 운영 기간 명 × 1명당 공급가. min 이상 구간만 받는 경우(저가 거절) */
