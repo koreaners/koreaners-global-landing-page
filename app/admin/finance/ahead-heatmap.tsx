@@ -71,17 +71,25 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
     if (b.firstElementChild) ro.observe(b.firstElementChild) // 표 폭이 바뀌어도(글꼴 로드 등) 다시 판단
     return () => ro.disconnect()
   }, [])
-  const toggle = (n: string) => setOpen((s) => {
-    const t = new Set(s)
-    if (!t.delete(n)) t.add(n)
-    return t
-  })
-  const toggleWk = (n: string, i: number) => setWkAt((m) => {
-    const t = new Map(m)
-    if (t.get(n) === i) t.delete(n)
-    else t.set(n, i)
-    return t
-  })
+  // 한 줄에 펼침 하나(인혁 261219 「미래 클릭하면 그냥 미래만 보이면돼 운영중 필요없고」): 주 칸을 열면 이름 펼침을 닫고, 이름 펼침을 열면 주 목록을 닫음
+  const dropWk = (n: string) => setWkAt((m) => { const t = new Map(m); t.delete(n); return t })
+  const toggle = (n: string) => {
+    if (!open.has(n)) dropWk(n)
+    setOpen((s) => {
+      const t = new Set(s)
+      if (!t.delete(n)) t.add(n)
+      return t
+    })
+  }
+  const toggleWk = (n: string, i: number) => {
+    if (wkAt.get(n) !== i) setOpen((s) => { const t = new Set(s); t.delete(n); return t })
+    setWkAt((m) => {
+      const t = new Map(m)
+      if (t.get(n) === i) t.delete(n)
+      else t.set(n, i)
+      return t
+    })
+  }
   // 요약 줄 버튼: 「손볼 것」 접힘을 열고 그 자리로
   const jump = (id: string) => {
     const d = document.getElementById(id)
