@@ -14,7 +14,7 @@ import { getRates } from '@/lib/finance/fx'
 import { adminRole } from '@/lib/supabase/role'
 import { pinnedTab } from '@/lib/admin-gate'
 import type { FinanceData } from '@/lib/finance/source'
-import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, arrearsItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isFee, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, type Basis, type Contract, type ContractRow, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
+import { addMonth, cashAnchor, cashOutlook, expenseItems, fixedBase, fixedCheck, fixedItems, fixedTable, recurOpenItems, arrearsItems, ledgerEnd, monthEnd, ROTATE, rotateOf, TARGET_MIX, atMix, bandGaps, resourceBands, reverseCap, supplyKrw, type Band, buildModel, calBlocked, calendarMonth, dailyBalance, HIGH_MARGIN, HIGH_MARGIN_TRIAL, MARGIN_BANDS, confirmedMargin, isFee, isSure, ownerConfirmed, type CostFlag, contractDay, creatorKey, grossPayoutKrw, isDead, netPayoutKrw, ownersOf, cnt, defaultQuarter, quarterLabel, quarters, quarterSheet, quarterTitle, payoutDue, payoutKrw, priorPeriod, weekDeals, type Basis, type Contract, type ContractRow, type ByCur, type CalItem, type Currency, type Model, type Payout, type Rates } from '@/lib/finance/model'
 import { CashflowChart, NET_COLOR, type FlowPoint } from './charts'
 import { CashOutlook } from './cash-outlook'
 import { FixedCosts } from './fixed-costs'
@@ -1729,7 +1729,15 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
       wait: r.wait,
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
       // 지난 주 칸 안건: 값이 있는 칸만 누름(undefined 는 못 누름), 목록이 어디에도 없는 주는 null(「안건 기록 없음」)
-      wk: wkOn && a && at.length && !so ? past.map((h, i) => (h.v[r.name] == null || pre(h.d) ? undefined : wks[i] ? { l: wks[i]!.l[r.name] ?? [], re: wks[i]!.re } : null)) : undefined,
+      // 지금·앞으로 주 칸(인혁 261219 「미래도」): deal_list 를 brain 규칙으로 거른 목록(weekDeals). 목록 합이 칸 원값과 0.05석 넘게 다르면 re(규칙이 어긋난 것)
+      wk: a && at.length && !so ? [
+        ...past.map((h, i) => (!wkOn || h.v[r.name] == null || pre(h.d) ? undefined : wks[i] ? { l: wks[i]!.l[r.name] ?? [], re: wks[i]!.re } : null)),
+        ...(Array.isArray(l.deal_list) ? [nowDay, ...at].map((d, i) => {
+          if (pre(d)) return undefined
+          const w = weekDeals(l.deal_list!, ref, i ? d : undefined)
+          return { l: w, re: Math.abs(w.reduce((s, e) => s + e[2], 0) - (i ? a.at[i - 1] : busy(r))) > 0.05 }
+        }) : []),
+      ] : undefined,
       bar,
       // 손볼 것 열 꼬리표: 보이는 값이 0이면 생략(공동 담당 1/3 몫이 「0명」으로 보이던 것)
       tags: [Math.round(a?.stale ?? 0) ? `정리 ${Math.round(a!.stale)}석` : '', Math.round(nd) ? `날짜 없음 ${Math.round(nd)}석` : '', unk ? `미상 ${cnt(unk)}건` : ''].filter(Boolean),
@@ -1775,7 +1783,7 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
           <Info text={`비율: 로드 ÷ 1인 기준 ${cap}석(적정 캐파, 상한 ${hi}석의 75%)입니다. ${cap}석을 넘으면 빨강, 꼭 ${cap}석이면 노랑이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 로드가 큰 순입니다. 「지금 로드」 머리글 버튼을 누르면 빈 석이 많은 순(같으면 지금 로드가 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
           <AsOf t={gen} />
         </span>
-      )} sub={`담당자마다 지금 로드(1인 기준 ${cap}석 대비)와 주별 빈 석${all.some((r) => Array.isArray(r.load?.deal_list)) ? `. 줄을 누르면 맡은 안건이${wkOn ? ', 지난 주 칸을 누르면 그 주 안건이' : ''} 보입니다` : ''}`}>
+      )} sub={`담당자마다 지금 로드(1인 기준 ${cap}석 대비)와 주별 빈 석${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이, 주 칸을 누르면 그 주 안건이 보입니다' : ''}`}>
         {segOn && (
           <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
             {['운영 중', '곧 시작', '날짜 없음, 정리 필요'].map((t, k) => (
