@@ -1568,6 +1568,9 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
   // 지난 주 칸(261202): brain people.past(운영보드 날짜로 다시 계산한 12주). 같은 주(월~일) 계산 기록(hist)이 있으면 그 기록으로 통째로, past 없는 옛 파일은 기록만
   const mon = (d: string) => { const t = Date.parse(d); return t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000 }
   const past = at.length && people?.past ? people.past.map((p) => hist.find((h) => mon(h.d) === mon(p.d)) ?? p) : hist
+  // 지난 주 칸 안건 목록(인혁 261219 「그 주차 클릭하면 무슨 안건이었는지」): 칸 기록의 l. l 없는 계산 기록(261219 전 hist)은 같은 주 다시 계산한 past.l(re, 합이 칸 값과 다를 수 있음)
+  const wks = past.map((h) => (h.l ? { l: h.l, re: false } : (() => { const p = people?.past?.find((x) => x.l && mon(x.d) === mon(h.d)); return p?.l ? { l: p.l, re: true } : null })()))
+  const wkOn = wks.some(Boolean) // l 이 하나도 없는 파일은 칸을 누를 수 없게(지금 화면 그대로)
   // 부담을 한 번만 반올림하고 여유 = 기준 − 그 값(261129: 게이지 숫자와 .5에서 1명 어긋나던 것)
   const free = (x: number) => cap - Math.round(x)
   // 칸 날짜(연도 포함): 지금 칸은 계산한 날(KST), 옛 파일이라 generated_at 이 없으면 기준일
@@ -1650,7 +1653,7 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
     // 크리에이터는 머리글 하나 아래 두 칸: 인원(오른쪽 정렬, 가장 긴 인원 폭, 「명」 끝이 줄마다 같음) | 꼬리표(미상, 몫 1/n, 왼쪽 정렬). 정렬 번호는 td 순서라 기간, 확인은 +1
     const body = (
       <div className="space-y-2">
-        <p className="text-xs text-neutral-400">{parts.length ? `${parts.join(', ')}. ${deal_n}` : deal_n}</p>
+        <p className="text-xs text-neutral-400">{parts.length ? `${parts.join(', ')}. ${deal_n}` : deal_n}{!deals && wkOn ? '. 지난 주 안건은 왼쪽 지난 주 칸을 누르면 보입니다' : ''}</p>
         {deals && (
           <AutoSort>
             <table className="w-full text-[13px] 2xl:text-sm">
@@ -1725,6 +1728,8 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
       team: !!out && (r.roles.includes('운영') || !!r.out),
       wait: r.wait,
       est: a ? [...past.map(() => 0), 0, ...a.est_freed] : [],
+      // 지난 주 칸 안건: 값이 있는 칸만 누름(undefined 는 못 누름), 목록이 어디에도 없는 주는 null(「안건 기록 없음」)
+      wk: wkOn && a && at.length && !so ? past.map((h, i) => (h.v[r.name] == null || pre(h.d) ? undefined : wks[i] ? { l: wks[i]!.l[r.name] ?? [], re: wks[i]!.re } : null)) : undefined,
       bar,
       // 손볼 것 열 꼬리표: 보이는 값이 0이면 생략(공동 담당 1/3 몫이 「0명」으로 보이던 것)
       tags: [Math.round(a?.stale ?? 0) ? `정리 ${Math.round(a!.stale)}석` : '', Math.round(nd) ? `날짜 없음 ${Math.round(nd)}석` : '', unk ? `미상 ${cnt(unk)}건` : ''].filter(Boolean),
@@ -1770,7 +1775,7 @@ function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable
           <Info text={`비율: 로드 ÷ 1인 기준 ${cap}석(적정 캐파, 상한 ${hi}석의 75%)입니다. ${cap}석을 넘으면 빨강, 꼭 ${cap}석이면 노랑이고 주별 칸 색도 같은 기준입니다.\n순서: 묶음 안에서 지금 로드가 큰 순입니다. 「지금 로드」 머리글 버튼을 누르면 빈 석이 많은 순(같으면 지금 로드가 적은 사람이 먼저)으로 바뀝니다.\n갱신: ${RES_REFRESH}`} />
           <AsOf t={gen} />
         </span>
-      )} sub={`담당자마다 지금 로드(1인 기준 ${cap}석 대비)와 주별 빈 석${all.some((r) => Array.isArray(r.load?.deal_list)) ? '. 줄을 누르면 맡은 안건이 보입니다' : ''}`}>
+      )} sub={`담당자마다 지금 로드(1인 기준 ${cap}석 대비)와 주별 빈 석${all.some((r) => Array.isArray(r.load?.deal_list)) ? `. 줄을 누르면 맡은 안건이${wkOn ? ', 지난 주 칸을 누르면 그 주 안건이' : ''} 보입니다` : ''}`}>
         {segOn && (
           <p className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-neutral-500">
             {['운영 중', '곧 시작', '날짜 없음, 정리 필요'].map((t, k) => (

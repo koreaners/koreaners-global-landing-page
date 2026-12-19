@@ -141,6 +141,7 @@ export type People = {
   load_cap?: number // 한 명이 동시에 맡는 크리에이터 수 상한(곧 시작 ~ 업로드 완료)
   ahead_at?: string[] // 예측 칸 날짜(기준일 뒤 매주, 261127 이전 파일은 2, 4, 8, 12주)
   ahead_est_days?: number // 종료일 없는 안건 추정 기간(시작일 + N일)
-  hist?: { d: string; v: Record<string, number> }[] // 주마다 담당자별 「지금」 값(진행 중 + 곧 시작 크리에이터 수, 261129부터 쌓음). 마지막은 이 파일을 만든 실행
-  past?: { d: string; v: Record<string, number> }[] // 261202 이후: 기준일 1~12주 전 그날을 운영보드 기간이 덮는 안건의 크리에이터 수(드랍, 보류 뺀 모든 상태로 다시 계산), 오래된 순
+  // l(261219~): 사람마다 그 주 안건 [유니크코드, 안건명, 석], 석 큰 순. 석 합 = v. 그 전 hist 는 없음
+  hist?: { d: string; v: Record<string, number>; l?: Record<string, [string, string, number][]> }[] // 주마다 담당자별 「지금」 값(진행 중 + 곧 시작 크리에이터 수, 261129부터 쌓음). 마지막은 이 파일을 만든 실행
+  past?: { d: string; v: Record<string, number>; l?: Record<string, [string, string, number][]> }[] // 261202 이후: 기준일 1~12주 전 그날을 운영보드 기간이 덮는 안건의 크리에이터 수(드랍, 보류 뺀 모든 상태로 다시 계산), 오래된 순
 }
