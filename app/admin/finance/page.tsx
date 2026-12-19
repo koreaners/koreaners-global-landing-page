@@ -6,7 +6,6 @@ import { refreshFinance } from './actions'
 import { RefreshButton } from './refresh-button'
 import { AutoForm } from './auto-form'
 import { AheadHeatmap, type HeatRow } from './ahead-heatmap'
-import { monthSeats } from './month-seats'
 import { ReverseTiles } from './reverse-tiles'
 import { ReverseLadder, ReverseSteps } from './reverse-steps'
 import { BAND_TEXT, BAND_TONE, ladderSets } from './reverse-sets'
@@ -1041,7 +1040,7 @@ function Owners({ model, q, s = '-supply', year, trend, sel, qt, src, rates, tod
   return (
     <div className="space-y-4">
       {!trend && <p className="rounded-lg border border-red-900 bg-red-950/40 px-4 py-2.5 text-xs text-red-400">추이 파일을 읽지 못해 운영 캐파, 매출 바텀업, 분기 한 장을 숨겼습니다. 담당자 표는 노션 「담당자(정)」 기준입니다.</p>}
-      <Load people={roster} gen={trend?.generated_at} today={trend?.today} goneOn={goneOn} goal={trend?.goal} />
+      <Load people={roster} gen={trend?.generated_at} today={trend?.today} goneOn={goneOn} />
       <ReverseLive src={src} rates={rates} today={today} people={roster} ongoing={ongoingDeals(trend)} isThin={isThin} gen={trend?.generated_at} target={trend?.goal} />
       <Panel id="owners" title="담당자별 계약" sub={`${cur}, 계약일 기준(계약일자, 없으면 시작일, 없으면 첫 입금일), 여러 명이 맡은 계약은 n분의 1. 상단 기간 선택은 이 표에만 적용됩니다`}>
         {rows.length ? (
@@ -1550,7 +1549,7 @@ const LIGHT_SEG = { green: ['light:bg-emerald-900', 'light:bg-emerald-700'], yel
 
 /** 운영 리소스(인혁 261127~261129, 261129 게이지와 리소스 예측 두 패널을 한 표로): 사람마다 지금 부담(진행 중 + 곧 시작 안건의 크리에이터 수 합 ÷ 상한)과 주별 여유.
  *  값은 주간 잡 사람 단면 load.heads + ahead.soon_heads, 칸은 상한 − 그 주에도 진행 중일 크리에이터 수(people.ahead). 줄을 누르면 구성과 맡은 안건, 표 아래 「손볼 것」 */
-function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNullable<FunnelTrend['people']> | null; gen?: string; today?: string; goneOn?: (n: string) => string | null; goal?: FunnelTrend['goal'] }) {
+function Load({ people, gen, today, goneOn = () => null }: { people: NonNullable<FunnelTrend['people']> | null; gen?: string; today?: string; goneOn?: (n: string) => string | null }) {
   // 1인 기준 = 적정 캐파(상한의 75%, 인혁 261216 「40석 말고 30석 기준」): 비율, 막대, 빈 석, 색 모두 이 값. 상한은 설명 문구에만
   const hi = people?.load_cap
   const cap = hi ? loadOk(hi) : undefined
@@ -1576,6 +1575,9 @@ function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNu
   // 계약 종료일로 대신한 운영 기간은 시작일 + 60일까지만 셈(brain OPS_MAX_DAYS, 보드 종료일은 자르지 않음). 기준일 + 60일 뒤 칸은 캠페인 종료일이 적힌 안건, 정리 필요, 곧 시작만 남는 구간.
   // 기준일 = 리소스 칸 기준일(ahead_at[0] − 7일, brain AHEAD 첫 칸 7일). brain 묶음 2부터 실행일이라 리포트 기준일(today)과 다름, 옛 파일은 둘이 같음
   const t0 = at.length ? Date.parse(at[0]) : NaN
+  // brain 기준일(ahead_at[0] − 7일). 곧 시작 안건은 시작일이 이 날 뒤이거나 없을 때만 곧 시작(인혁 261219 「이미 시작했는데 왜 곧 시작이야」).
+  // brain 이 지난 시작일을 기준일로 덮어 내려 주므로 start ≤ 기준일 = 운영보드가 섭외 중, 진행 전이어도 이미 시작(섭외 단계)
+  const ref = Number.isNaN(t0) ? (today ?? '') : new Date(t0 - 7 * 86_400_000).toISOString().slice(0, 10)
   const lim = Number.isNaN(t0) ? null : new Date(t0 + 53 * 86_400_000).toISOString().slice(0, 10)
   const late = past.length + 1 + (lim ? at.filter((d) => d <= lim).length : at.length)
   const est = people?.ahead_est_days ?? 30
@@ -1613,7 +1615,9 @@ function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNu
     const p = (100 * b) / cap
     const so = solo(r)
     // 토막: 운영 중 | 곧 시작 | 날짜 없음·정리 필요. 전체 폭은 그대로, 토막 폭은 원값 비율(음수는 0)
-    const seg = a && typeof a.soon_nodate === 'number' ? [l.heads - a.stale, a.soon_heads - a.soon_nodate, a.stale + a.soon_nodate].map((x) => Math.max(0, x)) : null
+    // 시작일이 지난 곧 시작(운영보드 섭외 중 등) 몫은 운영 중 토막으로(인혁 261219)
+    const st = (l.deal_list ?? []).reduce((s, x) => s + (x.soon && x.start && x.start <= ref ? x.heads * x.share : 0), 0)
+    const seg = a && typeof a.soon_nodate === 'number' ? [l.heads - a.stale + st, a.soon_heads - a.soon_nodate - st, a.stale + a.soon_nodate].map((x) => Math.max(0, x)) : null
     const bar = out ? <span className="text-xs text-neutral-400">{goneOn(r.name) ? '퇴사' : '운영 종료'} {mdOf(out)}</span> : r.wait ? <span className="text-xs text-neutral-400">{r.wait}(그 전엔 합계 제외)</span> : (
       <>
         <span className={`w-9 shrink-0 text-right tabular-nums ${!so && b > cap ? 'font-bold text-red-400' : 'font-medium text-neutral-100'}`}>{b}석</span>
@@ -1633,7 +1637,7 @@ function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNu
     // 토막 필드가 없는 옛 파일은 운영 중, 곧 시작(soon_heads 전부), 정리 필요 셋. 각각 반올림, 보이는 값이 0이면 생략. 건수는 뒤 문장의 안건 수와 인원 미상만
     const nd = seg ? a!.soon_nodate! : 0
     const comp: [string, number][] = a
-      ? [['운영 중', l.heads - a.stale], ['곧 시작', a.soon_heads - nd], ...(seg ? [['날짜 없음', nd] as [string, number]] : []), ['정리 필요', a.stale]]
+      ? [[Math.round(st) ? `운영 중(섭외 단계 ${Math.round(st)}석 포함)` : '운영 중', l.heads - a.stale + st], ['곧 시작', a.soon_heads - nd - st], ...(seg ? [['날짜 없음', nd] as [string, number]] : []), ['정리 필요', a.stale]]
       : [['운영 중', l.heads]]
     const parts = comp.map(([t, v]) => [t, Math.round(Math.max(0, v))] as const).filter(([, v]) => v).map(([t, v]) => `${t} ${v}석`)
     const deal_n = `안건 ${cnt(l.deals + (a?.soon ?? 0))}건${unk ? `(인원 미상 ${cnt(unk)}건)` : ''}`
@@ -1758,55 +1762,8 @@ function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNu
     { id: 'fix-left', label: `자동으로 빠진 안건 ${left.length}건`, n: left.length },
     { id: 'fix-unknown', label: `계약 인원 필요 ${unk.length}건`, n: unk.length },
   ].filter((x) => x.n > 0)
-  // 월별 석(인혁 261219): 운영팀 사용 석을 적정 석(goal.seats)과 견주고, 운영팀 밖 담당은 따로. 적정 석이나 주별 칸이 없는 옛 파일은 숨김
-  const ms = goal?.seats ? monthSeats(people?.rows ?? [], nowDay, at, opsOn) : null
-  const seatsPanel = ms && goal && (() => {
-    const mo = (m: string) => `${m.slice(2, 4) !== nowDay.slice(2, 4) ? `${m.slice(2, 4)}년 ` : ''}${Number(m.slice(5, 7))}월`
-    const used = (m: (typeof ms)[number]) => Math.round(m.ops.run + m.ops.soon)
-    const spare = (m: (typeof ms)[number]) => goal.seats - used(m)
-    const [m0, m1] = ms
-    const say = (m: (typeof ms)[number]) => (spare(m) >= 0 ? `${spare(m)}석 남음` : `${-spare(m)}석 넘음`)
-    const per = Math.round(goal.seats / goal.n)
-    const s = (x: number) => `${Math.round(x)}석`
-    return (
-      <Panel title={(
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          월별 석
-          <Info text={`석: 운영하는 크리에이터 1명입니다(건, 계약 수 아님). 숫자는 모두 석(명)입니다.\n칸: 아래 운영 캐파 표의 지금 칸과 주별 칸을 달로 묶어 평균했습니다. 「칸」 열이 그 달에 든 칸 날짜입니다.\n${m1 ? `${mo(m1.month)}부터: 지금 운영보드에 잡힌 안건만 셉니다. 새 수주는 들어 있지 않아 예측이 아닙니다.\n` : ''}흐린 줄: 기준일 + 60일 뒤 칸만 있는 달로, 캠페인 종료일이 적힌 안건, 정리 필요, 곧 시작만 남습니다.\n갱신: ${RES_REFRESH}`} />
-          <AsOf t={gen} />
-        </span>
-      )} sub={`${mo(m0.month)} 운영팀 사용 석 ${used(m0)}석(명), 적정 ${goal.seats}석에 ${say(m0)}`}>
-        <Table head={['달', '칸', '운영 중', '곧 시작', '합계', '남은 석', '사용 석', '전체']} left={2}
-          groups={[['', 2], ['운영팀 석(명)', 4], ['운영팀 밖 석(명)', 1], ['석(명)', 1]]}>
-          {ms.map((m) => (
-            <tr key={m.month} className={lim && m.days[0] > lim ? 'opacity-50' : ''}>
-              <td className={`${tdl} whitespace-nowrap text-neutral-200`} data-sort={m.month}>{mo(m.month)}</td>
-              <td className={`${tdl} whitespace-nowrap tabular-nums text-neutral-500`} data-sort={m.days[0]}>{m.days.map((d) => (d === nowDay ? '지금' : md(d))).join(', ')}</td>
-              <td className={td}>{s(m.ops.run)}</td>
-              <td className={td}>{s(m.ops.soon)}</td>
-              <td className={`${td} font-medium text-neutral-50`}>{s(used(m))}</td>
-              <td className={`${td} ${spare(m) < 0 ? 'font-semibold text-red-400' : ''}`} data-sort={spare(m)}>{spare(m) < 0 ? `${-spare(m)}석 넘음` : s(spare(m))}</td>
-              <td className={td}>{s(m.rest)}</td>
-              <td className={td}>{s(m.ops.run + m.ops.soon + m.rest)}</td>
-            </tr>
-          ))}
-        </Table>
-        {/* 열 설명은 표 아래 불렛(줄이 적은 표라 머리글 ⓘ 말풍선이 표 상자에 잘림) */}
-        <Notes items={[
-          '달 값: 그 달에 든 칸(지금 칸, 주별 칸)의 평균입니다. 사람별로 반올림하지 않고 합한 뒤 한 번 반올림해, 아래 표의 사람별 숫자를 더한 값과 한두 석 다를 수 있습니다.',
-          '운영 중: 운영보드 진행 중 안건의 크리에이터 수입니다. 종료일이 지난 정리 필요 안건도 들어갑니다.',
-          '곧 시작: 섭외 중, 진행 전 안건입니다. 시작일부터 세고 시작일이 없으면 모든 칸에 넣습니다. 오늘 운영보드 상태 기준이라 그 달에 진행 중이 될 안건도 여기 들어갑니다.',
-          '운영팀: 구성원 DB 기능 「운영」 재직자(투입 전 제외) 몫이고, 여러 명이 맡은 안건은 n분의 1입니다. 칸마다 따로 반올림해 운영 중 + 곧 시작과 1석 다를 수 있습니다.',
-          `남은 석: 적정 ${goal.seats}석(${Number(goal.month.slice(5))}월 1일 운영 ${goal.n}명 × 1인 ${per}석) − 운영팀 합계입니다. 모든 달에 같은 적정 석을 씁니다.`,
-          '아래 표 「운영팀 빈 석」과 다른 까닭: 그 값은 사람마다 빈 석을 더하고 넘친 사람은 0으로 둡니다. 남은 석은 팀 전체에서 빼서 넘친 몫이 다른 사람의 빈 석과 상쇄됩니다.',
-          '운영팀 밖: 트립브릿지 라인, 그 밖 담당, 퇴사자, 미배정 몫입니다. 적정 석과 견주지 않습니다.',
-        ]} />
-      </Panel>
-    )
-  })()
   return (
     <>
-      {seatsPanel}
       <Panel title={(
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           운영 캐파
@@ -1827,11 +1784,11 @@ function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNu
             // 머리글별 ⓘ(인혁 261129: 제목 ⓘ 하나에 몰면 너무 길어 나눔). 문장은 예전 두 패널 ⓘ에서 옮기고 겹치는 문장만 뺌
             // 인원 식: brain 이 src 를 내려 주는 파일(새 식)만 확보 인원, 옛 파일은 옛 식 그대로
             busy: `지금 로드: 진행 중 + 곧 시작 안건의 크리에이터 수 합입니다.\n크리에이터 수는 안건마다 ${srcOn ? '운영보드 계약 인원, 확보 인원 중 큰 값(둘 다 비면 지급내역 받는 사람 수)이고' : '계약 인원, 지급내역 받는 사람 수, 봇 크리에이터 계약 요청 수 중 큰 값이고'}, 모두 없으면 1명으로 셉니다. 운영보드 「계약 인원」을 채우면 실제 인원으로 바뀝니다.`
-              + `\n막대: ${segOn ? '진한 토막은 운영 중, 옅은 토막은 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}막대 끝이 1인 기준 ${cap}석이고, 넘으면 막대가 꽉 찬 빨강이며 넘은 정도는 %로 봅니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
+              + `\n막대: ${segOn ? '진한 토막은 운영 중(운영보드가 섭외 중, 진행 전이어도 시작일이 지난 안건 포함), 옅은 토막은 시작일 전인 곧 시작, 사선 토막은 날짜 없음·정리 필요(종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중, 시작일 없는 곧 시작)입니다. ' : ''}막대 끝이 1인 기준 ${cap}석이고, 넘으면 막대가 꽉 찬 빨강이며 넘은 정도는 %로 봅니다. 미배정과 인계 미지정은 사람이 아니라 막대 없이 인원만 적습니다.`,
             owner: '안건: 운영보드 상태 「섭외 중」, 「진행 전」(곧 시작)과 「진행 중」입니다. 업로드가 끝나 정산 단계로 넘어간 안건은 송금일, 입금일을 기다리는 일이 대부분이라 세지 않습니다.\n담당: 운영보드 「정:」에 적힌 사람이고 여러 명이면 n분의 1, 비어 있으면 미배정입니다. 계약 「담당자(정)」은 계약서를 올린 사람일 수 있어 쓰지 않습니다.',
             now: `지금: 진행 중 + 곧 시작 안건 전부라 빈 석 = 1인 기준 ${cap}석 − 지금 로드입니다.\n${people?.past ? `지난 주 칸: ${md(people.hist?.[0]?.d ?? nowDay)} 이후는 그 주 계산 기록, 그 전은 운영보드 날짜로 다시 계산한 값(당시 상태는 모름).` : '지난 주: 왼쪽 흐린 칸은 그 주 마지막 계산 실행 값입니다(2026-11-29부터 쌓음).'} 맡은 안건이 0이었으면 ${cap}, 그 주 기록에 이름이 없으면 「·」입니다. 운영팀 합계는 기록 있는 사람만 더합니다. 빈 석이 마이너스(초과)인 사람은 0으로 더하고, 지금 초과한 석 수는 합계 줄 지금 로드 칸에 따로 적습니다.`,
             move: '넘기기: 표를 마우스로 끌거나 가로로 스크롤하면 넘어가고, 표를 눌러 고른 뒤 좌우 화살표 키로도 넘깁니다. 「오늘로」를 누르면 돌아옵니다.',
-            week: `빈 석: 1인 기준 ${cap}석에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다. 곧 시작 안건은 시작일부터 넣고, 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.\n기간: 안건 기간은 시작일부터 운영보드 종료일(캠페인 종료일), 없으면 계약 종료일까지입니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 셉니다. 둘 다 없으면 시작일 + ${est}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
+            week: `점유 석: 칸 위 작은 회색 숫자로, 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수(반올림, 석 = 크리에이터 1명)입니다. 운영팀 합계 줄은 넘친 몫까지 그대로 더합니다.\n빈 석: 1인 기준 ${cap}석에서 그날에도 업로드 전일 안건(곧 시작 + 진행 중)의 크리에이터 수를 반올림해 뺀 값입니다. 곧 시작 안건은 시작일부터 넣고, 시작일이 지났는데 아직 곧 시작이면 오늘부터, 시작일이 없으면 모든 칸에 넣습니다.\n기간: 안건 기간은 시작일부터 운영보드 종료일(캠페인 종료일), 없으면 계약 종료일까지입니다. 계약 종료일은 운영과 무관하게 길게 잡히기도 해서 시작일 + 60일까지만 셉니다. 둘 다 없으면 시작일 + ${est}일로 추정하고, 추정으로 풀린 인원이 든 칸은 점선 밑줄을 긋습니다(칸에 마우스를 올리면 명수).`,
             late: '이 뒤는 캠페인 종료일이 적힌 안건, 정리 필요, 곧 시작만 잡힌 구간입니다. 아직 보드에 없는 수주는 들어 있지 않습니다.',
             fix: '정리: 종료일이 지났거나 시작일과 종료일이 모두 없는 진행 중 안건의 크리에이터 수입니다. 운영보드 상태가 바뀔 때까지 모든 칸을 차지합니다.\n날짜 없음: 시작일이 없는 곧 시작 안건의 크리에이터 수입니다. 모든 칸에 들어갑니다.\n미상: 인원을 몰라 1명으로 센 안건 수입니다.\n목록: 표 아래 「손볼 것」에 안건별로 있습니다.',
           }} />
