@@ -1,7 +1,7 @@
 // 관리자 대시보드 집계 (설계: 볼트 work/261010-설계-관리자대시보드).
 // 순수 함수만 둔다. node 로 바로 돌리는 점검(model.check.mjs)이 이 파일을 타입만 지워 읽으므로
 // enum, namespace 같은 지울 수 없는 문법과 런타임 import 는 쓰지 않는다.
-import type { FunnelTrend, People, PersonItem } from '../reports'
+import type { FunnelTrend, LoadDeal, People, PersonItem } from '../reports'
 
 export type Currency = 'KRW' | 'JPY' | 'USD' | 'CNY'
 
@@ -1494,4 +1494,12 @@ export function quarterSheet(p: People, name: string, q: string, actions: Funnel
     open: { backlog: n(row.open?.backlog ?? []), open: n(row.open?.open ?? []) },
     actions: [...monthsOfQ(pq), ...cal].flatMap((m) => (actions?.[m] ?? []).filter((a) => a.who && mine(a.who)).map((a) => ({ ...a, month: m }))),
   }
+}
+
+// 운영 캐파 지금·앞으로 주 칸 안건(인혁 261219 「미래도 그렇게 되어야할듯 과거 뿐만아니라. 클릭해서 보이는거」): brain ahead.at 과 같은 규칙으로 deal_list 를 거름.
+// day 가 없으면 지금 칸(진행 중 + 곧 시작 전부 = load.heads + soon_heads). 있으면 그날 칸: 진행 중은 종료일이 없거나 기준일(ref) 전(정리 필요, 모든 칸)이거나 그날 이후,
+// 곧 시작은 시작일(brain 이 지난 시작일을 기준일로 덮음) ≤ 그날 ≤ 종료일, 빈 날은 열림. 항목 [유니크코드, 안건명, 석, 섭외 단계(곧 시작인데 시작일 ≤ 기준일)], 석 큰 순. 석 합 = 칸 값
+export function weekDeals(dl: LoadDeal[], ref: string, day?: string): [string, string, number, boolean][] {
+  const on = (x: LoadDeal) => !day || (x.soon ? (!x.start || x.start <= day) && (!x.end || x.end >= day) : !x.end || x.end < ref || x.end >= day)
+  return dl.filter(on).map((x): [string, string, number, boolean] => [x.code, x.name, x.heads * x.share, x.soon && !!x.start && x.start <= ref]).sort((a, b) => b[2] - a[2])
 }

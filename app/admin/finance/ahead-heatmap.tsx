@@ -11,8 +11,9 @@ import { Info } from './ui'
 // bar, body: 서버에서 그린 「지금 부담」 칸 안과 펼침(구성 줄, 안건 표). body 가 null 이면(옛 파일) 줄이 눌리지 않음. tags: 「손볼 것」 꼬리표
 // wait: 운영팀 합류 전 꼬리표(「2월 합류」). 있으면 줄이 흐리고 joined(합류일) 전 칸은 그 꼬리표를 단 회색 빈칸
 // left: 퇴사일(퇴사자 묶음). 그 뒤 칸은 「퇴사 후」 회색 빈칸. team: 나가기 전 운영팀이던 퇴사자(그 전 주 칸은 운영팀 합계에 넣음)
-// wk: 지난 주 칸마다 그 주 안건([유니크코드, 안건명, 석]). undefined 칸은 못 누름, null 은 「안건 기록 없음」, re 는 그 주 기록에 목록이 없어 다시 계산한 목록
-export type Wk = { l: [string, string, number][]; re: boolean }
+// wk: 주 칸마다 그 주 안건([유니크코드, 안건명, 석, 섭외 단계, 담당(운영팀 합계 줄)]). undefined 칸은 못 누름, null 은 「안건 기록 없음」.
+// re: 지난 주는 그 주 기록에 목록이 없어 다시 계산한 목록, 지금·앞으로 주는 목록 합이 칸 원값과 다름
+export type Wk = { l: [string, string, number, boolean?, string?][]; re: boolean }
 export type HeatRow = { name: string; joined?: string | null; left?: string | null; team?: boolean; wait?: string; b: number | null; free: (number | null)[] | null; est: number[]; bar: React.ReactNode; tags: string[]; body: React.ReactNode; wk?: (Wk | null | undefined)[] }
 // 요약 줄 버튼: 누르면 표 아래 「손볼 것」의 그 접힘(id)을 열고 스크롤
 type Fix = { id: string; label: string }
@@ -28,11 +29,12 @@ const OCC = 'block pb-0.5 text-center text-[10px] leading-3 tabular-nums text-ne
 const occ = (v: number | null) => <span className={OCC}>{v == null ? '\u00a0' : v}</span>
 const TINT = 'bg-[color-mix(in_oklab,var(--color-neutral-800)_50%,var(--color-neutral-900))]'
 const one = (x: number) => Math.round(x * 10) / 10
+const TEAM = '운영팀 합계' // wkAt 키(사람 이름과 겹치지 않음)
 
 export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gone = [], tips, fixes }: { cap: number; cols: string[]; ds: string[]; past?: number; late: number; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[]; gone?: HeatRow[]; tips: Tips; fixes: Fix[] }) {
   const [dragging, setDragging] = useState(false)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
-  const [wkAt, setWkAt] = useState<Map<string, number>>(() => new Map()) // 사람마다 펼친 지난 주 칸(한 사람에 한 주)
+  const [wkAt, setWkAt] = useState<Map<string, number>>(() => new Map()) // 줄마다 펼친 주 칸(한 줄에 한 주, 운영팀 합계 줄은 TEAM)
   const [byFree, setByFree] = useState(false)
   const [wide, setWide] = useState(false) // 표가 상자보다 넓을 때만 「오늘로」(다 들어가면 끌어도 안 넘어감)
   const [lead, setLead] = useState(0) // 지난 주 칸 폭 합(지금 칸 위치 − 고정 열 폭)
@@ -108,6 +110,52 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
   // 펼침 안 ⓘ 말풍선 방향: 표 줄(합계, 묶음 머리 줄 '' 포함) 아래쪽 절반은 위로(tip-up), 위쪽은 아래로. 말풍선이 표 상자 위아래로 넘쳐 세로 스크롤이 생기지 않게
   // ponytail: 줄 순서로만 정함. 줄이 아주 적으면(대략 12줄 미만) 어느 쪽도 다 안 들어갈 수 있음, 그때는 펼칠 때 상자 안 위치를 재서 정함
   const flat = [...order(ops).map((r) => r.name), '', ...(tb.length ? ['', ...order(tb).map((r) => r.name)] : []), ...(rest.length ? ['', ...order(rest).map((r) => r.name)] : []), ...(gone.length ? ['', ...order(gone).map((r) => r.name)] : [])]
+  // 주 칸 버튼(key = 줄 이름, 운영팀 합계는 TEAM)
+  const wkBtn = (key: string, i: number, inner: React.ReactNode) => (
+    <button type="button" aria-pressed={wkAt.get(key) === i} aria-label={`${key} ${i === past ? '지금' : `${cols[i]} 주`} 안건 보기`}
+      onClick={(e) => { if (!(e.detail && moved.current)) toggleWk(key, i) }}
+      className={`block w-full cursor-pointer rounded outline-none hover:ring-1 hover:ring-neutral-400 focus-visible:ring-1 focus-visible:ring-neutral-400 ${wkAt.get(key) === i ? 'ring-1 ring-neutral-200' : ''}`}>{inner}</button>
+  )
+  // 주 칸 펼침: 그 주 안건 표. v = 칸의 점유 석. 운영팀 합계 줄(key TEAM)은 담당 칸이 붙고, 칸 값이 사람마다 반올림한 합이라 목록 합과 소수만큼 다를 수 있음
+  const wkPanel = (key: string, wi: number, w: Wk | null, v: number) => {
+    const sum = one(w?.l.reduce((s, e) => s + e[2], 0) ?? 0)
+    const tm = key === TEAM
+    const tdc = 'px-1.5 py-2 2xl:px-2'
+    return (
+      <tr className={TINT}>
+        <td colSpan={span} className="pb-3 pt-1">
+          <div data-panel className="sticky left-0 z-[15] w-[100cqw] cursor-auto whitespace-normal pl-1.5 pr-3">
+            <div className="space-y-2 border-l-2 border-neutral-600 pl-2">
+              <p className="text-xs text-neutral-400">
+                {`${tm ? '운영팀 ' : ''}${wi === past ? '지금' : `${cols[wi]} 주`}: `}
+                {!w ? '이 주는 안건 기록이 없습니다' : `안건 ${w.l.length}건, ${sum}석`}
+                {w?.re && (wi < past ? `. 그 주 계산 기록엔 안건 목록이 없어 운영보드 날짜로 다시 계산한 목록이라 칸의 점유 석(${v}석)과 다를 수 있습니다` : `. 목록 합이 칸의 점유 석(${v}석)과 달라 계산 규칙을 확인해야 합니다`)}
+                {tm && w && !w.re && Math.round(sum) !== v && `. 칸의 점유 석(${v}석)은 사람마다 반올림한 값의 합이라 목록 합과 소수만큼 다릅니다`}
+                <button type="button" onClick={() => toggleWk(key, wi)} className="ml-2 text-neutral-500 underline hover:text-neutral-300">닫기</button>
+              </p>
+              {w && w.l.length > 0 && (
+                <table className="w-full text-[13px] 2xl:text-sm">
+                  <thead className="text-[12px] text-neutral-500">
+                    <tr>{['유니크코드', '안건', ...(tm ? ['담당'] : []), '석'].map((h, k, hs) => <th key={h} className={`whitespace-nowrap px-1.5 py-1.5 font-medium 2xl:px-2 ${k === hs.length - 1 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-800 text-neutral-200">
+                    {w.l.map(([c, n, x, st, who], k) => (
+                      <tr key={k}>
+                        <td className={`whitespace-nowrap ${tdc}`}>{c || <span className="text-neutral-500">코드 없음</span>}</td>
+                        <td className={tdc}>{n}{st && <span className="ml-1.5 whitespace-nowrap rounded bg-neutral-800 px-1 text-[10px] text-neutral-400">섭외 단계</span>}</td>
+                        {tm && <td className={`${tdc} text-neutral-400`}>{who}</td>}
+                        <td className={`whitespace-nowrap text-right tabular-nums ${tdc}`}>{one(x)}석</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </td>
+      </tr>
+    )
+  }
   // 한 줄: 담당(펼침 화살표) | 지금 부담 | 지난 주, 지금, 주별 여유 칸 | 손볼 것 꼬리표. 누르면(Enter, Space는 이름 버튼) 아래에 구성과 안건
   const line = (muted: boolean) => (r: HeatRow) => {
     const hot = r.b != null && r.b > cap ? 'font-semibold text-red-400' : '' // 기준 초과한 사람 이름도 빨강
@@ -118,7 +166,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
     const bg = `${on ? TINT : 'bg-neutral-900'} ${can ? 'cursor-pointer' : ''}`
     // 그 밖 담당 흐림은 칸 안 내용에만(261130): 줄(tr)에 걸면 끌 때 「지금」 실선, 60일 점선이 고정 칸 위로 비침(collapse 경계선이 줄 묶음 밖에서 그려짐)
     const dim = r.wait || r.left ? 'opacity-50' : muted ? 'opacity-80' : '' // left: 퇴사자 줄
-    const wi = wkAt.get(r.name) // 펼친 지난 주 칸
+    const wi = wkAt.get(r.name) // 펼친 주 칸
     const w = wi == null ? null : r.wk?.[wi] ?? null
     return (
       <Fragment key={r.name}>
@@ -143,14 +191,10 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
                 )}
               </>
             )
-            // 지난 주 칸(인혁 261219): 누르면 아래에 그 주 안건. 끌기 뒤 따라오는 click 은 무시(줄 펼침과 같은 가드)
+            // 주 칸(인혁 261219, 지난 주 → 지금·앞으로 주까지): 누르면 아래에 그 주 안건. 끌기 뒤 따라오는 click 은 무시(줄 펼침과 같은 가드)
             return (
               <td key={i} className={cell(i)}>
-                {i < past && r.wk?.[i] !== undefined ? (
-                  <button type="button" aria-pressed={wkAt.get(r.name) === i} aria-label={`${r.name} ${cols[i]} 주 안건 보기`}
-                    onClick={(e) => { if (!(e.detail && moved.current)) toggleWk(r.name, i) }}
-                    className={`block w-full cursor-pointer rounded outline-none hover:ring-1 hover:ring-neutral-400 focus-visible:ring-1 focus-visible:ring-neutral-400 ${wkAt.get(r.name) === i ? 'ring-1 ring-neutral-200' : ''}`}>{inner}</button>
-                ) : inner}
+                {r.wk?.[i] !== undefined ? wkBtn(r.name, i, inner) : inner}
               </td>
             )
           }) : cols.length > 0 && <td colSpan={cols.length} />}
@@ -168,38 +212,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
             </td>
           </tr>
         )}
-        {wi != null && (
-          <tr className={TINT}>
-            <td colSpan={span} className="pb-3 pt-1">
-              <div data-panel className="sticky left-0 z-[15] w-[100cqw] cursor-auto whitespace-normal pl-1.5 pr-3">
-                <div className="space-y-2 border-l-2 border-neutral-600 pl-2">
-                  <p className="text-xs text-neutral-400">
-                    {`${cols[wi]} 주: `}
-                    {!w ? '이 주는 안건 기록이 없습니다' : `안건 ${w.l.length}건, ${one(w.l.reduce((s, e) => s + e[2], 0))}석`}
-                    {w?.re && `. 그 주 계산 기록엔 안건 목록이 없어 운영보드 날짜로 다시 계산한 목록이라 칸의 점유 석(${cap - r.free![wi]!}석)과 다를 수 있습니다`}
-                    <button type="button" onClick={() => toggleWk(r.name, wi)} className="ml-2 text-neutral-500 underline hover:text-neutral-300">닫기</button>
-                  </p>
-                  {w && w.l.length > 0 && (
-                    <table className="w-full text-[13px] 2xl:text-sm">
-                      <thead className="text-[12px] text-neutral-500">
-                        <tr>{['유니크코드', '안건', '석'].map((h, k) => <th key={h} className={`whitespace-nowrap px-1.5 py-1.5 font-medium 2xl:px-2 ${k === 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-800 text-neutral-200">
-                        {w.l.map(([c, n, s], k) => (
-                          <tr key={k}>
-                            <td className="whitespace-nowrap px-1.5 py-2 2xl:px-2">{c || <span className="text-neutral-500">코드 없음</span>}</td>
-                            <td className="px-1.5 py-2 2xl:px-2">{n}</td>
-                            <td className="whitespace-nowrap px-1.5 py-2 text-right tabular-nums 2xl:px-2">{one(s)}석</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
-            </td>
-          </tr>
-        )}
+        {wi != null && wkPanel(r.name, wi, w, cap - r.free![wi]!)}
       </Fragment>
     )
   }
@@ -211,17 +224,35 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
   const has = cols.map((_, i) => team.some((r) => r.free?.[i] != null))
   const total = sums[past]
   const over = ops.reduce((s, r) => s + Math.max(0, -fr(r, past)), 0)
+  // 운영팀 합계 줄 주 칸 안건(인혁 261219): 그 주 칸이 있는 운영팀 사람 목록을 유니크코드(없으면 안건명)로 합침. 한 사람이라도 목록이 없으면 못 누름
+  const teamWk = cols.map((_, i): Wk | undefined => {
+    const rs = team.filter((r) => r.free?.[i] != null)
+    if (!rs.length || !rs.every((r) => r.wk?.[i])) return undefined
+    const m = new Map<string, [string, string, number, boolean?, string?]>()
+    for (const r of rs) {
+      for (const [c, n, x, st] of r.wk![i]!.l) {
+        const e = m.get(c || n)
+        if (!e) m.set(c || n, [c, n, x, st, r.name])
+        else { e[2] += x; e[3] ||= st; e[4] += `, ${r.name}` }
+      }
+    }
+    return { l: [...m.values()].sort((a, b) => b[2] - a[2]), re: rs.some((r) => r.wk![i]!.re) }
+  })
+  const tw = wkAt.get(TEAM)
   const sumRow = (
     <tr className="border-t border-neutral-800 font-medium">
       <td className={`${fix[0]} bg-neutral-900 py-1 pr-3 text-neutral-300`}><span className="flex items-center gap-1"><span aria-hidden className="size-3 shrink-0" />운영팀 합계</span></td>
       <td className={`${fix[1]} bg-neutral-900 ${td} pr-3`}>{over > 0 && <span className="text-[11px] font-normal text-red-400">초과 {over}석</span>}</td>
-      {sums.map((x, i) => (
-        <td key={i} className={cell(i)}>
-          {occ(has[i] ? used[i] : null)}
-          {has[i] ? <span className="block rounded py-1 text-center text-xs tabular-nums text-neutral-100">{x}</span>
-            : <span className="block py-1 text-center text-xs text-neutral-600">·</span>}
-        </td>
-      ))}
+      {sums.map((x, i) => {
+        const inner = (
+          <>
+            {occ(has[i] ? used[i] : null)}
+            {has[i] ? <span className="block rounded py-1 text-center text-xs tabular-nums text-neutral-100">{x}</span>
+              : <span className="block py-1 text-center text-xs text-neutral-600">·</span>}
+          </>
+        )
+        return <td key={i} className={cell(i)}>{teamWk[i] ? wkBtn(TEAM, i, inner) : inner}</td>
+      })}
       <td />
     </tr>
   )
@@ -299,6 +330,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
           <tbody>
             {order(ops).map(line(false))}
             {sumRow}
+            {tw != null && wkPanel(TEAM, tw, teamWk[tw] ?? null, used[tw])}
             {tb.length > 0 && sub('트립브릿지 라인')}
             {order(tb).map(line(false))}
             {rest.length > 0 && sub('그 밖 담당')}
