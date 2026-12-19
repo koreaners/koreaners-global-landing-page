@@ -1777,10 +1777,10 @@ function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNu
         </span>
       )} sub={`${mo(m0.month)} 운영팀 사용 석 ${used(m0)}석(명), 적정 ${goal.seats}석에 ${say(m0)}`}>
         <Table head={['달', '칸', '운영 중', '곧 시작', '합계', '남은 석', '사용 석', '전체']} left={2}
-          groups={[['', 2], ['운영팀', 4], ['운영팀 밖', 1], ['', 1]]}>
+          groups={[['', 2], ['운영팀 석(명)', 4], ['운영팀 밖 석(명)', 1], ['석(명)', 1]]}>
           {ms.map((m) => (
             <tr key={m.month} className={lim && m.days[0] > lim ? 'opacity-50' : ''}>
-              <td className={`${tdl} whitespace-nowrap text-neutral-200`}>{mo(m.month)}</td>
+              <td className={`${tdl} whitespace-nowrap text-neutral-200`} data-sort={m.month}>{mo(m.month)}</td>
               <td className={`${tdl} whitespace-nowrap tabular-nums text-neutral-500`} data-sort={m.days[0]}>{m.days.map((d) => (d === nowDay ? '지금' : md(d))).join(', ')}</td>
               <td className={td}>{s(m.ops.run)}</td>
               <td className={td}>{s(m.ops.soon)}</td>
@@ -1793,6 +1793,7 @@ function Load({ people, gen, today, goneOn = () => null, goal }: { people: NonNu
         </Table>
         {/* 열 설명은 표 아래 불렛(줄이 적은 표라 머리글 ⓘ 말풍선이 표 상자에 잘림) */}
         <Notes items={[
+          '달 값: 그 달에 든 칸(지금 칸, 주별 칸)의 평균입니다. 사람별로 반올림하지 않고 합한 뒤 한 번 반올림해, 아래 표의 사람별 숫자를 더한 값과 한두 석 다를 수 있습니다.',
           '운영 중: 운영보드 진행 중 안건의 크리에이터 수입니다. 종료일이 지난 정리 필요 안건도 들어갑니다.',
           '곧 시작: 섭외 중, 진행 전 안건입니다. 시작일부터 세고 시작일이 없으면 모든 칸에 넣습니다. 오늘 운영보드 상태 기준이라 그 달에 진행 중이 될 안건도 여기 들어갑니다.',
           '운영팀: 구성원 DB 기능 「운영」 재직자(투입 전 제외) 몫이고, 여러 명이 맡은 안건은 n분의 1입니다. 칸마다 따로 반올림해 운영 중 + 곧 시작과 1석 다를 수 있습니다.',
