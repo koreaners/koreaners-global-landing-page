@@ -20,6 +20,10 @@ type Tips = { owner: string; busy: string; now: string; move: string; week: stri
 const TONE = { red: 'bg-red-500/75 font-semibold text-red-50', yellow: 'bg-amber-400/35 text-amber-50', green: 'bg-emerald-500/15 text-neutral-100' }
 const tone = (f: number, cap: number) => TONE[loadTone(cap - f, cap)]
 // 펼친 줄 배경: neutral-800 절반을 neutral-900 위에 섞은 불투명 색(고정 칸 아래로 끌린 칸이 비치지 않게). 밝은 테마도 같은 변수라 따라감
+// 점유 석(인혁 261219 「점유 석도 추가, 지금 유지하고」): 칸 위 작은 회색 줄 = 그 주 점유 석(기준 − 빈 석 = 반올림한 로드), 아래 색 칸 = 빈 석 그대로.
+// 줄을 둘로 나누면 표 높이가 두 배라 한 칸에 위아래로 둠. 숫자가 없는 칸도 같은 높이의 빈 줄을 둬 줄 높이를 맞춤
+const OCC = 'block pb-0.5 text-center text-[10px] leading-3 tabular-nums text-neutral-400'
+const occ = (v: number | null) => <span className={OCC}>{v == null ? '\u00a0' : v}</span>
 const TINT = 'bg-[color-mix(in_oklab,var(--color-neutral-800)_50%,var(--color-neutral-900))]'
 
 export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gone = [], tips, fixes }: { cap: number; cols: string[]; ds: string[]; past?: number; late: number; ops: HeatRow[]; tb: HeatRow[]; rest: HeatRow[]; gone?: HeatRow[]; tips: Tips; fixes: Fix[] }) {
@@ -118,6 +122,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
           <td className={`${fix[1]} ${bg} py-1 pl-3 pr-3`} {...hit}><span className={`${dim} flex items-center gap-2`}>{r.bar}</span></td>
           {r.free ? r.free.map((x, i) => (
             <td key={i} className={cell(i)}>
+              <span className={dim ? `${dim} block` : 'block'}>{occ(x == null ? null : cap - x)}</span>
               {x == null && ((r.joined && ds[i] < r.joined) || (r.left && ds[i] > r.left)) ? <span title={r.left && ds[i] > r.left ? '퇴사 후' : r.wait ?? '입사 전'} className={`${dim} block rounded bg-neutral-800 py-1 text-xs`}>&nbsp;</span>
                 : x == null ? <span className={`${dim} block py-1 text-center text-xs text-neutral-600`}>·</span> : (
                 <span title={r.est[i] >= 0.5 ? `추정 종료로 풀린 ${Math.round(r.est[i])}석 포함` : undefined}
@@ -146,6 +151,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
   // 운영팀이던 퇴사자 줄도 넣음(인혁 261214): 퇴사일 뒤 칸은 null 이라 그 주에 운영팀이던 사람만 더해짐
   const team = [...ops, ...gone.filter((r) => r.team)]
   const sums = cols.map((_, i) => team.reduce((s, r) => (r.free?.[i] == null ? s : s + Math.max(0, r.free[i]!)), 0))
+  const used = cols.map((_, i) => team.reduce((s, r) => (r.free?.[i] == null ? s : s + cap - r.free[i]!), 0)) // 점유 석 합(넘친 몫도 그대로)
   const has = cols.map((_, i) => team.some((r) => r.free?.[i] != null))
   const total = sums[past]
   const over = ops.reduce((s, r) => s + Math.max(0, -fr(r, past)), 0)
@@ -155,6 +161,7 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
       <td className={`${fix[1]} bg-neutral-900 ${td} pr-3`}>{over > 0 && <span className="text-[11px] font-normal text-red-400">초과 {over}석</span>}</td>
       {sums.map((x, i) => (
         <td key={i} className={cell(i)}>
+          {occ(has[i] ? used[i] : null)}
           {has[i] ? <span className="block rounded py-1 text-center text-xs tabular-nums text-neutral-100">{x}</span>
             : <span className="block py-1 text-center text-xs text-neutral-600">·</span>}
         </td>
@@ -166,7 +173,8 @@ export function AheadHeatmap({ cap, cols, ds, past = 0, late, ops, tb, rest, gon
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-        {cols.length > 0 && <span className="text-neutral-500">{`운영팀 빈 석 ${total}석`}</span>}
+        {cols.length > 0 && <span className="text-neutral-500">{`운영팀 점유 석 ${used[past]}석(명), 빈 석 ${total}석`}</span>}
+        {cols.length > 0 && <span className="inline-flex items-center gap-1 text-neutral-500"><span className="text-[10px] text-neutral-400">작은 회색</span> 점유 석, <span className="rounded bg-emerald-500/15 px-1 text-neutral-100">색 칸</span> 빈 석</span>}
         {fixes.map((x) => <button key={x.id} type="button" onClick={() => jump(x.id)} className="text-neutral-400 underline hover:text-neutral-200">{x.label}</button>)}
         {cols.length > 0 && wide && (
           <span className="ml-auto inline-flex items-center gap-1">
